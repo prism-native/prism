@@ -4,7 +4,7 @@ The `prism` binary is both the **developer CLI** (`init`, `dev`, `run`, `build`,
 
 ## Installing
 
-- **npm wrapper (Node 22+):** `npx @prism-desktop/cli <command>` (`packages/cli/bin/prism.ts`) automatically downloads and caches the prebuilt binary for your OS/CPU (`win32-x64`, `darwin-arm64`, `darwin-x64`, `linux-x64`) from GitHub Releases.
+- **npm wrapper (Node 22+):** `npx @prism-native/cli <command>` (`packages/cli/bin/prism.ts`) automatically downloads and caches the prebuilt binary for your OS/CPU (`win32-x64`, `darwin-arm64`, `darwin-x64`, `linux-x64`) from GitHub Releases.
 - **Homebrew (macOS / Linux):** `packaging/homebrew/prism.rb`
 - **Scoop (Windows):** `packaging/scoop/prism.json`
 - **From source:** `cargo build --release -p prism-cli`

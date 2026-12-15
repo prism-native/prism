@@ -6,8 +6,8 @@ Prism lets developers write native GPU-rendered desktop applications in **TypeSc
 
 ### Option A — Via npm CLI (Node 22+)
 ```bash
-npx @prism-desktop/cli init my-app
-npx @prism-desktop/cli dev my-app
+npx @prism-native/cli init my-app
+npx @prism-native/cli dev my-app
 ```
 
 ### Option B — Build from Source (Rust)

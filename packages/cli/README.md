@@ -1,13 +1,13 @@
-# `@prism-desktop/cli`
+# `@prism-native/cli`
 
 Zero-dependency npm wrapper for the **Prism** standalone desktop runtime.
 
 ## Developer Usage (Once Published)
 
 ```bash
-npx @prism-desktop/cli init my-app
-npx @prism-desktop/cli dev my-app
-npx @prism-desktop/cli build my-app
+npx @prism-native/cli init my-app
+npx @prism-native/cli dev my-app
+npx @prism-native/cli build my-app
 ```
 
 ## Setup Before Publishing

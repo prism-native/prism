@@ -1,5 +1,5 @@
 {
-  "name": "@prism-desktop/cli",
+  "name": "@prism-native/cli",
   "version": "0.2.0",
   "description": "Zero-WebView, GPU-rendered JavaScript desktop runtime CLI",
   "license": "MIT",
