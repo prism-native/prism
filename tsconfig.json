@@ -15,6 +15,7 @@
   },
   "include": [
     "prism.d.ts",
+    "plugins/**/*.ts",
     "examples/**/*.ts",
     "examples/**/*.tsx",
     "crates/prism-cli/src/templates/**/*.ts"

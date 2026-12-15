@@ -33,6 +33,7 @@ pub fn try_run_embedded() -> Option<Result<(), String>> {
     let bundle = read_embedded_bundle(&exe)?;
     let app_config = PrismAppConfig {
         config: bundle.config,
+        app_dir: None,
         entry_script: bundle.entry_script,
         entry_path: None,
         hot_reload: false,

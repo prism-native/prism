@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use muda::{Menu, MenuEvent};
-use prism_core::{ElementId, PaintItem, PrismConfig};
+use prism_core::{ElementId, PaintItem, PluginDeclaration, PrismConfig};
 use prism_js::{
     GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback, WindowAction,
 };
@@ -25,6 +25,7 @@ use crate::watcher::{spawn_hot_reload_watcher, PrismEvent};
 
 pub struct PrismAppConfig {
     pub config: PrismConfig,
+    pub app_dir: Option<PathBuf>,
     pub entry_script: String,
     pub entry_path: Option<PathBuf>,
     pub hot_reload: bool,
@@ -39,10 +40,35 @@ impl PrismAppConfig {
 
         Ok(Self {
             config,
+            app_dir: Some(dir),
             entry_script,
             entry_path: Some(entry_path),
             hot_reload,
         })
+    }
+}
+
+/// Loads enabled TypeScript/JS plugins declared in `prism.config.json` relative to `app_dir`.
+pub fn load_configured_plugins(
+    js: &JsEngine,
+    app_dir: &std::path::Path,
+    plugins: &[PluginDeclaration],
+) {
+    for decl in plugins {
+        if !decl.enabled {
+            continue;
+        }
+        if let Some(rel_path) = &decl.path {
+            let plugin_path = app_dir.join(rel_path);
+            match load_entry_script(&plugin_path) {
+                Ok(src) => {
+                    if let Err(err) = js.eval_module(&plugin_path.display().to_string(), &src) {
+                        eprintln!("[Prism] Plugin '{}' error: {err}", decl.name);
+                    }
+                }
+                Err(err) => eprintln!("[Prism] Failed to load plugin '{}': {err}", decl.name),
+            }
+        }
     }
 }
 
@@ -84,24 +110,12 @@ impl PrismApp {
             .and_then(|p| p.parent().map(PathBuf::from));
         let js = JsEngine::with_base_dir(Arc::clone(&state), base_dir.clone())?;
 
-        // Load any config-declared JS plugins before running the app entry script
-        if let Some(base_dir) = &base_dir {
-            for decl in &app_config.config.plugins {
-                if !decl.enabled {
-                    continue;
-                }
-                if let Some(rel_path) = &decl.path {
-                    let plugin_path = base_dir.join(rel_path);
-                    match load_entry_script(&plugin_path) {
-                        Ok(src) => {
-                            if let Err(err) = js.eval_script(&src) {
-                                eprintln!("[Prism] Plugin '{}' error: {err}", decl.name);
-                            }
-                        }
-                        Err(err) => eprintln!("[Prism] Failed to load plugin '{}': {err}", decl.name),
-                    }
-                }
-            }
+        let plugin_root = app_config
+            .app_dir
+            .clone()
+            .or_else(|| base_dir.clone());
+        if let Some(root) = &plugin_root {
+            load_configured_plugins(&js, root, &app_config.config.plugins);
         }
 
         let eval_res = match &app_config.entry_path {
@@ -179,8 +193,12 @@ impl PrismApp {
         }
 
         let base_dir = path.parent().map(PathBuf::from);
+        let plugin_root = self.app_config.app_dir.clone().or_else(|| base_dir.clone());
         match JsEngine::with_base_dir(Arc::clone(&self.state), base_dir) {
             Ok(new_js) => {
+                if let Some(root) = &plugin_root {
+                    load_configured_plugins(&new_js, root, &self.app_config.config.plugins);
+                }
                 if let Err(err) = new_js.eval_module(&path.display().to_string(), &source) {
                     eprintln!("[Prism] Reload error: {err}");
                     show_error_overlay(

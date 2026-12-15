@@ -34,6 +34,8 @@
     warn: (...args) => __prism_log("[WARN] " + args.map(String).join(" ")),
     error: (...args) => __prism_log("[ERROR] " + args.map(String).join(" ")),
   };
+  globalThis.console.info = globalThis.console.log;
+  globalThis.console.debug = globalThis.console.log;
 
   globalThis.setTimeout = (fn, ms = 0) => {
     const id = internal.nextTimerId++;

@@ -31,5 +31,13 @@
     "httpAllowlist": ["api.github.com", "example.com"],
     "process": true,
     "processAllowlist": ["where", "where.exe"]
-  }
+  },
+  "plugins": [
+    { "name": "logger", "path": "../../plugins/logger.ts", "enabled": true },
+    { "name": "store", "path": "../../plugins/store.ts", "enabled": true },
+    { "name": "cache", "path": "../../plugins/cache.ts", "enabled": true },
+    { "name": "i18n", "path": "../../plugins/i18n.ts", "enabled": true },
+    { "name": "markdown", "path": "../../plugins/markdown.ts", "enabled": true },
+    { "name": "commands", "path": "../../plugins/commands.ts", "enabled": true }
+  ]
 }

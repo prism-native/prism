@@ -1,4 +1,5 @@
 import { formatGreeting } from "./helper";
+import "../../plugins";
 
 const { signal, computed, h, ui, test } = prism;
 
@@ -130,4 +131,73 @@ test.run("native multi-file ES module imports and onContextMenu work", () => {
   const badgeRect = test.getRect(autoBadge);
   test.assert(btnRect !== null && btnRect.width > 90, "auto-width button should fit its full label");
   test.assert(badgeRect !== null && badgeRect.width > 55, "auto-width badge should fit its full label");
+});
+
+test.run("official plugins in plugins/ (logger, store, cache, i18n, markdown, commands) work", () => {
+  const registered = prism.plugins.list().map((p) => p.name);
+  for (const name of ["logger", "store", "cache", "i18n", "markdown", "commands"]) {
+    test.assert(registered.includes(name), `plugin '${name}' should be registered`);
+  }
+
+  // logger
+  prism.plugins.invoke("logger", "clear");
+  prism.plugins.invoke("logger", "info", { message: "booted", context: { port: 3000 } });
+  const logs = prism.plugins.invoke("logger", "history");
+  test.assertEqual(logs.length, 1, "logger history count");
+  test.assertEqual(logs[0].message, "booted", "logger entry message");
+
+  // store
+  prism.plugins.invoke("store", "set", { key: "prefs", value: { theme: "dark", zoom: 1 } });
+  const patched = prism.plugins.invoke("store", "patch", { key: "prefs", value: { zoom: 1.25 } });
+  test.assertEqual(patched.theme, "dark", "store.patch keeps existing keys");
+  test.assertEqual(patched.zoom, 1.25, "store.patch updates patched key");
+  prism.plugins.invoke("store", "delete", "prefs");
+
+  // cache
+  prism.plugins.invoke("cache", "clear");
+  prism.plugins.invoke("cache", "set", { key: "user:1", value: { name: "Ada" }, ttlMs: 60000 });
+  const cached = prism.plugins.invoke("cache", "get", "user:1");
+  test.assertEqual(cached.name, "Ada", "cache hit returns stored object");
+  test.assertEqual(prism.plugins.invoke("cache", "stats").hits, 1, "cache records hit");
+
+  // i18n
+  prism.plugins.invoke("i18n", "load", {
+    locale: "en",
+    messages: { nav: { welcome: "Welcome, {name}!" } },
+    fallback: true,
+  });
+  prism.plugins.invoke("i18n", "load", {
+    locale: "sw",
+    messages: { nav: { welcome: "Karibu, {name}!" } },
+  });
+  prism.plugins.invoke("i18n", "setLocale", "sw");
+  test.assertEqual(
+    prism.plugins.invoke("i18n", "t", { key: "nav.welcome", params: { name: "Prism" } }),
+    "Karibu, Prism!",
+    "i18n translates and interpolates params"
+  );
+
+  // markdown -> GPU UI tree
+  const blocks = prism.plugins.invoke("markdown", "parse", "# Title\n- Fast\n- Native\n```ts\nconst x = 1;\n```");
+  test.assertEqual(blocks.length, 3, "markdown parses heading, list, code");
+  const mdEl = prism.plugins.invoke("markdown", "render", "# Hello Markdown\n- Item A");
+  ui.mount(ui.box({ width: 500, height: 300 }, [mdEl]));
+  test.layout(500, 300);
+  const mdRect = test.getRect(mdEl);
+  test.assert(mdRect !== null && mdRect.height > 40, "markdown.render mounts valid GPU UI elements");
+
+  // commands
+  let ranCommand = 0;
+  prism.plugins.invoke("commands", "register", {
+    id: "build.release",
+    title: "Build Release Package",
+    category: "Build",
+    handler: (n: number) => {
+      ranCommand += n;
+      return ranCommand;
+    },
+  });
+  const matches = prism.plugins.invoke("commands", "search", "rel pkg");
+  test.assertEqual(matches.length, 1, "commands.search fuzzy matches subsequence");
+  test.assertEqual(prism.plugins.invoke("commands", "run", { id: "build.release", args: 5 }), 5, "commands.run executes handler");
 });

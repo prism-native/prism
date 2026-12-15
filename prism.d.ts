@@ -166,6 +166,14 @@ declare interface PrismDbHandle {
   close(): boolean;
 }
 
+declare const console: {
+  log(...args: any[]): void;
+  info(...args: any[]): void;
+  debug(...args: any[]): void;
+  warn(...args: any[]): void;
+  error(...args: any[]): void;
+};
+
 declare function fetch(
   url: string,
   opts?: { method?: string; headers?: Record<string, string>; body?: string }

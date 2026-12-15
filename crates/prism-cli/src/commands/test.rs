@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use prism_core::PrismConfig;
 use prism_js::{JsEngine, SharedState};
+use prism_runtime::app::load_configured_plugins;
 use prism_runtime::transpile::load_entry_script;
 use serde::Deserialize;
 
@@ -57,7 +59,12 @@ pub fn execute(path_arg: Option<PathBuf>) -> Result<(), String> {
         let source = load_entry_script(file)?;
         let state = Arc::new(Mutex::new(SharedState::default()));
         let base_dir = file.parent().map(PathBuf::from);
-        let js = JsEngine::with_base_dir(state, base_dir)?;
+        let js = JsEngine::with_base_dir(state, base_dir.clone())?;
+        if let Some(dir) = &base_dir {
+            if let Ok(cfg) = PrismConfig::load_from_dir(dir) {
+                load_configured_plugins(&js, dir, &cfg.plugins);
+            }
+        }
         js.eval_module(&file.display().to_string(), &source)?;
 
         let json = js.eval_string("prism.test._runAll()")?;

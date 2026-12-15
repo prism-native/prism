@@ -1,3 +1,4 @@
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use prism_core::{slugify, write_single_file_executable, EmbeddedAppBundle, PrismConfig};
@@ -5,6 +6,53 @@ use prism_runtime::transpile::load_entry_script;
 
 use crate::commands::installer;
 use crate::commands::run::resolve_default_dir;
+
+/// Patches a Windows PE executable's `Subsystem` field from `WINDOWS_CUI` (3, console)
+/// to `WINDOWS_GUI` (2, windowed) so packaged apps launch without a Command Prompt window.
+fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(exe_path)
+        .map_err(|e| format!("Failed to open {} for PE patching: {e}", exe_path.display()))?;
+
+    let mut dos = [0u8; 64];
+    file.read_exact(&mut dos)
+        .map_err(|e| format!("Failed to read DOS header: {e}"))?;
+    if &dos[0..2] != b"MZ" {
+        return Ok(());
+    }
+
+    let pe_offset = u32::from_le_bytes([dos[60], dos[61], dos[62], dos[63]]) as u64;
+    file.seek(SeekFrom::Start(pe_offset))
+        .map_err(|e| format!("Failed to seek to PE header: {e}"))?;
+
+    let mut pe_sig = [0u8; 4];
+    file.read_exact(&mut pe_sig)
+        .map_err(|e| format!("Failed to read PE signature: {e}"))?;
+    if &pe_sig != b"PE\0\0" {
+        return Ok(());
+    }
+
+    // Optional Header starts 24 bytes after PE signature (4 sig + 20 COFF header).
+    let opt_offset = pe_offset + 24;
+    file.seek(SeekFrom::Start(opt_offset))
+        .map_err(|e| format!("Failed to seek to Optional Header: {e}"))?;
+    let mut magic = [0u8; 2];
+    file.read_exact(&mut magic)
+        .map_err(|e| format!("Failed to read Optional Header magic: {e}"))?;
+    let magic_val = u16::from_le_bytes(magic);
+    if magic_val != 0x010B && magic_val != 0x020B {
+        return Ok(());
+    }
+
+    // Zero PE CheckSum (opt + 64..68) and set Subsystem = 2 (IMAGE_SUBSYSTEM_WINDOWS_GUI) at opt + 68..70.
+    file.seek(SeekFrom::Start(opt_offset + 64))
+        .map_err(|e| format!("Failed to seek to PE subsystem field: {e}"))?;
+    file.write_all(&[0u8, 0, 0, 0, 2, 0])
+        .map_err(|e| format!("Failed to write PE GUI subsystem: {e}"))?;
+    Ok(())
+}
 
 fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dst_dir)
@@ -147,6 +195,10 @@ pub fn execute(args: &[String]) -> Result<(), String> {
 
         write_single_file_executable(&runtime_src, &out_exe, &bundle)?;
 
+        if matches!(target_os.as_str(), "windows" | "win") {
+            patch_pe_subsystem_gui(&out_exe)?;
+        }
+
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -164,6 +216,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             let exe_dst = bundle_dir.join(format!("{slug}.exe"));
             std::fs::copy(&runtime_src, &exe_dst)
                 .map_err(|e| format!("Failed to copy runtime binary: {e}"))?;
+            patch_pe_subsystem_gui(&exe_dst)?;
             println!("Built Windows bundle: {}", bundle_dir.display());
             println!("Executable: {}", exe_dst.display());
             if with_installer {
