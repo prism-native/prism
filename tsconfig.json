@@ -3,6 +3,7 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "moduleDetection": "force",
     "lib": ["ES2022"],
     "jsx": "react",
     "jsxFactory": "prism.h",
@@ -16,7 +17,6 @@
     "prism.d.ts",
     "examples/**/*.ts",
     "examples/**/*.tsx",
-    "crates/prism-cli/src/templates/**/*.ts",
-    "crates/prism-js/src/sdk/**/*.ts"
+    "crates/prism-cli/src/templates/**/*.ts"
   ]
 }

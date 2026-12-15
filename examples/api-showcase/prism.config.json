@@ -1,0 +1,34 @@
+{
+  "name": "Prism API Showcase",
+  "version": "0.3.0",
+  "entry": "app.ts",
+  "window": {
+    "title": "Prism API Showcase — Native Desktop Control Room",
+    "width": 1180,
+    "height": 760
+  },
+  "menu": [
+    {
+      "label": "&Navigate",
+      "items": [
+        { "id": "nav.ui", "label": "UI & Signals" },
+        { "id": "nav.native", "label": "Native OS" },
+        { "id": "nav.runtime", "label": "Runtime & Plugins" }
+      ]
+    },
+    {
+      "label": "&App",
+      "items": [
+        { "id": "app.about", "label": "About Prism" },
+        { "id": "app.quit", "label": "Quit" }
+      ]
+    }
+  ],
+  "permissions": {
+    "dialog": true,
+    "fs": true,
+    "http": true,
+    "httpAllowlist": ["api.github.com", "example.com"],
+    "process": true
+  }
+}
