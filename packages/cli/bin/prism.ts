@@ -1,7 +1,11 @@
-#!/usr/bin/env node
-"use strict";
+#!/usr/bin/env -S node --experimental-strip-types
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const major = Number(process.versions.node.split(".")[0]);
+const major: number = Number(process.versions.node.split(".")[0]);
 if (Number.isNaN(major) || major < 22) {
   console.error(
     `[prism] Node.js v22.0.0 or higher is required (found v${process.versions.node}).`
@@ -9,21 +13,20 @@ if (Number.isNaN(major) || major < 22) {
   process.exit(1);
 }
 
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const __dirname: string = path.dirname(fileURLToPath(import.meta.url));
+const pkgPath: string = path.resolve(__dirname, "..", "package.json");
+const pkg: { version: string; prism?: { repository?: string } } = JSON.parse(
+  fs.readFileSync(pkgPath, "utf8")
+);
 
-const pkg = require("../package.json");
-
-const ARTIFACT_MAP = {
+const ARTIFACT_MAP: Record<string, string> = {
   "win32-x64": "prism-win-x64.exe",
   "darwin-arm64": "prism-macos-arm64",
   "darwin-x64": "prism-macos-x64",
   "linux-x64": "prism-linux-x64",
 };
 
-function getArtifactName() {
+function getArtifactName(): string {
   const key = `${process.platform}-${process.arch}`;
   const artifact = ARTIFACT_MAP[key];
   if (!artifact) {
@@ -34,7 +37,7 @@ function getArtifactName() {
   return artifact;
 }
 
-function getCachePath(version, artifact) {
+function getCachePath(version: string, artifact: string): string {
   const baseDir =
     process.platform === "win32"
       ? process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local")
@@ -42,7 +45,7 @@ function getCachePath(version, artifact) {
   return path.join(baseDir, "prism", `v${version}`, artifact);
 }
 
-function findLocalWorkspaceBinary() {
+function findLocalWorkspaceBinary(): string | null {
   if (process.env.PRISM_BIN && fs.existsSync(process.env.PRISM_BIN)) {
     return process.env.PRISM_BIN;
   }
@@ -57,7 +60,7 @@ function findLocalWorkspaceBinary() {
   return null;
 }
 
-async function ensureBinary() {
+async function ensureBinary(): Promise<string> {
   const local = findLocalWorkspaceBinary();
   if (local) return local;
 
@@ -69,7 +72,7 @@ async function ensureBinary() {
     return cachePath;
   }
 
-  const repo = process.env.PRISM_REPO || (pkg.prism && pkg.prism.repository);
+  const repo = process.env.PRISM_REPO || pkg.prism?.repository;
   if (!repo || repo === "OWNER/prism") {
     console.error(
       "Prism GitHub repository is not configured. Update packages/cli/package.json -> prism.repository (or set PRISM_REPO)."
@@ -98,7 +101,7 @@ async function ensureBinary() {
   return cachePath;
 }
 
-async function main() {
+async function main(): Promise<void> {
   const binPath = await ensureBinary();
   const result = spawnSync(binPath, process.argv.slice(2), { stdio: "inherit" });
   if (result.error) {
@@ -108,7 +111,8 @@ async function main() {
   process.exit(result.status ?? 0);
 }
 
-main().catch((err) => {
-  console.error(`[prism] Fatal error: ${err.message}`);
+main().catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`[prism] Fatal error: ${message}`);
   process.exit(1);
 });

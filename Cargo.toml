@@ -18,21 +18,22 @@ prism-core = { path = "crates/prism-core" }
 prism-js = { path = "crates/prism-js" }
 prism-runtime = { path = "crates/prism-runtime" }
 
-taffy = "0.7"
+taffy = "0.16"
 winit = "0.30"
-wgpu = "24"
-glyphon = "0.8"
-pollster = "0.4"
-bytemuck = { version = "1.21", features = ["derive"] }
-rquickjs = "0.9"
-rfd = "0.15"
-muda = "0.15"
+wgpu = "30"
+glyphon = "0.12"
+pollster = "1.0"
+bytemuck = { version = "1.25", features = ["derive"] }
+rquickjs = "0.15"
+rfd = "0.18"
+muda = "0.22"
 raw-window-handle = "0.6"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-arboard = "3"
+arboard = "3.7"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
-ureq = "3"
+ureq = "3.6"
+oxc = { version = "0.163", features = ["transformer", "codegen", "semantic"] }
 
 [profile.release]
 opt-level = "s"

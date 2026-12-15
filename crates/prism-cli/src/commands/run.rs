@@ -4,7 +4,10 @@ use prism_core::read_embedded_bundle;
 use prism_runtime::{run, PrismAppConfig};
 
 fn has_app_files(dir: &Path) -> bool {
-    dir.join("prism.config.json").exists() || dir.join("app.js").exists()
+    dir.join("prism.config.json").exists()
+        || dir.join("app.ts").exists()
+        || dir.join("app.tsx").exists()
+        || dir.join("app.js").exists()
 }
 
 pub fn resolve_default_dir() -> PathBuf {

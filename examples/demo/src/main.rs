@@ -7,9 +7,15 @@ fn main() {
     cfg.window.height = 640.0;
     cfg.permissions.fs = true;
 
+    let entry_script = prism_runtime::transpile::transpile_source(
+        "app.ts",
+        include_str!("../../demo-app/app.ts"),
+    )
+    .expect("Failed to transpile demo app.ts");
+
     let app_config = PrismAppConfig {
         config: cfg,
-        entry_script: include_str!("../../demo-app/app.js").to_string(),
+        entry_script,
         entry_path: None,
         hot_reload: false,
     };

@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "jsx": "react",
+    "jsxFactory": "prism.h",
+    "jsxFragmentFactory": "prism.Fragment",
+    "strict": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": [
+    "prism.d.ts",
+    "examples/**/*.ts",
+    "examples/**/*.tsx",
+    "crates/prism-cli/src/templates/**/*.ts",
+    "crates/prism-js/src/sdk/**/*.ts"
+  ]
+}

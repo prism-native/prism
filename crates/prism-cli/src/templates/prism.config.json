@@ -1,6 +1,6 @@
 {
   "name": "My Prism App",
-  "entry": "app.js",
+  "entry": "app.ts",
   "window": {
     "title": "My Prism App",
     "width": 860,

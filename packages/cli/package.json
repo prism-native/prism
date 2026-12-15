@@ -3,8 +3,9 @@
   "version": "0.2.0",
   "description": "Zero-WebView, GPU-rendered JavaScript desktop runtime CLI",
   "license": "MIT",
+  "type": "module",
   "bin": {
-    "prism": "./bin/prism.js"
+    "prism": "./bin/prism.ts"
   },
   "files": [
     "bin/",

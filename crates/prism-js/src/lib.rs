@@ -1,6 +1,7 @@
 pub mod async_state;
 mod bindings;
 pub mod builtin_plugins;
+pub mod ts;
 
 use std::sync::{Arc, Mutex};
 
@@ -8,14 +9,15 @@ use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
 use rquickjs::{Context, Runtime};
 
 pub use async_state::{AsyncQueue, HttpResult, WakeCallback};
+pub use ts::transpile_ts;
 
 const PRISM_SDK_MODULES: &[(&str, &str)] = &[
-    ("sdk/core.js", include_str!("sdk/core.js")),
-    ("sdk/signals.js", include_str!("sdk/signals.js")),
-    ("sdk/ui.js", include_str!("sdk/ui.js")),
-    ("sdk/jsx.js", include_str!("sdk/jsx.js")),
-    ("sdk/os.js", include_str!("sdk/os.js")),
-    ("sdk/test.js", include_str!("sdk/test.js")),
+    ("sdk/core.ts", include_str!("sdk/core.ts")),
+    ("sdk/signals.ts", include_str!("sdk/signals.ts")),
+    ("sdk/ui.ts", include_str!("sdk/ui.ts")),
+    ("sdk/jsx.ts", include_str!("sdk/jsx.ts")),
+    ("sdk/os.ts", include_str!("sdk/os.ts")),
+    ("sdk/test.ts", include_str!("sdk/test.ts")),
 ];
 
 #[derive(Debug, Clone)]
@@ -73,7 +75,8 @@ impl JsEngine {
         context.with(|ctx| -> Result<(), String> {
             bindings::register_all(&ctx, &state)?;
             for (name, src) in PRISM_SDK_MODULES {
-                ctx.eval::<(), _>(*src)
+                let js = transpile_ts(name, src)?;
+                ctx.eval::<(), _>(js.as_str())
                     .map_err(|e| format!("SDK bootstrap error ({name}): {e}"))?;
             }
             Ok(())

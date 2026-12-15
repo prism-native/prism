@@ -38,7 +38,7 @@ fn default_version() -> String {
 }
 
 fn default_entry() -> String {
-    "app.js".to_string()
+    "app.ts".to_string()
 }
 
 impl Default for PrismConfig {

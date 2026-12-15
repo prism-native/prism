@@ -1,6 +1,6 @@
 {
   "name": "Prism Async Demo",
-  "entry": "app.js",
+  "entry": "app.ts",
   "window": {
     "title": "Prism — Async Timers, Fetch & Persistent Storage",
     "width": 860,
