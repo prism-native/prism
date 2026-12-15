@@ -17,6 +17,14 @@
         );
       }
     },
+    assertThrows(fn, msg = "Expected function to throw") {
+      let threw = false;
+      try { fn(); } catch (_) { threw = true; }
+      if (!threw) throw new Error(msg);
+    },
+    wait(ms = 0) {
+      return new Promise((resolve) => setTimeout(resolve, Number(ms) || 0));
+    },
     layout(w = 960, h = 640) {
       __prism_test_layout(Number(w), Number(h));
     },

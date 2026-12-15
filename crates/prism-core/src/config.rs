@@ -174,6 +174,9 @@ pub struct PermissionsConfig {
     pub http_allowlist: Vec<String>,
     #[serde(default)]
     pub process: bool,
+    /// Optional executable allowlist. An empty list preserves the legacy "any executable" behavior.
+    #[serde(default)]
+    pub process_allowlist: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -188,6 +191,7 @@ impl Default for PermissionsConfig {
             http: false,
             http_allowlist: Vec::new(),
             process: false,
+            process_allowlist: Vec::new(),
         }
     }
 }

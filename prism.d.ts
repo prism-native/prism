@@ -373,6 +373,8 @@ declare const prism: {
     run(name: string, fn: () => void): void;
     assert(cond: unknown, msg?: string): void;
     assertEqual<T>(actual: T, expected: T, msg?: string): void;
+    assertThrows(fn: () => unknown, msg?: string): void;
+    wait(ms?: number): Promise<void>;
     layout(width?: number, height?: number): void;
     click(el: PrismElement): void;
     type(el: PrismElement, text: string): string;

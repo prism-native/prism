@@ -29,6 +29,7 @@
     "fs": true,
     "http": true,
     "httpAllowlist": ["api.github.com", "example.com"],
-    "process": true
+    "process": true,
+    "processAllowlist": ["where", "where.exe"]
   }
 }

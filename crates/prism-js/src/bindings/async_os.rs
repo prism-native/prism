@@ -212,9 +212,19 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         bind!(ctx, 
             "__prism_process_run",
             move |cmd: String, args_json: String| -> String {
-                if !s.lock().unwrap().permissions.process {
-                    return "__ERR__:Permission denied: enable permissions.process in prism.config.json"
-                        .to_string();
+                let policy = {
+                    let guard = s.lock().unwrap();
+                    (guard.permissions.process, guard.permissions.process_allowlist.clone())
+                };
+                let allowed = policy.0
+                    && (policy.1.is_empty() || policy.1.iter().any(|allowed| allowed == &cmd));
+                if !allowed {
+                    let reason = if policy.0 {
+                        format!("executable '{cmd}' is not in permissions.processAllowlist")
+                    } else {
+                        "enable permissions.process in prism.config.json".to_string()
+                    };
+                    return format!("__ERR__:Permission denied: {reason}");
                 }
                 let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
                 match Command::new(&cmd).args(&args).output() {

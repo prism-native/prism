@@ -103,6 +103,18 @@ const nativePanel = box({ ...cardStyle, flexGrow: 1 }, [
 ]);
 
 const runtimeResult = text("Ready. Plugin registry and diagnostics are idle.", { height: 48, fontSize: 12, color: C.muted });
+function inspectRuntime() {
+  prism.test.layout(1180, 760);
+  const snapshot = prism.test.snapshot();
+  const a11y = prism.test.a11yTree();
+  const plugins = prism.plugins.list();
+  runtimeResult.setText(
+    "Runtime inspector\n" +
+    "paint items=" + snapshot.length + " • a11y nodes=" + a11y.length + " • plugins=" + plugins.length +
+    "\nOS=" + prism.env.os() + " • theme=" + prism.theme.current() + " • storage keys=" + prism.storage.keys().length
+  );
+  log("diagnostics: snapshot/a11y/plugins/storage inspected", C.cyan);
+}
 const runtimePanel = box({ ...cardStyle, flexGrow: 1 }, [
   text("Runtime, network & extensibility", titleStyle),
   text("fetch · WebSocket · timers · updater · plugins · deep links · secrets · autostart · test harness · app/window lifecycle", labelStyle),
@@ -112,6 +124,8 @@ const runtimePanel = box({ ...cardStyle, flexGrow: 1 }, [
     button("WebSocket echo", smallButton, () => { try { const ws = new WebSocket("wss://echo.websocket.events"); ws.onopen = () => { ws.send("Hello from Prism"); runtimeResult.setText("WebSocket OPEN → sent greeting"); }; ws.onmessage = (e) => runtimeResult.setText("WebSocket message → " + e.data); ws.onerror = (e) => runtimeResult.setText("WebSocket error → " + e.message); ws.onclose = () => log("WebSocket closed", C.muted); } catch (e) { runtimeResult.setText("WebSocket error: " + e.message); } }),
     button("plugins.list + register", smallButton, () => { prism.plugins.register("showcase", { ping: (v) => "pong:" + v }, "1.0.0"); const list = prism.plugins.list(); const pong = prism.plugins.invoke("showcase", "ping", "prism"); runtimeResult.setText("plugins.list() → " + list.map((p) => p.name + "@" + p.version).join(", ") + "\ninvoke() → " + pong); }),
     button("test snapshot + a11y", smallButton, () => { prism.test.layout(1180, 760); runtimeResult.setText("snapshot() → " + prism.test.snapshot().length + " paint items\na11yTree() → " + prism.test.a11yTree().length + " semantic nodes"); }),
+    button("runtime inspector", smallButton, inspectRuntime),
+    button("assertThrows + wait", smallButton, async () => { const assertThrows = prism.test.assertThrows || ((fn) => { try { fn(); } catch (_) { return; } throw new Error("Expected function to throw"); }); const wait = prism.test.wait || ((ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))); assertThrows(() => { throw new Error("expected"); }); runtimeResult.setText("assertThrows() passed\nwait(100) pending…"); await wait(100); runtimeResult.setText("assertThrows() passed\nwait(100) resolved without blocking the render loop"); }),
     button("app version + OS", smallButton, () => runtimeResult.setText("app.version() → " + prism.app.version() + "\nenv.os() → " + prism.env.os() + "\ntheme.current() → " + prism.theme.current())),
   ]),
   runtimeResult,
