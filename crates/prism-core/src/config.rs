@@ -1,0 +1,139 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrismConfig {
+    #[serde(default = "default_name")]
+    pub name: String,
+    #[serde(default = "default_entry")]
+    pub entry: String,
+    #[serde(default)]
+    pub window: WindowConfig,
+    #[serde(default = "default_menu")]
+    pub menu: Vec<MenuBarItemConfig>,
+    #[serde(default)]
+    pub permissions: PermissionsConfig,
+}
+
+fn default_name() -> String {
+    "Prism App".to_string()
+}
+
+fn default_entry() -> String {
+    "app.js".to_string()
+}
+
+impl Default for PrismConfig {
+    fn default() -> Self {
+        Self {
+            name: default_name(),
+            entry: default_entry(),
+            window: WindowConfig::default(),
+            menu: default_menu(),
+            permissions: PermissionsConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowConfig {
+    #[serde(default = "default_name")]
+    pub title: String,
+    #[serde(default = "default_width")]
+    pub width: f64,
+    #[serde(default = "default_height")]
+    pub height: f64,
+}
+
+fn default_width() -> f64 {
+    960.0
+}
+
+fn default_height() -> f64 {
+    640.0
+}
+
+impl Default for WindowConfig {
+    fn default() -> Self {
+        Self {
+            title: default_name(),
+            width: default_width(),
+            height: default_height(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MenuBarItemConfig {
+    pub label: String,
+    #[serde(default)]
+    pub items: Vec<MenuItemConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MenuItemConfig {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub separator: bool,
+}
+
+fn default_menu() -> Vec<MenuBarItemConfig> {
+    vec![
+        MenuBarItemConfig {
+            label: "&File".to_string(),
+            items: vec![
+                MenuItemConfig {
+                    id: "file.open".to_string(),
+                    label: "Open File...".to_string(),
+                    separator: false,
+                },
+                MenuItemConfig {
+                    id: String::new(),
+                    label: String::new(),
+                    separator: true,
+                },
+                MenuItemConfig {
+                    id: "file.quit".to_string(),
+                    label: "Quit".to_string(),
+                    separator: false,
+                },
+            ],
+        },
+        MenuBarItemConfig {
+            label: "&Help".to_string(),
+            items: vec![MenuItemConfig {
+                id: "help.about".to_string(),
+                label: "About".to_string(),
+                separator: false,
+            }],
+        },
+    ]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionsConfig {
+    #[serde(default = "default_true")]
+    pub dialog: bool,
+    #[serde(default)]
+    pub fs: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for PermissionsConfig {
+    fn default() -> Self {
+        Self {
+            dialog: true,
+            fs: false,
+        }
+    }
+}

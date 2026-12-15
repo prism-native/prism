@@ -26,6 +26,17 @@ impl Color {
     pub fn from_hex(hex: &str) -> Option<Self> {
         let s = hex.trim().trim_start_matches('#');
         match s.len() {
+            3 => {
+                let r = u8::from_str_radix(&s[0..1], 16).ok()? * 17;
+                let g = u8::from_str_radix(&s[1..2], 16).ok()? * 17;
+                let b = u8::from_str_radix(&s[2..3], 16).ok()? * 17;
+                Some(Self {
+                    r: r as f32 / 255.0,
+                    g: g as f32 / 255.0,
+                    b: b as f32 / 255.0,
+                    a: 1.0,
+                })
+            }
             6 => {
                 let r = u8::from_str_radix(&s[0..2], 16).ok()?;
                 let g = u8::from_str_radix(&s[2..4], 16).ok()?;
@@ -104,7 +115,10 @@ impl DimensionValue {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeStyle {
+    pub display: Option<String>,
+    pub overflow: Option<String>,
     pub flex_direction: Option<String>,
+    pub flex_wrap: Option<String>,
     pub align_items: Option<String>,
     pub justify_content: Option<String>,
     pub flex_grow: Option<f32>,
@@ -113,91 +127,89 @@ pub struct NodeStyle {
     pub padding: Option<f32>,
     pub padding_x: Option<f32>,
     pub padding_y: Option<f32>,
+    pub margin: Option<f32>,
+    pub margin_x: Option<f32>,
+    pub margin_y: Option<f32>,
     pub width: Option<DimensionValue>,
     pub height: Option<DimensionValue>,
     pub min_width: Option<DimensionValue>,
     pub min_height: Option<DimensionValue>,
+    pub max_width: Option<DimensionValue>,
+    pub max_height: Option<DimensionValue>,
     pub background_color: Option<String>,
     pub hover_background_color: Option<String>,
     pub border_color: Option<String>,
+    pub focus_border_color: Option<String>,
     pub border_width: Option<f32>,
     pub border_radius: Option<f32>,
+    pub accent_color: Option<String>,
     pub color: Option<String>,
+    pub placeholder_color: Option<String>,
     pub font_size: Option<f32>,
+    pub text_align: Option<String>,
 }
 
 impl NodeStyle {
     pub fn merge_from(&mut self, other: NodeStyle) {
-        if other.flex_direction.is_some() {
-            self.flex_direction = other.flex_direction;
+        macro_rules! merge_field {
+            ($field:ident) => {
+                if other.$field.is_some() {
+                    self.$field = other.$field;
+                }
+            };
         }
-        if other.align_items.is_some() {
-            self.align_items = other.align_items;
-        }
-        if other.justify_content.is_some() {
-            self.justify_content = other.justify_content;
-        }
-        if other.flex_grow.is_some() {
-            self.flex_grow = other.flex_grow;
-        }
-        if other.flex_shrink.is_some() {
-            self.flex_shrink = other.flex_shrink;
-        }
-        if other.gap.is_some() {
-            self.gap = other.gap;
-        }
-        if other.padding.is_some() {
-            self.padding = other.padding;
-        }
-        if other.padding_x.is_some() {
-            self.padding_x = other.padding_x;
-        }
-        if other.padding_y.is_some() {
-            self.padding_y = other.padding_y;
-        }
-        if other.width.is_some() {
-            self.width = other.width;
-        }
-        if other.height.is_some() {
-            self.height = other.height;
-        }
-        if other.min_width.is_some() {
-            self.min_width = other.min_width;
-        }
-        if other.min_height.is_some() {
-            self.min_height = other.min_height;
-        }
-        if other.background_color.is_some() {
-            self.background_color = other.background_color;
-        }
-        if other.hover_background_color.is_some() {
-            self.hover_background_color = other.hover_background_color;
-        }
-        if other.border_color.is_some() {
-            self.border_color = other.border_color;
-        }
-        if other.border_width.is_some() {
-            self.border_width = other.border_width;
-        }
-        if other.border_radius.is_some() {
-            self.border_radius = other.border_radius;
-        }
-        if other.color.is_some() {
-            self.color = other.color;
-        }
-        if other.font_size.is_some() {
-            self.font_size = other.font_size;
-        }
+        merge_field!(display);
+        merge_field!(overflow);
+        merge_field!(flex_direction);
+        merge_field!(flex_wrap);
+        merge_field!(align_items);
+        merge_field!(justify_content);
+        merge_field!(flex_grow);
+        merge_field!(flex_shrink);
+        merge_field!(gap);
+        merge_field!(padding);
+        merge_field!(padding_x);
+        merge_field!(padding_y);
+        merge_field!(margin);
+        merge_field!(margin_x);
+        merge_field!(margin_y);
+        merge_field!(width);
+        merge_field!(height);
+        merge_field!(min_width);
+        merge_field!(min_height);
+        merge_field!(max_width);
+        merge_field!(max_height);
+        merge_field!(background_color);
+        merge_field!(hover_background_color);
+        merge_field!(border_color);
+        merge_field!(focus_border_color);
+        merge_field!(border_width);
+        merge_field!(border_radius);
+        merge_field!(accent_color);
+        merge_field!(color);
+        merge_field!(placeholder_color);
+        merge_field!(font_size);
+        merge_field!(text_align);
     }
 
     pub fn to_taffy_style(&self) -> Style {
+        let display = match self.display.as_deref() {
+            Some("none") => Display::None,
+            _ => Display::Flex,
+        };
+
         let mut style = Style {
-            display: Display::Flex,
+            display,
             flex_direction: match self.flex_direction.as_deref() {
                 Some("row") => FlexDirection::Row,
                 Some("row-reverse") => FlexDirection::RowReverse,
                 Some("column-reverse") => FlexDirection::ColumnReverse,
                 _ => FlexDirection::Column,
+            },
+            flex_wrap: match self.flex_wrap.as_deref() {
+                Some("wrap") => FlexWrap::Wrap,
+                Some("wrap-reverse") => FlexWrap::WrapReverse,
+                _ => FlexWrap::NoWrap,
             },
             align_items: match self.align_items.as_deref() {
                 Some("start") | Some("flex-start") => Some(AlignItems::FlexStart),
@@ -236,6 +248,15 @@ impl NodeStyle {
             bottom: LengthPercentage::Length(py),
         };
 
+        let mx = self.margin_x.or(self.margin).unwrap_or(0.0);
+        let my = self.margin_y.or(self.margin).unwrap_or(0.0);
+        style.margin = Rect {
+            left: LengthPercentageAuto::Length(mx),
+            right: LengthPercentageAuto::Length(mx),
+            top: LengthPercentageAuto::Length(my),
+            bottom: LengthPercentageAuto::Length(my),
+        };
+
         if let Some(w) = &self.width {
             style.size.width = w.to_taffy();
         }
@@ -247,6 +268,12 @@ impl NodeStyle {
         }
         if let Some(mh) = &self.min_height {
             style.min_size.height = mh.to_taffy();
+        }
+        if let Some(mw) = &self.max_width {
+            style.max_size.width = mw.to_taffy();
+        }
+        if let Some(mh) = &self.max_height {
+            style.max_size.height = mh.to_taffy();
         }
 
         style
@@ -266,11 +293,28 @@ impl NodeStyle {
             .unwrap_or(Color::TRANSPARENT)
     }
 
-    pub fn resolved_border_color(&self) -> Color {
+    pub fn resolved_border_color(&self, focused: bool) -> Color {
+        if focused {
+            if let Some(hex) = &self.focus_border_color {
+                if let Some(c) = Color::from_hex(hex) {
+                    return c;
+                }
+            }
+            if let Some(c) = Color::from_hex("#38bdf8") {
+                return c;
+            }
+        }
         self.border_color
             .as_deref()
             .and_then(Color::from_hex)
             .unwrap_or(Color::TRANSPARENT)
+    }
+
+    pub fn resolved_accent_color(&self) -> Color {
+        self.accent_color
+            .as_deref()
+            .and_then(Color::from_hex)
+            .unwrap_or_else(|| Color::from_hex("#2563eb").unwrap())
     }
 
     pub fn resolved_text_color(&self) -> Color {
@@ -278,5 +322,12 @@ impl NodeStyle {
             .as_deref()
             .and_then(Color::from_hex)
             .unwrap_or(Color::WHITE)
+    }
+
+    pub fn resolved_placeholder_color(&self) -> Color {
+        self.placeholder_color
+            .as_deref()
+            .and_then(Color::from_hex)
+            .unwrap_or_else(|| Color::from_hex("#64748b").unwrap())
     }
 }
