@@ -1,5 +1,6 @@
 mod async_os;
 mod native;
+mod plugins;
 mod ui;
 
 use std::sync::{Arc, Mutex};
@@ -12,5 +13,6 @@ pub fn register_all(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<()
     ui::register(ctx, state)?;
     native::register(ctx, state)?;
     async_os::register(ctx, state)?;
+    plugins::register(ctx, state)?;
     Ok(())
 }

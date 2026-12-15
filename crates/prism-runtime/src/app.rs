@@ -74,11 +74,33 @@ impl PrismApp {
     fn new(app_config: PrismAppConfig, waker: WakeCallback) -> Result<Self, String> {
         let mut initial_state = SharedState::default();
         initial_state.app_name = app_config.config.name.clone();
+        initial_state.app_version = app_config.config.version.clone();
         initial_state.permissions = app_config.config.permissions.clone();
         initial_state.async_queue.set_waker(waker);
         let state = Arc::new(Mutex::new(initial_state));
 
         let js = JsEngine::new(Arc::clone(&state))?;
+
+        // Load any config-declared JS plugins before running the app entry script
+        if let Some(base_dir) = app_config.entry_path.as_ref().and_then(|p| p.parent()) {
+            for decl in &app_config.config.plugins {
+                if !decl.enabled {
+                    continue;
+                }
+                if let Some(rel_path) = &decl.path {
+                    let plugin_path = base_dir.join(rel_path);
+                    match load_entry_script(&plugin_path) {
+                        Ok(src) => {
+                            if let Err(err) = js.eval_script(&src) {
+                                eprintln!("[Prism] Plugin '{}' error: {err}", decl.name);
+                            }
+                        }
+                        Err(err) => eprintln!("[Prism] Failed to load plugin '{}': {err}", decl.name),
+                    }
+                }
+            }
+        }
+
         if let Err(err) = js.eval_script(&app_config.entry_script) {
             if app_config.hot_reload {
                 let label = app_config

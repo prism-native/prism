@@ -5,6 +5,7 @@
   const menuHandlers = [];
   const fileDropHandlers = [];
   const shortcutHandlers = new Map();
+  const jsPlugins = new Map();
   const timerCallbacks = new Map();
   const httpPending = new Map();
   let nextTimerId = 1;
@@ -675,6 +676,9 @@
       };
     })(),
     app: {
+      version() {
+        return __prism_app_version();
+      },
       quit() {
         __prism_quit();
       },
@@ -685,6 +689,59 @@
         if (typeof fn === "function") {
           shortcutHandlers.set(String(combo).toLowerCase(), fn);
         }
+      },
+    },
+    updater: {
+      async check(manifestUrl) {
+        const current = __prism_app_version();
+        const res = await fetch(String(manifestUrl));
+        if (!res.ok) throw new Error("Update check failed: HTTP " + res.status);
+        const data = await res.json();
+        const latest = String(data.version || current);
+        const parse = (v) => v.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+        const c = parse(current);
+        const l = parse(latest);
+        const available =
+          l[0] > c[0] || (l[0] === c[0] && l[1] > c[1]) || (l[0] === c[0] && l[1] === c[1] && l[2] > c[2]);
+        return {
+          available,
+          currentVersion: current,
+          latestVersion: latest,
+          notes: data.notes || "",
+          url: data.url || "",
+        };
+      },
+    },
+    plugins: {
+      register(name, handlers = {}, version = "1.0.0") {
+        jsPlugins.set(String(name), { version: String(version), handlers });
+      },
+      list() {
+        const nativeList = JSON.parse(__prism_plugin_list());
+        const scriptList = [];
+        for (const [name, p] of jsPlugins.entries()) {
+          scriptList.push({
+            name,
+            version: p.version,
+            kind: "js",
+            commands: Object.keys(p.handlers),
+          });
+        }
+        return nativeList.concat(scriptList);
+      },
+      invoke(pluginName, command, payload = null) {
+        const jsP = jsPlugins.get(String(pluginName));
+        if (jsP) {
+          const fn = jsP.handlers[command];
+          if (typeof fn !== "function") {
+            throw new Error(`Unknown command '${command}' in JS plugin '${pluginName}'`);
+          }
+          return fn(payload);
+        }
+        const raw = __prism_plugin_invoke(String(pluginName), String(command), JSON.stringify(payload));
+        const res = JSON.parse(raw);
+        if (!res.ok) throw new Error(res.error || "Plugin invoke failed");
+        return res.value;
       },
     },
     _dispatchClick(id) {

@@ -1,4 +1,5 @@
 pub mod build;
 pub mod init;
+pub mod installer;
 pub mod run;
 pub mod test;

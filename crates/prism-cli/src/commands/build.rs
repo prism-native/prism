@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use prism_core::{write_single_file_executable, EmbeddedAppBundle, PrismConfig};
 use prism_runtime::transpile::load_entry_script;
 
+use crate::commands::installer;
 use crate::commands::run::resolve_default_dir;
 
 fn sanitize_slug(name: &str) -> String {
@@ -101,12 +102,16 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let mut runtime_bin: Option<PathBuf> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut single_file = false;
+    let mut with_installer = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--single-file" => {
                 single_file = true;
+            }
+            "--installer" => {
+                with_installer = true;
             }
             "--target" => {
                 i += 1;
@@ -192,6 +197,9 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("Failed to copy runtime binary: {e}"))?;
             println!("Built Windows bundle: {}", bundle_dir.display());
             println!("Executable: {}", exe_dst.display());
+            if with_installer {
+                installer::generate_windows_nsis(&bundle_dir, &config, &slug)?;
+            }
         }
         "macos" | "mac" | "darwin" => {
             let app_bundle = out_root.join(format!("{}.app", config.name));
@@ -217,6 +225,9 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("Failed to write Info.plist: {e}"))?;
 
             println!("Built macOS .app bundle: {}", app_bundle.display());
+            if with_installer {
+                installer::generate_macos_dmg_script(&out_root, &config, &slug)?;
+            }
         }
         "linux" => {
             let bundle_dir = out_root.join(format!("{slug}-linux"));
@@ -233,6 +244,9 @@ pub fn execute(args: &[String]) -> Result<(), String> {
 
             println!("Built Linux bundle: {}", bundle_dir.display());
             println!("Executable: {}", bin_dst.display());
+            if with_installer {
+                installer::generate_linux_packages(&out_root, &bundle_dir, &config, &slug)?;
+            }
         }
         other => {
             return Err(format!(

@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 pub struct PrismConfig {
     #[serde(default = "default_name")]
     pub name: String,
+    #[serde(default = "default_version")]
+    pub version: String,
     #[serde(default = "default_entry")]
     pub entry: String,
     #[serde(default)]
@@ -13,10 +15,26 @@ pub struct PrismConfig {
     pub menu: Vec<MenuBarItemConfig>,
     #[serde(default)]
     pub permissions: PermissionsConfig,
+    #[serde(default)]
+    pub plugins: Vec<PluginDeclaration>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginDeclaration {
+    pub name: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
 }
 
 fn default_name() -> String {
     "Prism App".to_string()
+}
+
+fn default_version() -> String {
+    "0.1.0".to_string()
 }
 
 fn default_entry() -> String {
@@ -27,10 +45,12 @@ impl Default for PrismConfig {
     fn default() -> Self {
         Self {
             name: default_name(),
+            version: default_version(),
             entry: default_entry(),
             window: WindowConfig::default(),
             menu: default_menu(),
             permissions: PermissionsConfig::default(),
+            plugins: Vec::new(),
         }
     }
 }

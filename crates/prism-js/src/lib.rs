@@ -1,9 +1,10 @@
 pub mod async_state;
 mod bindings;
+pub mod builtin_plugins;
 
 use std::sync::{Arc, Mutex};
 
-use prism_core::{ElementId, PermissionsConfig, UiTree};
+use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
 use rquickjs::{Context, Runtime};
 
 pub use async_state::{AsyncQueue, HttpResult, WakeCallback};
@@ -21,25 +22,31 @@ pub struct WindowSpawnRequest {
 
 pub struct SharedState {
     pub app_name: String,
+    pub app_version: String,
     pub tree: UiTree,
     pub pending_title: Option<String>,
     pub pending_windows: Vec<WindowSpawnRequest>,
     pub pending_close_windows: Vec<String>,
     pub should_quit: bool,
     pub permissions: PermissionsConfig,
+    pub plugins: PluginRegistry,
     pub async_queue: AsyncQueue,
 }
 
 impl Default for SharedState {
     fn default() -> Self {
+        let mut plugins = PluginRegistry::new();
+        builtin_plugins::register_builtin_plugins(&mut plugins);
         Self {
             app_name: "prism-app".to_string(),
+            app_version: "0.1.0".to_string(),
             tree: UiTree::new(),
             pending_title: None,
             pending_windows: Vec::new(),
             pending_close_windows: Vec::new(),
             should_quit: false,
             permissions: PermissionsConfig::default(),
+            plugins,
             async_queue: AsyncQueue::default(),
         }
     }

@@ -143,6 +143,13 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         std::env::consts::OS.to_string()
     });
 
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_app_version", move || -> String {
+            s.lock().unwrap().app_version.clone()
+        });
+    }
+
     bind!("__prism_clipboard_read", move || -> String {
         arboard::Clipboard::new()
             .and_then(|mut cb| cb.get_text())
