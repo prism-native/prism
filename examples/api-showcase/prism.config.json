@@ -1,7 +1,7 @@
 {
   "name": "Prism API Showcase",
   "version": "0.3.0",
-  "entry": "app.ts",
+  "entry": "src/app.ts",
   "window": {
     "title": "Prism API Showcase — Native Desktop Control Room",
     "width": 1180,
