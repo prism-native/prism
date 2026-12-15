@@ -4,6 +4,7 @@ pub mod builtin_plugins;
 mod module_loader;
 pub mod ts;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -11,6 +12,7 @@ use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
 use rquickjs::{Context, Module, Runtime};
 
 pub use async_state::{AsyncQueue, FsWatchEvent, HttpResult, WakeCallback, WsEvent, WsEventKind};
+pub use module_loader::normalize_virtual_path;
 pub use ts::transpile_ts;
 
 const PRISM_SDK_MODULES: &[(&str, &str)] = &[
@@ -118,10 +120,19 @@ impl JsEngine {
         state: Arc<Mutex<SharedState>>,
         base_dir: Option<PathBuf>,
     ) -> Result<Self, String> {
+        Self::with_virtual_modules(state, base_dir, HashMap::new())
+    }
+
+    pub fn with_virtual_modules(
+        state: Arc<Mutex<SharedState>>,
+        base_dir: Option<PathBuf>,
+        virtual_modules: HashMap<String, String>,
+    ) -> Result<Self, String> {
+        let vmods = Arc::new(virtual_modules);
         let runtime = Runtime::new().map_err(|e| format!("QuickJS runtime error: {e}"))?;
         runtime.set_loader(
-            module_loader::PrismResolver::new(base_dir),
-            module_loader::PrismLoader,
+            module_loader::PrismResolver::new(base_dir, Arc::clone(&vmods)),
+            module_loader::PrismLoader::new(vmods),
         );
         let context = Context::full(&runtime).map_err(|e| format!("QuickJS context error: {e}"))?;
 

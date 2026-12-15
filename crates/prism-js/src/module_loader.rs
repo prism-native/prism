@@ -1,4 +1,6 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rquickjs::loader::{ImportAttributes, Loader, Resolver};
 use rquickjs::module::{Declared, Module};
@@ -6,14 +8,59 @@ use rquickjs::{Ctx, Error, Result};
 
 use crate::transpile_ts;
 
-/// Resolves relative TypeScript/JavaScript module imports (`./foo`, `../bar.ts`, `./dir`).
+/// Normalizes a virtual `/` path (resolving `.` and `..` lexically).
+pub fn normalize_virtual_path(base_dir: &str, rel: &str) -> String {
+    let combined = format!("{}/{}", base_dir.replace('\\', "/"), rel.replace('\\', "/"));
+    let mut stack: Vec<&str> = Vec::new();
+    for seg in combined.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                stack.pop();
+            }
+            other => stack.push(other),
+        }
+    }
+    format!("/{}", stack.join("/"))
+}
+
+/// Resolves relative TypeScript/JavaScript module imports from virtual embedded bundles or disk.
 pub struct PrismResolver {
     root_dir: Option<PathBuf>,
+    virtual_modules: Arc<HashMap<String, String>>,
 }
 
 impl PrismResolver {
-    pub fn new(root_dir: Option<PathBuf>) -> Self {
-        Self { root_dir }
+    pub fn new(root_dir: Option<PathBuf>, virtual_modules: Arc<HashMap<String, String>>) -> Self {
+        Self {
+            root_dir,
+            virtual_modules,
+        }
+    }
+
+    fn resolve_virtual(&self, base: &str, specifier: &str) -> Option<String> {
+        if self.virtual_modules.is_empty() || !base.starts_with("/__prism__/") {
+            return None;
+        }
+        let base_dir = base
+            .rsplit_once('/')
+            .map(|(d, _)| d)
+            .unwrap_or("/__prism__");
+        let raw = normalize_virtual_path(base_dir, specifier);
+        let candidates = [
+            raw.clone(),
+            format!("{raw}.ts"),
+            format!("{raw}.tsx"),
+            format!("{raw}.js"),
+            format!("{raw}.jsx"),
+            format!("{raw}.mjs"),
+            format!("{raw}/index.ts"),
+            format!("{raw}/index.tsx"),
+            format!("{raw}/index.js"),
+        ];
+        candidates
+            .into_iter()
+            .find(|c| self.virtual_modules.contains_key(c))
     }
 
     fn resolve_candidate(base_dir: &Path, specifier: &str) -> Option<PathBuf> {
@@ -41,6 +88,10 @@ impl Resolver for PrismResolver {
         name: &str,
         _attributes: Option<ImportAttributes<'js>>,
     ) -> Result<String> {
+        if let Some(vfound) = self.resolve_virtual(base, name) {
+            return Ok(vfound);
+        }
+
         let base_path = Path::new(base);
         let base_dir = base_path
             .parent()
@@ -62,8 +113,16 @@ impl Resolver for PrismResolver {
     }
 }
 
-/// Loads and transpiles `.ts`/`.tsx`/`.jsx`/`.js` ES modules on demand using embedded OXC.
-pub struct PrismLoader;
+/// Loads ES modules from embedded virtual memory or disk (transpiling `.ts`/`.tsx`/`.jsx` via OXC).
+pub struct PrismLoader {
+    virtual_modules: Arc<HashMap<String, String>>,
+}
+
+impl PrismLoader {
+    pub fn new(virtual_modules: Arc<HashMap<String, String>>) -> Self {
+        Self { virtual_modules }
+    }
+}
 
 impl Loader for PrismLoader {
     fn load<'js>(
@@ -72,6 +131,10 @@ impl Loader for PrismLoader {
         name: &str,
         _attributes: Option<ImportAttributes<'js>>,
     ) -> Result<Module<'js, Declared>> {
+        if let Some(precompiled) = self.virtual_modules.get(name) {
+            return Module::declare(ctx.clone(), name, precompiled.as_str());
+        }
+
         let path = Path::new(name);
         let raw = std::fs::read_to_string(path).map_err(|e| {
             Error::new_loading_message(name, format!("Failed to read module '{name}': {e}"))
@@ -84,8 +147,9 @@ impl Loader for PrismLoader {
             .unwrap_or_default();
 
         let source = match ext.as_str() {
-            "ts" | "tsx" | "jsx" => transpile_ts(name, &raw)
-                .map_err(|e| Error::new_loading_message(name, e))?,
+            "ts" | "tsx" | "jsx" => {
+                transpile_ts(name, &raw).map_err(|e| Error::new_loading_message(name, e))?
+            }
             _ => raw,
         };
 

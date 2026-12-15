@@ -1,11 +1,69 @@
+use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use prism_core::{slugify, write_single_file_executable, EmbeddedAppBundle, PrismConfig};
+use prism_js::normalize_virtual_path;
 use prism_runtime::transpile::load_entry_script;
 
 use crate::commands::installer;
 use crate::commands::run::resolve_default_dir;
+
+const VIRTUAL_APP_ROOT: &str = "/__prism__/r0/r1/r2/r3";
+
+fn is_bundlable_script(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if name.ends_with(".d.ts")
+        || name.ends_with(".test.ts")
+        || name.ends_with(".test.tsx")
+        || name.ends_with(".test.js")
+    {
+        return false;
+    }
+    matches!(
+        path.extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref(),
+        Some("ts" | "tsx" | "js" | "jsx" | "mjs")
+    )
+}
+
+fn collect_virtual_modules(
+    root_dir: &Path,
+    virtual_base: &str,
+    cur_dir: &Path,
+    out: &mut HashMap<String, String>,
+) -> Result<(), String> {
+    let entries = std::fs::read_dir(cur_dir)
+        .map_err(|e| format!("Failed to read {}: {e}", cur_dir.display()))?;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if matches!(
+            name.to_string_lossy().as_ref(),
+            "dist" | "target" | "node_modules" | ".git" | ".DS_Store"
+        ) {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            collect_virtual_modules(root_dir, virtual_base, &path, out)?;
+        } else if is_bundlable_script(&path) {
+            let rel = path
+                .strip_prefix(root_dir)
+                .unwrap_or(&path)
+                .to_string_lossy();
+            let vpath = normalize_virtual_path(virtual_base, &rel);
+            if !out.contains_key(&vpath) {
+                let compiled = load_entry_script(&path)?;
+                out.insert(vpath, compiled);
+            }
+        }
+    }
+    Ok(())
+}
 
 /// Patches a Windows PE executable's `Subsystem` field from `WINDOWS_CUI` (3, console)
 /// to `WINDOWS_GUI` (2, windowed) so packaged apps launch without a Command Prompt window.
@@ -175,11 +233,47 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let out_root = out_dir.unwrap_or_else(|| app_dir.join("dist"));
 
     if single_file {
-        let entry_path = app_dir.join(&config.entry);
-        let entry_script = load_entry_script(&entry_path)?;
+        let mut modules = HashMap::new();
+        collect_virtual_modules(&app_dir, VIRTUAL_APP_ROOT, &app_dir, &mut modules)?;
+
+        let mut preload_modules = Vec::new();
+        for decl in &config.plugins {
+            if !decl.enabled {
+                continue;
+            }
+            if let Some(rel_path) = &decl.path {
+                let disk_path = app_dir.join(rel_path);
+                let vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, rel_path);
+                if let Some(parent_disk) = disk_path.parent() {
+                    if let Some((parent_vdir, _)) = vpath.rsplit_once('/') {
+                        let _ = collect_virtual_modules(parent_disk, parent_vdir, parent_disk, &mut modules);
+                    }
+                }
+                if !modules.contains_key(&vpath) {
+                    let compiled = load_entry_script(&disk_path)?;
+                    modules.insert(vpath.clone(), compiled);
+                }
+                preload_modules.push(vpath);
+            }
+        }
+
+        let entry_vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, &config.entry);
+        let entry_script = match modules.get(&entry_vpath) {
+            Some(code) => code.clone(),
+            None => {
+                let entry_path = app_dir.join(&config.entry);
+                let compiled = load_entry_script(&entry_path)?;
+                modules.insert(entry_vpath.clone(), compiled.clone());
+                compiled
+            }
+        };
+
         let bundle = EmbeddedAppBundle {
             config: config.clone(),
             entry_script,
+            entry_module: Some(entry_vpath),
+            modules,
+            preload_modules,
         };
 
         let out_exe = match target_os.as_str() {

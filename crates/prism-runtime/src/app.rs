@@ -28,6 +28,9 @@ pub struct PrismAppConfig {
     pub app_dir: Option<PathBuf>,
     pub entry_script: String,
     pub entry_path: Option<PathBuf>,
+    pub entry_module: Option<String>,
+    pub virtual_modules: HashMap<String, String>,
+    pub preload_modules: Vec<String>,
     pub hot_reload: bool,
 }
 
@@ -43,6 +46,9 @@ impl PrismAppConfig {
             app_dir: Some(dir),
             entry_script,
             entry_path: Some(entry_path),
+            entry_module: None,
+            virtual_modules: HashMap::new(),
+            preload_modules: Vec::new(),
             hot_reload,
         })
     }
@@ -108,7 +114,19 @@ impl PrismApp {
             .entry_path
             .as_ref()
             .and_then(|p| p.parent().map(PathBuf::from));
-        let js = JsEngine::with_base_dir(Arc::clone(&state), base_dir.clone())?;
+        let js = JsEngine::with_virtual_modules(
+            Arc::clone(&state),
+            base_dir.clone(),
+            app_config.virtual_modules.clone(),
+        )?;
+
+        for vplug in &app_config.preload_modules {
+            if let Some(code) = app_config.virtual_modules.get(vplug) {
+                if let Err(err) = js.eval_module(vplug, code) {
+                    eprintln!("[Prism] Embedded plugin '{vplug}' error: {err}");
+                }
+            }
+        }
 
         let plugin_root = app_config
             .app_dir
@@ -118,9 +136,12 @@ impl PrismApp {
             load_configured_plugins(&js, root, &app_config.config.plugins);
         }
 
-        let eval_res = match &app_config.entry_path {
-            Some(path) => js.eval_module(&path.display().to_string(), &app_config.entry_script),
-            None => js.eval_script(&app_config.entry_script),
+        let eval_res = if let Some(path) = &app_config.entry_path {
+            js.eval_module(&path.display().to_string(), &app_config.entry_script)
+        } else if let Some(vmod) = &app_config.entry_module {
+            js.eval_module(vmod, &app_config.entry_script)
+        } else {
+            js.eval_script(&app_config.entry_script)
         };
         if let Err(err) = eval_res {
             if app_config.hot_reload {

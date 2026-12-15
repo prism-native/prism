@@ -36,6 +36,9 @@ pub fn try_run_embedded() -> Option<Result<(), String>> {
         app_dir: None,
         entry_script: bundle.entry_script,
         entry_path: None,
+        entry_module: bundle.entry_module,
+        virtual_modules: bundle.modules,
+        preload_modules: bundle.preload_modules,
         hot_reload: false,
     };
     Some(run(app_config))

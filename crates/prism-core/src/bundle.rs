@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -13,6 +14,12 @@ const FOOTER_LEN: u64 = 16; // 8-byte u64 payload length + 8-byte magic
 pub struct EmbeddedAppBundle {
     pub config: PrismConfig,
     pub entry_script: String,
+    #[serde(default)]
+    pub entry_module: Option<String>,
+    #[serde(default)]
+    pub modules: HashMap<String, String>,
+    #[serde(default)]
+    pub preload_modules: Vec<String>,
 }
 
 /// Reads an embedded Prism app bundle appended to the end of an executable, if present.
@@ -97,6 +104,12 @@ mod tests {
         let bundle = EmbeddedAppBundle {
             config: PrismConfig::default(),
             entry_script: "console.log('embedded!');".to_string(),
+            entry_module: Some("/__prism__/r0/app.ts".to_string()),
+            modules: HashMap::from([(
+                "/__prism__/r0/app.ts".to_string(),
+                "console.log('embedded!');".to_string(),
+            )]),
+            preload_modules: Vec::new(),
         };
 
         write_single_file_executable(&tmp, &out, &bundle).unwrap();

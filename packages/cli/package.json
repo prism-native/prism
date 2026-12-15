@@ -1,9 +1,18 @@
 {
   "name": "@prism-native/cli",
   "version": "0.2.0",
-  "description": "Zero-WebView, GPU-rendered JavaScript desktop runtime CLI",
+  "description": "Zero-WebView, GPU-rendered TypeScript application runtime CLI",
+  "author": "georgechitechi",
   "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/georgechitechi/prism.git"
+  },
+  "homepage": "https://github.com/georgechitechi/prism",
+  "bugs": {
+    "url": "https://github.com/georgechitechi/prism/issues"
+  },
   "bin": {
     "prism": "./bin/prism.ts"
   },
@@ -12,14 +21,17 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.18.0"
   },
   "prism": {
-    "repository": "OWNER/prism"
+    "repository": "georgechitechi/prism"
   },
   "keywords": [
+    "prism",
     "desktop",
+    "cross-platform",
     "gui",
+    "typescript",
     "wgpu",
     "quickjs",
     "rust",

@@ -11,6 +11,8 @@ members = [
 version = "0.2.0"
 edition = "2021"
 license = "MIT"
+authors = ["georgechitechi"]
+repository = "https://github.com/georgechitechi/prism"
 
 [workspace.dependencies]
 prism-core = { path = "crates/prism-core" }
@@ -42,6 +44,10 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 
 [profile.release]
 opt-level = "s"
+lto = "thin"
+strip = true
+
+[profile.dist]
+inherits = "release"
 lto = true
 codegen-units = 1
-strip = true
