@@ -1,3 +1,5 @@
+/// <reference lib="es2024" />
+
 // Ambient declarations for Rust-injected QuickJS native bindings used by the
 // internal Prism SDK modules (`crates/prism-js/src/sdk/*.ts`).
 

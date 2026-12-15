@@ -1,3 +1,5 @@
+/// <reference lib="es2024" />
+
 // Zero-dependency Node.js 22+ ambient declarations for `@prism-native/cli`
 // so editor type-checking works cleanly without requiring `@types/node`.
 

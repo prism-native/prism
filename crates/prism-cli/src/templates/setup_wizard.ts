@@ -1,3 +1,5 @@
+/// <reference path="../../../../prism.d.ts" />
+
 declare var __PRISM_SETUP_PAYLOAD: {
   appName: string;
   appVersion: string;

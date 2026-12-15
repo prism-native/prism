@@ -1,3 +1,5 @@
+/// <reference lib="es2024" />
+
 declare type PrismDimension = number | string;
 declare type MaybeReactive<T> = T | (() => T);
 
