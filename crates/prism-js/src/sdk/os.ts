@@ -42,6 +42,10 @@
         __prism_fs_watch(id, String(path));
         return id;
       },
+      unwatch(id) {
+        internal.fsWatchHandlers.delete(Number(id));
+        return __prism_fs_unwatch(Number(id));
+      },
     },
     path: {
       home: () => __prism_path_get("home"),

@@ -21,23 +21,33 @@ fn find_test_files(target: &Path) -> Result<Vec<PathBuf>, String> {
         return Ok(vec![target.to_path_buf()]);
     }
     let mut files = Vec::new();
-    let entries = std::fs::read_dir(target)
-        .map_err(|e| format!("Failed to read {}: {e}", target.display()))?;
-    for entry in entries.flatten() {
-        let p = entry.path();
-        if p.is_file() {
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if name.ends_with(".test.js")
-                || name.ends_with(".test.ts")
-                || name.ends_with(".test.tsx")
-                || name == "test.js"
-            {
-                files.push(p);
-            }
-        }
-    }
+    collect_test_files(target, &mut files)?;
     files.sort();
     Ok(files)
+}
+
+fn collect_test_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = std::fs::read_dir(dir)
+        .map_err(|e| format!("Failed to read {}: {e}", dir.display()))?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !matches!(name.as_str(), "dist" | "target" | "node_modules" | ".git") {
+                collect_test_files(&p, files)?;
+            }
+            continue;
+        }
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.ends_with(".test.js")
+            || name.ends_with(".test.ts")
+            || name.ends_with(".test.tsx")
+            || name == "test.js"
+        {
+            files.push(p);
+        }
+    }
+    Ok(())
 }
 
 pub fn execute(path_arg: Option<PathBuf>) -> Result<(), String> {

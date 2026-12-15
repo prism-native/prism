@@ -144,17 +144,15 @@ impl PrismApp {
             js.eval_script(&app_config.entry_script)
         };
         if let Err(err) = eval_res {
-            if app_config.hot_reload {
-                let label = app_config
-                    .entry_path
-                    .as_ref()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_else(|| app_config.config.entry.clone());
-                eprintln!("[Prism] Startup error: {err}");
-                show_error_overlay(&mut state.lock().unwrap().tree, &label, &err);
-            } else {
-                return Err(err);
-            }
+            let label = app_config
+                .entry_path
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| app_config.config.entry.clone());
+            eprintln!("[Prism] Startup error: {err}");
+            // Keep a packaged GUI alive long enough to show a useful native-rendered
+            // error screen. In dev mode this also preserves hot reload recovery.
+            show_error_overlay(&mut state.lock().unwrap().tree, &label, &err);
         }
 
         // Forward any deep-link URL passed on the CLI (e.g. `myapp://open/123`)
@@ -206,32 +204,55 @@ impl PrismApp {
             }
         };
 
-        println!("[Prism] Hot-reloading {}...", path.display());
-        {
-            let mut guard = self.state.lock().unwrap();
-            guard.tree.reset();
-            guard.async_queue.lock().unwrap().clear();
-        }
-
         let base_dir = path.parent().map(PathBuf::from);
         let plugin_root = self.app_config.app_dir.clone().or_else(|| base_dir.clone());
-        match JsEngine::with_base_dir(Arc::clone(&self.state), base_dir) {
+        let (app_name, app_version, permissions, waker) = {
+            let guard = self.state.lock().unwrap();
+            (
+                guard.app_name.clone(),
+                guard.app_version.clone(),
+                guard.permissions.clone(),
+                guard.async_queue.lock().unwrap().waker(),
+            )
+        };
+        let staged_state = Arc::new(Mutex::new(SharedState {
+            app_name,
+            app_version,
+            permissions,
+            ..SharedState::default()
+        }));
+        if let Some(waker) = waker {
+            staged_state
+                .lock()
+                .unwrap()
+                .async_queue
+                .lock()
+                .unwrap()
+                .set_waker(waker);
+        }
+
+        println!("[Prism] Hot-reloading {}...", path.display());
+        match JsEngine::with_base_dir(Arc::clone(&staged_state), base_dir) {
             Ok(new_js) => {
                 if let Some(root) = &plugin_root {
                     load_configured_plugins(&new_js, root, &self.app_config.config.plugins);
                 }
                 if let Err(err) = new_js.eval_module(&path.display().to_string(), &source) {
-                    eprintln!("[Prism] Reload error: {err}");
-                    show_error_overlay(
-                        &mut self.state.lock().unwrap().tree,
-                        &path.display().to_string(),
-                        &err,
-                    );
+                    eprintln!("[Prism] Reload rejected; keeping previous app: {err}");
+                    return;
+                }
+                let old_state = std::mem::replace(&mut self.state, staged_state);
+                {
+                    let guard = old_state.lock().unwrap();
+                    guard.fs_watchers.lock().unwrap().clear();
+                    let mut queue = guard.async_queue.lock().unwrap();
+                    queue.clear();
+                    queue.clear_waker();
                 }
                 self.js = new_js;
                 self.request_redraw_all();
             }
-            Err(err) => eprintln!("[Prism] Failed to recreate JS engine: {err}"),
+            Err(err) => eprintln!("[Prism] Reload rejected; keeping previous app: {err}"),
         }
     }
 

@@ -1,4 +1,4 @@
-globalThis.__showcase.services = {
+export const services = {
   inspectFile(log, output) {
     const path = prism.dialog.openFile("Pick a text file");
     if (!path) return;

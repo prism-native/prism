@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub type WakeCallback = Arc<dyn Fn() + Send + Sync>;
+const MAX_PENDING_EVENTS: usize = 4096;
 
 #[derive(Debug, Clone)]
 pub struct ScheduledTimer {
@@ -48,8 +49,23 @@ pub struct AsyncQueue {
 }
 
 impl AsyncQueue {
+    fn push_bounded<T>(queue: &mut Vec<T>, value: T) {
+        if queue.len() >= MAX_PENDING_EVENTS {
+            queue.remove(0);
+        }
+        queue.push(value);
+    }
+
     pub fn set_waker(&mut self, waker: WakeCallback) {
         self.waker = Some(waker);
+    }
+
+    pub fn waker(&self) -> Option<WakeCallback> {
+        self.waker.clone()
+    }
+
+    pub fn clear_waker(&mut self) {
+        self.waker = None;
     }
 
     pub fn wake(&self) {
@@ -105,7 +121,7 @@ impl AsyncQueue {
     }
 
     pub fn push_http_result(&mut self, res: HttpResult) {
-        self.http_results.push(res);
+        Self::push_bounded(&mut self.http_results, res);
         self.wake();
     }
 
@@ -114,7 +130,7 @@ impl AsyncQueue {
     }
 
     pub fn push_fs_event(&mut self, ev: FsWatchEvent) {
-        self.fs_events.push(ev);
+        Self::push_bounded(&mut self.fs_events, ev);
         self.wake();
     }
 
@@ -123,7 +139,7 @@ impl AsyncQueue {
     }
 
     pub fn push_ws_event(&mut self, ev: WsEvent) {
-        self.ws_events.push(ev);
+        Self::push_bounded(&mut self.ws_events, ev);
         self.wake();
     }
 

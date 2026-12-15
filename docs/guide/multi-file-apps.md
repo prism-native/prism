@@ -1,6 +1,6 @@
 # Multi-file Prism Apps
 
-Prism apps can compose a small module graph without Node or a JavaScript bundler. Set the config entry to a file under `src/`, then declare local TypeScript dependencies with reference directives:
+Prism apps can compose a small module graph without Node or a JavaScript bundler. Set the config entry to a file under `src/`, then use normal TypeScript imports:
 
 ```json
 {
@@ -9,8 +9,8 @@ Prism apps can compose a small module graph without Node or a JavaScript bundler
 ```
 
 ```ts
-/// <reference path="./theme.ts" />
-/// <reference path="./components.ts" />
+import { theme } from "./theme";
+import { createCard } from "./components";
 ```
 
-Prism loads each referenced file once, in dependency order, transpiles the graph with OXC, and evaluates the result in the same QuickJS context. This is useful for small native apps that want separation without adding a Node-based toolchain. Keep the entry file as the composition root and put reusable UI factories, state, and native services in separate files.
+Prism resolves relative imports, transpiles each TypeScript module with OXC, and evaluates the graph in the same QuickJS context. The release packager embeds the complete module graph, including local imports and `@prism-native/*` packages. Keep the entry file as the composition root and put reusable UI factories, state, and native services in separate files.

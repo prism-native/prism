@@ -4,7 +4,7 @@ pub mod builtin_plugins;
 mod module_loader;
 pub mod ts;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -81,6 +81,7 @@ pub struct SharedState {
     pub permissions: PermissionsConfig,
     pub plugins: PluginRegistry,
     pub async_queue: Arc<Mutex<AsyncQueue>>,
+    pub fs_watchers: Arc<Mutex<HashSet<u64>>>,
 }
 
 impl Default for SharedState {
@@ -101,6 +102,7 @@ impl Default for SharedState {
             permissions: PermissionsConfig::default(),
             plugins,
             async_queue: Arc::new(Mutex::new(AsyncQueue::default())),
+            fs_watchers: Arc::new(Mutex::new(HashSet::new())),
         }
     }
 }

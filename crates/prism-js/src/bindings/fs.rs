@@ -189,14 +189,15 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     let s = Arc::clone(state);
     bind!(ctx, "__prism_fs_watch", move |watch_id: f64, path: String| -> bool {
-        let (allowed, async_q) = {
+        let (allowed, async_q, watchers) = {
             let g = s.lock().unwrap();
-            (g.permissions.fs, Arc::clone(&g.async_queue))
+            (g.permissions.fs, Arc::clone(&g.async_queue), Arc::clone(&g.fs_watchers))
         };
         if !allowed {
             return false;
         }
         let id = watch_id as u64;
+        watchers.lock().unwrap().insert(id);
         std::thread::spawn(move || {
             let modified = |p: &str| -> Option<SystemTime> {
                 std::fs::metadata(p).ok().and_then(|m| m.modified().ok())
@@ -204,14 +205,23 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             let mut last = modified(&path);
             loop {
                 std::thread::sleep(Duration::from_millis(500));
+                if !watchers.lock().unwrap().contains(&id) {
+                    break;
+                }
                 let curr = modified(&path);
                 if curr.is_some() && curr != last {
                     last = curr;
                     async_q.lock().unwrap().push_fs_event(FsWatchEvent { id, path: path.clone() });
                 }
             }
+            watchers.lock().unwrap().remove(&id);
         });
         true
+    });
+
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_unwatch", move |watch_id: f64| -> bool {
+        s.lock().unwrap().fs_watchers.lock().unwrap().remove(&(watch_id as u64))
     });
 
     Ok(())

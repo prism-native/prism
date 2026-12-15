@@ -1,21 +1,18 @@
-/// <reference path="./theme.ts" />
-/// <reference path="./components.ts" />
-/// <reference path="./services.ts" />
-/// <reference path="./screens/ui.ts" />
-/// <reference path="./screens/native.ts" />
-/// <reference path="./screens/runtime.ts" />
+import { theme } from "./theme";
+import { createUiScreen } from "./screens/ui";
+import { createNativeScreen } from "./screens/native";
+import { createRuntimeScreen } from "./screens/runtime";
 
-const appTheme = globalThis.__showcase.theme;
-const screens = globalThis.__showcase.screens;
+const appTheme = theme;
 const logLines = prism.ui.scroll({ flexGrow: 1, flexDirection: "column", gap: 7, padding: 10, backgroundColor: "#0d141f", borderRadius: 8 });
 function log(message, tone = "muted") {
   logLines.append(prism.ui.text(new Date().toLocaleTimeString() + "  " + message, { height: 20, fontSize: 11, color: appTheme[tone] || appTheme.muted }));
 }
 
 const panels = {
-  ui: screens.ui(log),
-  native: screens.native(log),
-  runtime: screens.runtime(log),
+  ui: createUiScreen(log),
+  native: createNativeScreen(log),
+  runtime: createRuntimeScreen(log),
 };
 function showPanel(id) {
   Object.keys(panels).forEach((key) => panels[key].setVisible(key === id));

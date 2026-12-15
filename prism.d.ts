@@ -274,6 +274,7 @@ declare const prism: {
     stat(path: string): PrismFsStat;
     readDir(path: string): string[];
     watch(path: string, cb: (changedPath: string) => void): number;
+    unwatch(id: number): boolean;
   };
   path: {
     home(): string;

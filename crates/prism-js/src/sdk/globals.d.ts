@@ -68,6 +68,7 @@ declare function __prism_fs_copy(from: string, to: string): string;
 declare function __prism_fs_stat(path: string): string;
 declare function __prism_fs_read_dir(path: string): string;
 declare function __prism_fs_watch(id: number, path: string): void;
+declare function __prism_fs_unwatch(id: number): boolean;
 declare function __prism_path_get(kind: string): string;
 
 // Window, Theme, Menus & App
