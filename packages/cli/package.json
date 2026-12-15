@@ -1,0 +1,27 @@
+{
+  "name": "@prism-desktop/cli",
+  "version": "0.2.0",
+  "description": "Zero-WebView, GPU-rendered JavaScript desktop runtime CLI",
+  "license": "MIT",
+  "bin": {
+    "prism": "./bin/prism.js"
+  },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "prism": {
+    "repository": "OWNER/prism"
+  },
+  "keywords": [
+    "desktop",
+    "gui",
+    "wgpu",
+    "quickjs",
+    "rust",
+    "neutralino-alternative"
+  ]
+}
