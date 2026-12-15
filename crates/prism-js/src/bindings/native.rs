@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use prism_core::ElementId;
 use rquickjs::{Ctx, Function};
 
-use crate::{SharedState, WindowSpawnRequest};
+use crate::{SharedState, WindowAction, WindowSpawnRequest};
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     let globals = ctx.globals();
@@ -103,7 +103,61 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     {
         let s = Arc::clone(state);
         bind!("__prism_set_window_title", move |title: String| {
-            s.lock().unwrap().pending_title = Some(title);
+            let mut g = s.lock().unwrap();
+            g.pending_title = Some(title.clone());
+            g.pending_window_actions.push(WindowAction::SetTitle(title));
+            g.async_queue.lock().unwrap().wake();
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_theme_current", move || -> String {
+            s.lock().unwrap().theme.clone()
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            "__prism_window_action",
+            move |action: String, a: f64, b: f64| {
+                let act = match action.as_str() {
+                    "minimize" => WindowAction::Minimize,
+                    "maximize" => WindowAction::Maximize,
+                    "unmaximize" => WindowAction::Unmaximize,
+                    "fullscreen" => WindowAction::SetFullscreen(a != 0.0),
+                    "alwaysOnTop" => WindowAction::SetAlwaysOnTop(a != 0.0),
+                    "decorations" => WindowAction::SetDecorations(a != 0.0),
+                    "resizable" => WindowAction::SetResizable(a != 0.0),
+                    "size" => WindowAction::SetSize(a, b),
+                    "position" => WindowAction::SetPosition(a, b),
+                    "show" => WindowAction::Show,
+                    "hide" => WindowAction::Hide,
+                    "focus" => WindowAction::Focus,
+                    _ => return,
+                };
+                let mut g = s.lock().unwrap();
+                g.pending_window_actions.push(act);
+                g.async_queue.lock().unwrap().wake();
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_menu_popup", move |items_json: String| {
+            #[derive(serde::Deserialize)]
+            struct Item {
+                id: String,
+                label: String,
+            }
+            let parsed: Vec<Item> = serde_json::from_str(&items_json).unwrap_or_default();
+            let pairs = parsed.into_iter().map(|i| (i.id, i.label)).collect();
+            let mut g = s.lock().unwrap();
+            g.pending_window_actions
+                .push(WindowAction::PopupContextMenu(pairs));
+            g.async_queue.lock().unwrap().wake();
         });
     }
 

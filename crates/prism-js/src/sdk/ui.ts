@@ -99,7 +99,7 @@
   }
 
   const ui = {
-    box(style = {}, children = []) {
+    box(style: any = {}, children: any = []) {
       const initialStyle = typeof style === "function" ? {} : style;
       const id = __prism_create_node("box", JSON.stringify(initialStyle), "");
       const el = makeElement(id);
@@ -107,7 +107,7 @@
       if (Array.isArray(children)) el.append(...children);
       return el;
     },
-    scroll(style = {}, children = []) {
+    scroll(style: any = {}, children: any = []) {
       const initialStyle = typeof style === "function" ? {} : style;
       const id = __prism_create_node("scroll", JSON.stringify(initialStyle), "");
       const el = makeElement(id);
@@ -115,7 +115,7 @@
       if (Array.isArray(children)) el.append(...children);
       return el;
     },
-    text(content = "", style = {}) {
+    text(content: any = "", style: any = {}) {
       const initialText = typeof content === "function" ? "" : String(content);
       const initialStyle = typeof style === "function" ? {} : style;
       const id = __prism_create_node("text", JSON.stringify(initialStyle), initialText);
@@ -124,7 +124,7 @@
       if (typeof style === "function") effect(() => el.setStyle(style()));
       return el;
     },
-    button(label = "", style = {}, onClick = null) {
+    button(label: any = "", style: any = {}, onClick: any = null) {
       const initialLabel = typeof label === "function" ? "" : String(label);
       const initialStyle = typeof style === "function" ? {} : style;
       const id = __prism_create_node("button", JSON.stringify(initialStyle), initialLabel);
@@ -134,7 +134,7 @@
       if (typeof onClick === "function") el.onClick(onClick);
       return el;
     },
-    input(opts = {}) {
+    input(opts: any = {}) {
       const style = opts.style || {};
       const value = opts.value != null && typeof opts.value !== "function" ? String(opts.value) : "";
       const id = __prism_create_node("input", JSON.stringify(style), value);
@@ -146,7 +146,7 @@
       if (typeof opts.onSubmit === "function") el.onSubmit(opts.onSubmit);
       return el;
     },
-    textarea(opts = {}) {
+    textarea(opts: any = {}) {
       const style = opts.style || {};
       const value = opts.value != null && typeof opts.value !== "function" ? String(opts.value) : "";
       const id = __prism_create_node("textarea", JSON.stringify(style), value);
@@ -156,14 +156,14 @@
       if (typeof opts.onChange === "function") el.onChange(opts.onChange);
       return el;
     },
-    image(opts = {}) {
+    image(opts: any = {}) {
       const style = opts.style || {};
       const id = __prism_create_node("image", JSON.stringify(style), "");
       const el = makeElement(id);
       bindReactive(opts.src, (s) => el.setSrc(s));
       return el;
     },
-    webview(opts = {}) {
+    webview(opts: any = {}) {
       const style = opts.style || {};
       const url = opts.url ? String(opts.url) : "about:blank";
       const id = __prism_create_node("webview", JSON.stringify(style), url);
@@ -174,7 +174,7 @@
       });
       return el;
     },
-    select(opts = {}) {
+    select(opts: any = {}) {
       const style = opts.style || {};
       const id = __prism_create_node("select", JSON.stringify(style), "");
       const el = makeElement(id);
@@ -187,7 +187,7 @@
       if (typeof opts.onChange === "function") el.onChange(opts.onChange);
       return el;
     },
-    checkbox(opts = {}) {
+    checkbox(opts: any = {}) {
       const style = opts.style || {};
       const label = opts.label != null ? String(opts.label) : "";
       const id = __prism_create_node("checkbox", JSON.stringify(style), label);
@@ -196,7 +196,7 @@
       if (typeof opts.onChange === "function") el.onChange(opts.onChange);
       return el;
     },
-    switch(opts = {}) {
+    switch(opts: any = {}) {
       const style = opts.style || {};
       const label = opts.label != null ? String(opts.label) : "";
       const id = __prism_create_node("switch", JSON.stringify(style), label);
@@ -205,7 +205,7 @@
       if (typeof opts.onChange === "function") el.onChange(opts.onChange);
       return el;
     },
-    slider(opts = {}) {
+    slider(opts: any = {}) {
       const style = opts.style || {};
       const id = __prism_create_node("slider", JSON.stringify(style), "");
       const el = makeElement(id);
@@ -217,7 +217,7 @@
       if (typeof opts.onChange === "function") el.onChange(opts.onChange);
       return el;
     },
-    progress(opts = {}) {
+    progress(opts: any = {}) {
       const style = opts.style || {};
       const id = __prism_create_node("progress", JSON.stringify(style), "");
       const el = makeElement(id);
@@ -230,7 +230,7 @@
       const id = __prism_create_node("divider", JSON.stringify(style), "");
       return makeElement(id);
     },
-    badge(label = "", style = {}) {
+    badge(label: any = "", style: any = {}) {
       const initialLabel = typeof label === "function" ? "" : String(label);
       const initialStyle = typeof style === "function" ? {} : style;
       const id = __prism_create_node("badge", JSON.stringify(initialStyle), initialLabel);
@@ -239,11 +239,11 @@
       if (typeof style === "function") effect(() => el.setStyle(style()));
       return el;
     },
-    tabs(opts = {}) {
+    tabs(opts: any = {}) {
       const items = opts.items || [];
       let activeId = opts.activeId || (items[0] && items[0].id);
       const buttons = new Map();
-      const container = ui.box(
+      const container: any = ui.box(
         Object.assign(
           {
             flexDirection: "row",

@@ -18,10 +18,32 @@ pub struct HttpResult {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct FsWatchEvent {
+    pub id: u64,
+    pub path: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum WsEventKind {
+    Open,
+    Message(String),
+    Close,
+    Error(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct WsEvent {
+    pub id: u64,
+    pub kind: WsEventKind,
+}
+
 #[derive(Default)]
 pub struct AsyncQueue {
     timers: Vec<ScheduledTimer>,
     http_results: Vec<HttpResult>,
+    fs_events: Vec<FsWatchEvent>,
+    ws_events: Vec<WsEvent>,
     waker: Option<WakeCallback>,
 }
 
@@ -39,6 +61,8 @@ impl AsyncQueue {
     pub fn clear(&mut self) {
         self.timers.clear();
         self.http_results.clear();
+        self.fs_events.clear();
+        self.ws_events.clear();
     }
 
     pub fn schedule_timer(&mut self, id: u64, delay_ms: u64, repeat: bool) {
@@ -87,5 +111,23 @@ impl AsyncQueue {
 
     pub fn take_http_results(&mut self) -> Vec<HttpResult> {
         std::mem::take(&mut self.http_results)
+    }
+
+    pub fn push_fs_event(&mut self, ev: FsWatchEvent) {
+        self.fs_events.push(ev);
+        self.wake();
+    }
+
+    pub fn take_fs_events(&mut self) -> Vec<FsWatchEvent> {
+        std::mem::take(&mut self.fs_events)
+    }
+
+    pub fn push_ws_event(&mut self, ev: WsEvent) {
+        self.ws_events.push(ev);
+        self.wake();
+    }
+
+    pub fn take_ws_events(&mut self) -> Vec<WsEvent> {
+        std::mem::take(&mut self.ws_events)
     }
 }

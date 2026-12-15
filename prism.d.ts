@@ -135,6 +135,36 @@ declare interface PrismResponse {
   json<T = any>(): Promise<T>;
 }
 
+declare class WebSocket {
+  static readonly CONNECTING: 0;
+  static readonly OPEN: 1;
+  static readonly CLOSING: 2;
+  static readonly CLOSED: 3;
+  readonly url: string;
+  readonly readyState: number;
+  onopen: ((ev: { type: "open" }) => void) | null;
+  onmessage: ((ev: { type: "message"; data: string }) => void) | null;
+  onclose: ((ev: { type: "close" }) => void) | null;
+  onerror: ((ev: { type: "error"; message: string }) => void) | null;
+  constructor(url: string);
+  send(data: string): void;
+  close(): void;
+}
+
+declare interface PrismFsStat {
+  isFile: boolean;
+  isDir: boolean;
+  size: number;
+  modifiedMs: number;
+}
+
+declare interface PrismDbHandle {
+  readonly id: number;
+  execute(sql: string, params?: Array<string | number | boolean | null>): number;
+  query<T = Record<string, any>>(sql: string, params?: Array<string | number | boolean | null>): T[];
+  close(): boolean;
+}
+
 declare function fetch(
   url: string,
   opts?: { method?: string; headers?: Record<string, string>; body?: string }
@@ -223,8 +253,64 @@ declare const prism: {
   fs: {
     readText(path: string): string;
     writeText(path: string, content: string): boolean;
+    readBytes(path: string): string;
+    writeBytes(path: string, base64: string): boolean;
     exists(path: string): boolean;
+    mkdir(path: string): boolean;
+    remove(path: string): boolean;
+    rename(from: string, to: string): boolean;
+    copy(from: string, to: string): boolean;
+    stat(path: string): PrismFsStat;
     readDir(path: string): string[];
+    watch(path: string, cb: (changedPath: string) => void): number;
+  };
+  path: {
+    home(): string;
+    desktop(): string;
+    documents(): string;
+    downloads(): string;
+    appData(): string;
+    temp(): string;
+    join(...parts: string[]): string;
+  };
+  theme: {
+    current(): "dark" | "light";
+    onChange(fn: (theme: "dark" | "light") => void): void;
+  };
+  menu: {
+    popup(items: Array<{ id: string; label: string }>): void;
+  };
+  notifications: {
+    show(opts: string | { title: string; body?: string }): boolean;
+  };
+  secrets: {
+    set(service: string, key: string, secret: string): boolean;
+    get(service: string, key: string): string | null;
+    delete(service: string, key: string): boolean;
+  };
+  tray: {
+    create(opts?: { tooltip?: string; items?: Array<{ id: string; label: string }> }): void;
+    setTooltip(tooltip: string): void;
+    destroy(): void;
+  };
+  globalShortcut: {
+    register(combo: string, fn: () => void): void;
+    unregisterAll(): void;
+  };
+  db: {
+    open(path?: string): PrismDbHandle;
+  };
+  autostart: {
+    enable(name?: string): boolean;
+    disable(name?: string): boolean;
+    isEnabled(name?: string): boolean;
+  };
+  deepLink: {
+    register(scheme: string): boolean;
+    onOpen(fn: (url: string) => void): void;
+  };
+  power: {
+    preventSleep(prevent?: boolean): boolean;
   };
   env: {
     os(): string;
@@ -246,6 +332,18 @@ declare const prism: {
   openUrl(url: string): boolean;
   window: {
     setTitle(title: string): void;
+    minimize(): void;
+    maximize(): void;
+    unmaximize(): void;
+    setFullscreen(on: boolean): void;
+    setAlwaysOnTop(on: boolean): void;
+    setDecorations(on: boolean): void;
+    setResizable(on: boolean): void;
+    setSize(width: number, height: number): void;
+    setPosition(x: number, y: number): void;
+    show(): void;
+    hide(): void;
+    focus(): void;
     create(opts: {
       id?: string;
       title?: string;
@@ -255,6 +353,7 @@ declare const prism: {
     }): { id: string; close(): void };
     close(id: string): void;
     onFileDrop(fn: (path: string) => void): void;
+    onResize(fn: (size: { width: number; height: number }) => void): void;
   };
   app: {
     version(): string;

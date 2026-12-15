@@ -1,5 +1,5 @@
 (function () {
-  let currentEffect = null;
+  let currentEffect: (() => void) | null = null;
 
   function effect(fn) {
     const runner = () => {
@@ -17,7 +17,7 @@
 
   function signal(initialValue) {
     let value = initialValue;
-    const subscribers = new Set();
+    const subscribers = new Set<() => void>();
 
     function read() {
       if (currentEffect) subscribers.add(currentEffect);

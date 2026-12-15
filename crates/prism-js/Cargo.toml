@@ -13,3 +13,7 @@ serde_json.workspace = true
 arboard.workspace = true
 ureq.workspace = true
 oxc.workspace = true
+notify-rust.workspace = true
+keyring.workspace = true
+tungstenite.workspace = true
+rusqlite.workspace = true

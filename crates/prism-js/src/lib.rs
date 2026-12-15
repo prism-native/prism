@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
 use rquickjs::{Context, Runtime};
 
-pub use async_state::{AsyncQueue, HttpResult, WakeCallback};
+pub use async_state::{AsyncQueue, FsWatchEvent, HttpResult, WakeCallback, WsEvent, WsEventKind};
 pub use ts::transpile_ts;
 
 const PRISM_SDK_MODULES: &[(&str, &str)] = &[
@@ -29,11 +29,49 @@ pub struct WindowSpawnRequest {
     pub root_id: ElementId,
 }
 
+#[derive(Debug, Clone)]
+pub enum WindowAction {
+    SetTitle(String),
+    Minimize,
+    Maximize,
+    Unmaximize,
+    SetFullscreen(bool),
+    SetAlwaysOnTop(bool),
+    SetDecorations(bool),
+    SetResizable(bool),
+    SetSize(f64, f64),
+    SetPosition(f64, f64),
+    Show,
+    Hide,
+    Focus,
+    PopupContextMenu(Vec<(String, String)>),
+}
+
+#[derive(Debug, Clone)]
+pub enum TrayAction {
+    Create {
+        tooltip: String,
+        items: Vec<(String, String)>,
+    },
+    SetTooltip(String),
+    Destroy,
+}
+
+#[derive(Debug, Clone)]
+pub enum GlobalShortcutAction {
+    Register(String),
+    UnregisterAll,
+}
+
 pub struct SharedState {
     pub app_name: String,
     pub app_version: String,
+    pub theme: String,
     pub tree: UiTree,
     pub pending_title: Option<String>,
+    pub pending_window_actions: Vec<WindowAction>,
+    pub pending_tray_actions: Vec<TrayAction>,
+    pub pending_global_shortcuts: Vec<GlobalShortcutAction>,
     pub pending_windows: Vec<WindowSpawnRequest>,
     pub pending_close_windows: Vec<String>,
     pub should_quit: bool,
@@ -49,8 +87,12 @@ impl Default for SharedState {
         Self {
             app_name: "prism-app".to_string(),
             app_version: "0.1.0".to_string(),
+            theme: "dark".to_string(),
             tree: UiTree::new(),
             pending_title: None,
+            pending_window_actions: Vec::new(),
+            pending_tray_actions: Vec::new(),
+            pending_global_shortcuts: Vec::new(),
             pending_windows: Vec::new(),
             pending_close_windows: Vec::new(),
             should_quit: false,
@@ -161,6 +203,44 @@ impl JsEngine {
     pub fn dispatch_file_drop(&self, path: &str) {
         let escaped = serde_json::to_string(path).unwrap_or_else(|_| "\"\"".to_string());
         self.eval_and_log(&format!("prism._dispatchFileDrop({escaped});"));
+    }
+
+    pub fn dispatch_theme_change(&self, theme: &str) {
+        let escaped = serde_json::to_string(theme).unwrap_or_else(|_| "\"dark\"".to_string());
+        self.eval_and_log(&format!("prism._dispatchTheme({escaped});"));
+    }
+
+    pub fn dispatch_resize(&self, width: f32, height: f32) {
+        self.eval_and_log(&format!("prism._dispatchResize({width}, {height});"));
+    }
+
+    pub fn dispatch_fs_watch(&self, watch_id: u64, path: &str) {
+        let escaped = serde_json::to_string(path).unwrap_or_else(|_| "\"\"".to_string());
+        self.eval_and_log(&format!("prism._dispatchFsWatch({watch_id}, {escaped});"));
+    }
+
+    pub fn dispatch_ws_event(&self, ev: &WsEvent) {
+        let (kind, data) = match &ev.kind {
+            WsEventKind::Open => ("open", ""),
+            WsEventKind::Message(m) => ("message", m.as_str()),
+            WsEventKind::Close => ("close", ""),
+            WsEventKind::Error(e) => ("error", e.as_str()),
+        };
+        let data_json = serde_json::to_string(data).unwrap_or_else(|_| "\"\"".to_string());
+        self.eval_and_log(&format!(
+            "prism._dispatchWs({}, \"{}\", {});",
+            ev.id, kind, data_json
+        ));
+    }
+
+    pub fn dispatch_global_shortcut(&self, combo: &str) {
+        let escaped = serde_json::to_string(combo).unwrap_or_else(|_| "\"\"".to_string());
+        self.eval_and_log(&format!("prism._dispatchGlobalShortcut({escaped});"));
+    }
+
+    pub fn dispatch_deep_link(&self, url: &str) {
+        let escaped = serde_json::to_string(url).unwrap_or_else(|_| "\"\"".to_string());
+        self.eval_and_log(&format!("prism._dispatchDeepLink({escaped});"));
     }
 
     pub fn dispatch_shortcut(&self, combo: &str) -> bool {

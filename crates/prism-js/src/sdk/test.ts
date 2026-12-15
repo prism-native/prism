@@ -1,6 +1,6 @@
 (function () {
   const internal = globalThis.__prismInternal;
-  const suite = [];
+  const suite: Array<{ name: string; fn: () => void }> = [];
 
   globalThis.prism.test = {
     run(name, fn) {

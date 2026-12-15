@@ -4,19 +4,23 @@ use std::sync::{Arc, Mutex};
 
 use muda::{Menu, MenuEvent};
 use prism_core::{ElementId, PaintItem, PrismConfig};
-use prism_js::{JsEngine, SharedState, WakeCallback};
+use prism_js::{
+    GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback, WindowAction,
+};
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
-use winit::window::{Window, WindowId};
+use winit::window::{Fullscreen, Theme, Window, WindowId};
 
 use crate::error_overlay::show_error_overlay;
+use crate::hotkeys::GlobalHotkeyManager;
 use crate::input;
-use crate::menu::build_native_menu;
+use crate::menu::{build_native_menu, show_context_menu};
 use crate::renderer::GpuRenderer;
 use crate::transpile::load_entry_script;
+use crate::tray::TrayManager;
 use crate::watcher::{spawn_hot_reload_watcher, PrismEvent};
 
 pub struct PrismAppConfig {
@@ -68,6 +72,8 @@ struct PrismApp {
     js: JsEngine,
     state: Arc<Mutex<SharedState>>,
     modifiers: ModifiersState,
+    tray: TrayManager,
+    hotkeys: GlobalHotkeyManager,
 }
 
 impl PrismApp {
@@ -115,12 +121,21 @@ impl PrismApp {
             }
         }
 
+        // Forward any deep-link URL passed on the CLI (e.g. `myapp://open/123`)
+        for arg in std::env::args().skip(1) {
+            if arg.contains("://") && !arg.starts_with("http://") && !arg.starts_with("https://") {
+                js.dispatch_deep_link(&arg);
+            }
+        }
+
         Ok(Self {
             app_config,
             windows: HashMap::new(),
             js,
             state,
             modifiers: ModifiersState::empty(),
+            tray: TrayManager::default(),
+            hotkeys: GlobalHotkeyManager::default(),
         })
     }
 
@@ -180,19 +195,75 @@ impl PrismApp {
     }
 
     fn sync_window_actions(&mut self, event_loop: &ActiveEventLoop) {
-        let (title, should_quit, to_spawn, to_close) = {
+        let (title, actions, tray_actions, hotkey_actions, should_quit, to_spawn, to_close) = {
             let mut guard = self.state.lock().unwrap();
             (
                 guard.pending_title.take(),
+                std::mem::take(&mut guard.pending_window_actions),
+                std::mem::take(&mut guard.pending_tray_actions),
+                std::mem::take(&mut guard.pending_global_shortcuts),
                 guard.should_quit,
                 std::mem::take(&mut guard.pending_windows),
                 std::mem::take(&mut guard.pending_close_windows),
             )
         };
 
-        if let Some(new_title) = title {
-            if let Some(main_win) = self.windows.values().find(|w| w.is_main) {
+        for act in tray_actions {
+            match act {
+                TrayAction::Create { tooltip, items } => self.tray.create(&tooltip, &items),
+                TrayAction::SetTooltip(t) => self.tray.set_tooltip(&t),
+                TrayAction::Destroy => self.tray.destroy(),
+            }
+        }
+
+        for act in hotkey_actions {
+            match act {
+                GlobalShortcutAction::Register(combo) => self.hotkeys.register(&combo),
+                GlobalShortcutAction::UnregisterAll => self.hotkeys.unregister_all(),
+            }
+        }
+
+        if let Some(main_win) = self.windows.values().find(|w| w.is_main) {
+            if let Some(new_title) = title {
                 main_win.window.set_title(&new_title);
+            }
+            for act in actions {
+                match act {
+                    WindowAction::SetTitle(t) => main_win.window.set_title(&t),
+                    WindowAction::Minimize => main_win.window.set_minimized(true),
+                    WindowAction::Maximize => main_win.window.set_maximized(true),
+                    WindowAction::Unmaximize => main_win.window.set_maximized(false),
+                    WindowAction::SetFullscreen(on) => {
+                        main_win.window.set_fullscreen(if on {
+                            Some(Fullscreen::Borderless(None))
+                        } else {
+                            None
+                        });
+                    }
+                    WindowAction::SetAlwaysOnTop(on) => {
+                        main_win.window.set_window_level(if on {
+                            winit::window::WindowLevel::AlwaysOnTop
+                        } else {
+                            winit::window::WindowLevel::Normal
+                        });
+                    }
+                    WindowAction::SetDecorations(on) => main_win.window.set_decorations(on),
+                    WindowAction::SetResizable(on) => main_win.window.set_resizable(on),
+                    WindowAction::SetSize(w, h) => {
+                        let _ = main_win.window.request_inner_size(LogicalSize::new(w, h));
+                    }
+                    WindowAction::SetPosition(x, y) => {
+                        main_win
+                            .window
+                            .set_outer_position(LogicalPosition::new(x, y));
+                    }
+                    WindowAction::Show => main_win.window.set_visible(true),
+                    WindowAction::Hide => main_win.window.set_visible(false),
+                    WindowAction::Focus => main_win.window.focus_window(),
+                    WindowAction::PopupContextMenu(items) => {
+                        show_context_menu(&main_win.window, &items);
+                    }
+                }
             }
         }
 
@@ -232,10 +303,15 @@ impl PrismApp {
     }
 
     fn pump_async_events(&mut self, event_loop: &ActiveEventLoop) {
-        let (due_timers, http_results) = {
+        let (due_timers, http_results, fs_events, ws_events) = {
             let guard = self.state.lock().unwrap();
             let mut q = guard.async_queue.lock().unwrap();
-            (q.take_due_timers(), q.take_http_results())
+            (
+                q.take_due_timers(),
+                q.take_http_results(),
+                q.take_fs_events(),
+                q.take_ws_events(),
+            )
         };
 
         let mut ran_any = false;
@@ -245,6 +321,14 @@ impl PrismApp {
         }
         for res in http_results {
             self.js.dispatch_http_result(&res);
+            ran_any = true;
+        }
+        for ev in fs_events {
+            self.js.dispatch_fs_watch(ev.id, &ev.path);
+            ran_any = true;
+        }
+        for ev in ws_events {
+            self.js.dispatch_ws_event(&ev);
             ran_any = true;
         }
 
@@ -271,6 +355,11 @@ impl PrismApp {
     fn poll_menu_events(&mut self, event_loop: &ActiveEventLoop) {
         while let Ok(event) = MenuEvent::receiver().try_recv() {
             self.js.dispatch_menu(event.id.as_ref());
+            self.sync_window_actions(event_loop);
+            self.request_redraw_all();
+        }
+        for combo in self.hotkeys.poll_triggered() {
+            self.js.dispatch_global_shortcut(&combo);
             self.sync_window_actions(event_loop);
             self.request_redraw_all();
         }
@@ -351,11 +440,28 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 }
             }
             WindowEvent::Resized(new_size) => {
+                let mut resized_logical = None;
                 if let Some(mw) = self.windows.get_mut(&window_id) {
                     mw.renderer.resize(new_size.width, new_size.height);
                     mw.window.request_redraw();
+                    if mw.is_main {
+                        let scale = mw.window.scale_factor() as f32;
+                        resized_logical = Some((new_size.width as f32 / scale, new_size.height as f32 / scale));
+                    }
                 }
                 self.state.lock().unwrap().tree.mark_dirty();
+                if let Some((lw, lh)) = resized_logical {
+                    self.js.dispatch_resize(lw, lh);
+                }
+            }
+            WindowEvent::ThemeChanged(theme) => {
+                let name = match theme {
+                    Theme::Light => "light",
+                    Theme::Dark => "dark",
+                };
+                self.state.lock().unwrap().theme = name.to_string();
+                self.js.dispatch_theme_change(name);
+                self.request_redraw_all();
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let Some(mw) = self.windows.get_mut(&window_id) else {

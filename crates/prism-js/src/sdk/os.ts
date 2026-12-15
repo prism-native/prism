@@ -30,13 +30,168 @@
         if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
         return true;
       },
+      readBytes(path) {
+        const res = __prism_fs_read_bytes(String(path));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return res;
+      },
+      writeBytes(path, base64) {
+        const res = __prism_fs_write_bytes(String(path), String(base64));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return true;
+      },
       exists(path) {
         return __prism_fs_exists(String(path));
+      },
+      mkdir(path) {
+        const res = __prism_fs_mkdir(String(path));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return true;
+      },
+      remove(path) {
+        const res = __prism_fs_remove(String(path));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return true;
+      },
+      rename(from, to) {
+        const res = __prism_fs_rename(String(from), String(to));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return true;
+      },
+      copy(from, to) {
+        const res = __prism_fs_copy(String(from), String(to));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return true;
+      },
+      stat(path) {
+        const res = __prism_fs_stat(String(path));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return JSON.parse(res);
       },
       readDir(path) {
         const res = __prism_fs_read_dir(String(path));
         if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
         return JSON.parse(res);
+      },
+      watch(path, cb) {
+        const id = internal.nextWatchId++;
+        if (typeof cb === "function") internal.fsWatchHandlers.set(id, cb);
+        __prism_fs_watch(id, String(path));
+        return id;
+      },
+    },
+    path: {
+      home: () => __prism_path_get("home"),
+      desktop: () => __prism_path_get("desktop"),
+      documents: () => __prism_path_get("documents"),
+      downloads: () => __prism_path_get("downloads"),
+      appData: () => __prism_path_get("appData"),
+      temp: () => __prism_path_get("temp"),
+      join: (...parts) => parts.map(String).join("/").replace(/\/+/g, "/"),
+    },
+    theme: {
+      current: () => __prism_theme_current(),
+      onChange(fn) {
+        if (typeof fn === "function") internal.themeHandlers.push(fn);
+      },
+    },
+    menu: {
+      popup(items = []) {
+        __prism_menu_popup(JSON.stringify(items));
+      },
+    },
+    notifications: {
+      show(opts: any = {}) {
+        const title = typeof opts === "string" ? opts : String(opts.title || "Prism");
+        const body = typeof opts === "string" ? "" : String(opts.body || "");
+        return __prism_notify(title, body);
+      },
+    },
+    secrets: {
+      set(service, key, secret) {
+        const res = __prism_secret_set(String(service), String(key), String(secret));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return true;
+      },
+      get(service, key) {
+        const res = __prism_secret_get(String(service), String(key));
+        return res.startsWith("__VAL__:") ? res.slice(8) : null;
+      },
+      delete(service, key) {
+        return __prism_secret_delete(String(service), String(key));
+      },
+    },
+    tray: {
+      create(opts: any = {}) {
+        const tooltip = String(opts.tooltip || "Prism");
+        const items = Array.isArray(opts.items) ? opts.items : [];
+        __prism_tray_create(tooltip, JSON.stringify(items));
+      },
+      setTooltip(tooltip) {
+        __prism_tray_set_tooltip(String(tooltip));
+      },
+      destroy() {
+        __prism_tray_destroy();
+      },
+    },
+    globalShortcut: {
+      register(combo, fn) {
+        const key = String(combo);
+        if (typeof fn === "function") {
+          internal.globalShortcutHandlers.set(key.toLowerCase(), fn);
+        }
+        __prism_global_shortcut_register(key);
+      },
+      unregisterAll() {
+        internal.globalShortcutHandlers.clear();
+        __prism_global_shortcut_clear();
+      },
+    },
+    db: {
+      open(path = ":memory:") {
+        const res = __prism_db_open(String(path));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        const id = Number(res);
+        return {
+          id,
+          execute(sql, params = []) {
+            const out = __prism_db_execute(id, String(sql), JSON.stringify(params));
+            if (out.startsWith("__ERR__:")) throw new Error(out.slice(8));
+            return Number(out);
+          },
+          query(sql, params = []) {
+            const out = __prism_db_query(id, String(sql), JSON.stringify(params));
+            if (out.startsWith("__ERR__:")) throw new Error(out.slice(8));
+            return JSON.parse(out);
+          },
+          close() {
+            return __prism_db_close(id);
+          },
+        };
+      },
+    },
+    autostart: {
+      enable(name = "PrismApp") {
+        return __prism_autostart_set(String(name), true);
+      },
+      disable(name = "PrismApp") {
+        return __prism_autostart_set(String(name), false);
+      },
+      isEnabled(name = "PrismApp") {
+        return __prism_autostart_is_enabled(String(name));
+      },
+    },
+    deepLink: {
+      register(scheme) {
+        return __prism_deeplink_register(String(scheme));
+      },
+      onOpen(fn) {
+        if (typeof fn === "function") internal.deepLinkHandlers.push(fn);
+      },
+    },
+    power: {
+      preventSleep(prevent = true) {
+        return __prism_power_prevent_sleep(Boolean(prevent));
       },
     },
     env: {
@@ -84,7 +239,19 @@
       setTitle(title) {
         __prism_set_window_title(String(title));
       },
-      create(opts = {}) {
+      minimize: () => __prism_window_action("minimize", 0, 0),
+      maximize: () => __prism_window_action("maximize", 0, 0),
+      unmaximize: () => __prism_window_action("unmaximize", 0, 0),
+      setFullscreen: (on) => __prism_window_action("fullscreen", on ? 1 : 0, 0),
+      setAlwaysOnTop: (on) => __prism_window_action("alwaysOnTop", on ? 1 : 0, 0),
+      setDecorations: (on) => __prism_window_action("decorations", on ? 1 : 0, 0),
+      setResizable: (on) => __prism_window_action("resizable", on ? 1 : 0, 0),
+      setSize: (w, h) => __prism_window_action("size", Number(w), Number(h)),
+      setPosition: (x, y) => __prism_window_action("position", Number(x), Number(y)),
+      show: () => __prism_window_action("show", 0, 0),
+      hide: () => __prism_window_action("hide", 0, 0),
+      focus: () => __prism_window_action("focus", 0, 0),
+      create(opts: any = {}) {
         const id = String(opts.id || "win-" + Math.floor(Math.random() * 1e9));
         const title = String(opts.title || "Prism Window");
         const width = Number(opts.width || 560);
@@ -103,6 +270,9 @@
       },
       onFileDrop(fn) {
         if (typeof fn === "function") internal.fileDropHandlers.push(fn);
+      },
+      onResize(fn) {
+        if (typeof fn === "function") internal.resizeHandlers.push(fn);
       },
     },
     app: {
@@ -219,6 +389,16 @@
     _dispatchFileDrop(path) {
       for (const fn of internal.fileDropHandlers) fn(path);
     },
+    _dispatchTheme(theme) {
+      for (const fn of internal.themeHandlers) fn(theme);
+    },
+    _dispatchResize(width, height) {
+      for (const fn of internal.resizeHandlers) fn({ width, height });
+    },
+    _dispatchFsWatch(id, path) {
+      const fn = internal.fsWatchHandlers.get(id);
+      if (fn) fn(path);
+    },
     _dispatchShortcut(combo) {
       const fn = internal.shortcutHandlers.get(String(combo).toLowerCase());
       if (fn) {
@@ -226,6 +406,31 @@
         return true;
       }
       return false;
+    },
+    _dispatchWs(id, kind, data) {
+      const ws = internal.wsInstances.get(id);
+      if (!ws) return;
+      if (kind === "open") {
+        ws.readyState = 1;
+        if (typeof ws.onopen === "function") ws.onopen({ type: "open" });
+      } else if (kind === "message") {
+        if (typeof ws.onmessage === "function") ws.onmessage({ type: "message", data });
+      } else if (kind === "close") {
+        ws.readyState = 3;
+        internal.wsInstances.delete(id);
+        if (typeof ws.onclose === "function") ws.onclose({ type: "close" });
+      } else if (kind === "error") {
+        ws.readyState = 3;
+        internal.wsInstances.delete(id);
+        if (typeof ws.onerror === "function") ws.onerror({ type: "error", message: data });
+      }
+    },
+    _dispatchGlobalShortcut(combo) {
+      const fn = internal.globalShortcutHandlers.get(String(combo).toLowerCase());
+      if (fn) fn();
+    },
+    _dispatchDeepLink(url) {
+      for (const fn of internal.deepLinkHandlers) fn(url);
     },
   });
 })();

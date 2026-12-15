@@ -76,3 +76,32 @@ test.run("native Rust plugins and JS plugins work via prism.plugins", () => {
   const names = prism.plugins.list().map((p) => p.name);
   test.assert(names.includes("system") && names.includes("crypto") && names.includes("greeter"), "all plugins listed");
 });
+
+test.run("OS paths, theme, embedded SQLite (prism.db), and desktop APIs work", () => {
+  test.assert(prism.path.temp().length > 0, "prism.path.temp() should return a directory");
+  test.assertEqual(prism.path.join("a", "b", "c.txt"), "a/b/c.txt", "prism.path.join");
+  const theme = prism.theme.current();
+  test.assert(theme === "dark" || theme === "light", "prism.theme.current() should be dark or light");
+
+  // Embedded SQLite (:memory:) CRUD
+  const db = prism.db.open(":memory:");
+  db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL, score INTEGER)");
+  const inserted = db.execute("INSERT INTO notes (title, score) VALUES (?1, ?2)", ["Prism", 100]);
+  test.assertEqual(inserted, 1, "one row inserted");
+  const rows = db.query("SELECT title, score FROM notes WHERE score >= ?1", [50]);
+  test.assertEqual(rows.length, 1, "one row queried");
+  test.assertEqual(rows[0].title, "Prism", "row title");
+  test.assertEqual(rows[0].score, 100, "row score");
+  test.assertEqual(db.close(), true, "db.close() should return true");
+
+  // Verify Phase 11-13 desktop API surfaces exist
+  test.assertEqual(typeof WebSocket, "function", "global WebSocket constructor");
+  test.assertEqual(typeof prism.tray.create, "function", "prism.tray.create");
+  test.assertEqual(typeof prism.notifications.show, "function", "prism.notifications.show");
+  test.assertEqual(typeof prism.globalShortcut.register, "function", "prism.globalShortcut.register");
+  test.assertEqual(typeof prism.secrets.get, "function", "prism.secrets.get");
+  test.assertEqual(typeof prism.autostart.isEnabled, "function", "prism.autostart.isEnabled");
+  test.assertEqual(typeof prism.deepLink.register, "function", "prism.deepLink.register");
+  test.assertEqual(typeof prism.power.preventSleep, "function", "prism.power.preventSleep");
+  test.assertEqual(typeof prism.menu.popup, "function", "prism.menu.popup");
+});

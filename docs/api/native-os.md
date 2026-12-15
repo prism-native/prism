@@ -16,8 +16,83 @@ prism.dialog.alert("Title", "Native OS message box");
 ```ts
 const content: string = prism.fs.readText("/path/to/file.txt");
 prism.fs.writeText("/path/to/out.txt", "Hello Prism");
+const b64: string = prism.fs.readBytes("/path/to/icon.png");
+prism.fs.writeBytes("/path/to/copy.png", b64);
 const ok: boolean = prism.fs.exists("/path/to/out.txt");
+prism.fs.mkdir("/path/to/nested/dir");
+prism.fs.copy("/path/to/a.txt", "/path/to/b.txt");
+prism.fs.rename("/path/to/b.txt", "/path/to/c.txt");
+prism.fs.remove("/path/to/c.txt");
+const info = prism.fs.stat("/path/to/file.txt"); // { isFile, isDir, size, modifiedMs }
 const entries: string[] = prism.fs.readDir("/path/to/dir");
+prism.fs.watch("/path/to/dir", (changedPath) => console.log("Changed:", changedPath));
+```
+
+## OS Paths (`prism.path`) & Theme (`prism.theme`)
+
+```ts
+const appData = prism.path.appData();
+const target = prism.path.join(prism.path.documents(), "notes.db");
+// Also: home(), desktop(), downloads(), temp()
+
+const currentTheme = prism.theme.current(); // "dark" | "light"
+prism.theme.onChange((theme) => console.log("OS theme:", theme));
+```
+
+## Embedded SQLite (`prism.db`)
+
+Zero-dependency bundled SQLite via `rusqlite`:
+
+```ts
+const db = prism.db.open(prism.path.join(prism.path.appData(), "app.db")); // or ":memory:"
+db.execute("CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY, title TEXT, done INTEGER)");
+db.execute("INSERT INTO todos (title, done) VALUES (?1, ?2)", ["Ship Prism", 0]);
+const rows = db.query("SELECT * FROM todos WHERE done = ?1", [0]);
+db.close();
+```
+
+## System Tray, Notifications, Context Menus & Global Hotkeys
+
+```ts
+prism.tray.create({
+  tooltip: "Prism App",
+  items: [
+    { id: "show", label: "Show Window" },
+    { id: "sep", label: "---" },
+    { id: "quit", label: "Quit" },
+  ],
+});
+prism.tray.setTooltip("Prism — Running");
+// Tray & context menu clicks fire prism.app.onMenu(id => ...)
+
+prism.menu.popup([
+  { id: "copy", label: "Copy" },
+  { id: "paste", label: "Paste" },
+]);
+
+prism.notifications.show({ title: "Build Finished", body: "Ready in 1.2s" });
+
+prism.globalShortcut.register("Ctrl+Shift+Space", () => {
+  prism.window.show();
+  prism.window.focus();
+});
+```
+
+## OS Keychain (`prism.secrets`), Autostart, Deep Links & Power
+
+```ts
+prism.secrets.set("my-app", "api-token", "sk-live-123");
+const token = prism.secrets.get("my-app", "api-token");
+prism.secrets.delete("my-app", "api-token");
+
+prism.autostart.enable("MyPrismApp");
+const enabled = prism.autostart.isEnabled("MyPrismApp");
+prism.autostart.disable("MyPrismApp");
+
+prism.deepLink.register("myprism"); // registers myprism:// URL scheme
+prism.deepLink.onOpen((url) => console.log("Opened via deep link:", url));
+
+prism.power.preventSleep(true); // keep display & system awake
 ```
 
 ## Clipboard (`prism.clipboard`)
@@ -53,6 +128,19 @@ prism.env.os();                   // "windows" | "macos" | "linux"
 prism.openUrl("https://...");     // launches system default browser
 
 prism.window.setTitle("New Title");
+prism.window.minimize();
+prism.window.maximize();
+prism.window.unmaximize();
+prism.window.setFullscreen(true);
+prism.window.setAlwaysOnTop(true);
+prism.window.setDecorations(false);
+prism.window.setResizable(true);
+prism.window.setSize(1024, 720);
+prism.window.setPosition(100, 100);
+prism.window.hide();
+prism.window.show();
+prism.window.focus();
+prism.window.onResize(({ width, height }) => console.log(width, height));
 prism.window.onFileDrop((path) => console.log("Dropped:", path));
 const child = prism.window.create({ id: "sub", title: "Sub", width: 500, height: 350, root });
 child.close();

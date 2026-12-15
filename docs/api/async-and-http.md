@@ -33,6 +33,18 @@ if (res.ok) {
 
 Supports `GET`, `POST`, `PUT`, and `DELETE` with HTTPS via `ureq` + `rustls`.
 
+## Real-Time `WebSocket`
+
+Full-duplex background WebSocket client (`ws://` and `wss://`) powered by `tungstenite` + `rustls`. Requires `permissions.http: true`.
+
+```ts
+const ws = new WebSocket("wss://echo.websocket.events");
+ws.onopen = () => ws.send("Hello from Prism!");
+ws.onmessage = (ev) => console.log("Received:", ev.data);
+ws.onerror = (ev) => console.error("WS error:", ev.message);
+ws.onclose = () => console.log("Closed");
+```
+
 ## Built-In Auto-Updater (`prism.updater`)
 
 Compares `prism.app.version()` against a remote JSON manifest (`{ "version": "1.2.0", "notes": "...", "url": "https://..." }`):
