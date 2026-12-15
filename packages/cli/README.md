@@ -22,9 +22,9 @@ npx @prism-native/cli build my-app
 
 ## Local Testing
 
-When run inside the Prism monorepo, `bin/prism.js` automatically detects `target/release/prism(.exe)` or `target/debug/prism(.exe)` without downloading from GitHub:
+When run inside the Prism monorepo, `bin/prism.ts` automatically detects `target/release/prism(.exe)` or `target/debug/prism(.exe)` without downloading from GitHub:
 
 ```bash
-node packages/cli/bin/prism.js --help
-node packages/cli/bin/prism.js dev examples/demo-app
+node packages/cli/bin/prism.ts --help
+node packages/cli/bin/prism.ts dev examples/demo-app
 ```

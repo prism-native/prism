@@ -1,29 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use prism_core::{write_single_file_executable, EmbeddedAppBundle, PrismConfig};
+use prism_core::{slugify, write_single_file_executable, EmbeddedAppBundle, PrismConfig};
 use prism_runtime::transpile::load_entry_script;
 
 use crate::commands::installer;
 use crate::commands::run::resolve_default_dir;
-
-fn sanitize_slug(name: &str) -> String {
-    let slug: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let trimmed = slug.trim_matches('-');
-    if trimmed.is_empty() {
-        "prism-app".to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
 
 fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dst_dir)
@@ -54,18 +35,6 @@ fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-fn load_config(app_dir: &Path) -> Result<PrismConfig, String> {
-    let config_path = app_dir.join("prism.config.json");
-    if config_path.exists() {
-        let raw = std::fs::read_to_string(&config_path)
-            .map_err(|e| format!("Failed to read {}: {e}", config_path.display()))?;
-        serde_json::from_str(&raw)
-            .map_err(|e| format!("Invalid {}: {e}", config_path.display()))
-    } else {
-        Ok(PrismConfig::default())
-    }
 }
 
 fn render_macos_plist(name: &str, slug: &str) -> String {
@@ -141,7 +110,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     }
 
     let app_dir = app_dir.unwrap_or_else(resolve_default_dir);
-    let config = load_config(&app_dir)?;
+    let config = PrismConfig::load_from_dir(&app_dir)?;
     let runtime_src = match runtime_bin {
         Some(p) => p,
         None => std::env::current_exe()
@@ -154,7 +123,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         ));
     }
 
-    let slug = sanitize_slug(&config.name);
+    let slug = slugify(&config.name, "prism-app");
     let out_root = out_dir.unwrap_or_else(|| app_dir.join("dist"));
 
     if single_file {

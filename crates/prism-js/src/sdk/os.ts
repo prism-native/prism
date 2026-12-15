@@ -1,6 +1,11 @@
 (function () {
   const internal = globalThis.__prismInternal;
 
+  function unwrap(res: string): string {
+    if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+    return res;
+  }
+
   Object.assign(globalThis.prism, {
     dialog: {
       openFile(title = "Select a file") {
@@ -20,59 +25,17 @@
       },
     },
     fs: {
-      readText(path) {
-        const res = __prism_fs_read_text(String(path));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return res;
-      },
-      writeText(path, content) {
-        const res = __prism_fs_write_text(String(path), String(content));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return true;
-      },
-      readBytes(path) {
-        const res = __prism_fs_read_bytes(String(path));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return res;
-      },
-      writeBytes(path, base64) {
-        const res = __prism_fs_write_bytes(String(path), String(base64));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return true;
-      },
-      exists(path) {
-        return __prism_fs_exists(String(path));
-      },
-      mkdir(path) {
-        const res = __prism_fs_mkdir(String(path));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return true;
-      },
-      remove(path) {
-        const res = __prism_fs_remove(String(path));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return true;
-      },
-      rename(from, to) {
-        const res = __prism_fs_rename(String(from), String(to));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return true;
-      },
-      copy(from, to) {
-        const res = __prism_fs_copy(String(from), String(to));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return true;
-      },
-      stat(path) {
-        const res = __prism_fs_stat(String(path));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return JSON.parse(res);
-      },
-      readDir(path) {
-        const res = __prism_fs_read_dir(String(path));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return JSON.parse(res);
-      },
+      readText: (path) => unwrap(__prism_fs_read_text(String(path))),
+      writeText: (path, content) => (unwrap(__prism_fs_write_text(String(path), String(content))), true),
+      readBytes: (path) => unwrap(__prism_fs_read_bytes(String(path))),
+      writeBytes: (path, base64) => (unwrap(__prism_fs_write_bytes(String(path), String(base64))), true),
+      exists: (path) => __prism_fs_exists(String(path)),
+      mkdir: (path) => (unwrap(__prism_fs_mkdir(String(path))), true),
+      remove: (path) => (unwrap(__prism_fs_remove(String(path))), true),
+      rename: (from, to) => (unwrap(__prism_fs_rename(String(from), String(to))), true),
+      copy: (from, to) => (unwrap(__prism_fs_copy(String(from), String(to))), true),
+      stat: (path) => JSON.parse(unwrap(__prism_fs_stat(String(path)))),
+      readDir: (path) => JSON.parse(unwrap(__prism_fs_read_dir(String(path)))),
       watch(path, cb) {
         const id = internal.nextWatchId++;
         if (typeof cb === "function") internal.fsWatchHandlers.set(id, cb);
@@ -108,18 +71,13 @@
       },
     },
     secrets: {
-      set(service, key, secret) {
-        const res = __prism_secret_set(String(service), String(key), String(secret));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return true;
-      },
+      set: (service, key, secret) =>
+        (unwrap(__prism_secret_set(String(service), String(key), String(secret))), true),
       get(service, key) {
         const res = __prism_secret_get(String(service), String(key));
         return res.startsWith("__VAL__:") ? res.slice(8) : null;
       },
-      delete(service, key) {
-        return __prism_secret_delete(String(service), String(key));
-      },
+      delete: (service, key) => __prism_secret_delete(String(service), String(key)),
     },
     tray: {
       create(opts: any = {}) {
@@ -149,24 +107,14 @@
     },
     db: {
       open(path = ":memory:") {
-        const res = __prism_db_open(String(path));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        const id = Number(res);
+        const id = Number(unwrap(__prism_db_open(String(path))));
         return {
           id,
-          execute(sql, params = []) {
-            const out = __prism_db_execute(id, String(sql), JSON.stringify(params));
-            if (out.startsWith("__ERR__:")) throw new Error(out.slice(8));
-            return Number(out);
-          },
-          query(sql, params = []) {
-            const out = __prism_db_query(id, String(sql), JSON.stringify(params));
-            if (out.startsWith("__ERR__:")) throw new Error(out.slice(8));
-            return JSON.parse(out);
-          },
-          close() {
-            return __prism_db_close(id);
-          },
+          execute: (sql, params = []) =>
+            Number(unwrap(__prism_db_execute(id, String(sql), JSON.stringify(params)))),
+          query: (sql, params = []) =>
+            JSON.parse(unwrap(__prism_db_query(id, String(sql), JSON.stringify(params)))),
+          close: () => __prism_db_close(id),
         };
       },
     },
@@ -226,11 +174,8 @@
       },
     },
     process: {
-      run(cmd, args = []) {
-        const res = __prism_process_run(String(cmd), JSON.stringify(args.map(String)));
-        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
-        return JSON.parse(res);
-      },
+      run: (cmd, args = []) =>
+        JSON.parse(unwrap(__prism_process_run(String(cmd), JSON.stringify(args.map(String))))),
     },
     openUrl(url) {
       return __prism_open_url(String(url));

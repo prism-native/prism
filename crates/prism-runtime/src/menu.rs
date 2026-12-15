@@ -21,7 +21,7 @@ pub fn show_context_menu(window: &Window, items: &[(String, String)]) {
     if let Ok(handle) = window.window_handle() {
         if let RawWindowHandle::Win32(win32) = handle.as_raw() {
             unsafe {
-                let _ = menu.show_context_menu_for_hwnd(win32.hwnd.get() as isize, None);
+                let _ = menu.show_context_menu_for_hwnd(win32.hwnd.get(), None);
             }
         }
     }
@@ -64,7 +64,7 @@ pub fn build_native_menu(window: &Window, menu_cfg: &[MenuBarItemConfig]) -> Opt
     if let Ok(handle) = window.window_handle() {
         if let RawWindowHandle::Win32(win32) = handle.as_raw() {
             unsafe {
-                let _ = menu.init_for_hwnd(win32.hwnd.get() as isize);
+                let _ = menu.init_for_hwnd(win32.hwnd.get());
             }
         }
     }

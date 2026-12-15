@@ -8,15 +8,16 @@ fn print_help() {
 
 USAGE:
   prism                              Run the app in the current dir, beside binary, or macOS .app Resources
-  prism run [dir]                    Run a Prism app directory containing prism.config.json / app.js
-  prism dev [dir]                    Run with live hot-reload when the entry JS file changes
-  prism init <dir>                   Scaffold a new standalone Prism JS desktop app
+  prism run [dir]                    Run a Prism app directory containing prism.config.json / app.ts
+  prism dev [dir]                    Run with live hot-reload when the entry TS/JS file changes
+  prism init <dir>                   Scaffold a new standalone Prism TypeScript app
   prism build [dir] [options]        Package a standalone distributable app bundle
   prism test [dir|file]              Run headless UI layout & interaction tests
   prism --help                       Show this help message
 
 BUILD OPTIONS:
-  --single-file                      Embed config + JS into one self-contained executable
+  --single-file                      Embed config + script into one self-contained executable
+  --installer                        Generate platform installer (NSIS / DMG / AppDir + .deb)
   --target <windows|macos|linux>     Target bundle format (defaults to current OS)
   --runtime <path>                   Prebuilt prism runtime binary to bundle (defaults to current exe)
   --out <dir>                        Output directory (defaults to <dir>/dist)

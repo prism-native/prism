@@ -100,11 +100,7 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
                     Ok(s) => s,
                     Err(e) => return format!("__ERR__:{e}"),
                 };
-                let col_names: Vec<String> = stmt
-                    .column_names()
-                    .into_iter()
-                    .map(String::from)
-                    .collect();
+                let col_names: Vec<String> = stmt.column_names().map(String::from).collect();
                 let rows_iter = match stmt.query_map(rusqlite::params_from_iter(params), |row| {
                     let mut obj = Map::new();
                     for (idx, name) in col_names.iter().enumerate() {
