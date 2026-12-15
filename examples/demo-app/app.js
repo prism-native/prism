@@ -4,6 +4,9 @@ const {
   text,
   button,
   input,
+  textarea,
+  select,
+  image,
   checkbox,
   switch: toggleSwitch,
   slider,
@@ -57,22 +60,30 @@ const controlsTab = box({ flexDirection: "row", gap: 18, flexGrow: 1 }, [
       padding: 20,
       gap: 14,
       backgroundColor: "#111827",
+      gradientTo: "#0f172a",
       borderColor: "#1f2937",
       borderWidth: 1,
       borderRadius: 14,
+      shadowColor: "#00000066",
+      shadowBlur: 14,
+      shadowOffsetY: 6,
     },
     [
-      text("Text Inputs & Toggles", { height: 24, fontSize: 16, color: "#f8fafc" }),
+      text("Text Inputs, Textarea & Select", { height: 24, fontSize: 16, color: "#f8fafc" }),
       input({
-        placeholder: "Type something here (press Enter to submit)...",
+        placeholder: "Try Arrow keys, Shift+Arrow, Ctrl+A / C / V...",
         onChange: (val) => liveName.setText("Live input preview: " + (val || "(empty)")),
         onSubmit: (val) => prism.dialog.alert("Input Submitted", "You typed: " + val),
       }),
       liveName,
-      input({
-        placeholder: "Password input (masked)...",
-        secure: true,
-        onChange: (val) => console.log("Password length:", val.length),
+      textarea({
+        placeholder: "Multi-line textarea (Enter adds a newline, Ctrl+C/V supported)...",
+        style: { height: 84 },
+      }),
+      select({
+        options: ["GPU Renderer: DX12 / Metal / Vulkan", "Layout: Taffy Flexbox", "JS Engine: QuickJS ES2023"],
+        selectedIndex: 0,
+        onChange: (choice) => console.log("Selected:", choice),
       }),
       divider(),
       checkbox({
@@ -331,6 +342,14 @@ const nativeTab = box(
         "Native Alert",
         { width: 120, height: 38, backgroundColor: "#7c3aed", hoverBackgroundColor: "#8b5cf6", borderRadius: 8, fontSize: 13 },
         () => prism.dialog.alert("Prism Native Alert", "Triggered directly from QuickJS!")
+      ),
+      button(
+        "Copy Info",
+        { width: 110, height: 38, backgroundColor: "#0f766e", hoverBackgroundColor: "#14b8a6", borderRadius: 8, fontSize: 13 },
+        () => {
+          prism.clipboard.writeText("Prism v0.3 — Zero-WebView GPU Desktop Runtime");
+          fsPreview.setText("Copied to OS clipboard: " + prism.clipboard.readText());
+        }
       ),
     ]),
     divider(),

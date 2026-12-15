@@ -64,6 +64,13 @@ impl Color {
         }
     }
 
+    pub fn with_opacity(self, opacity: f32) -> Self {
+        Self {
+            a: (self.a * opacity).clamp(0.0, 1.0),
+            ..self
+        }
+    }
+
     pub fn to_array(self) -> [f32; 4] {
         [self.r, self.g, self.b, self.a]
     }
@@ -138,15 +145,21 @@ pub struct NodeStyle {
     pub max_height: Option<DimensionValue>,
     pub background_color: Option<String>,
     pub hover_background_color: Option<String>,
+    pub gradient_to: Option<String>,
     pub border_color: Option<String>,
     pub focus_border_color: Option<String>,
     pub border_width: Option<f32>,
     pub border_radius: Option<f32>,
+    pub shadow_color: Option<String>,
+    pub shadow_blur: Option<f32>,
+    pub shadow_offset_y: Option<f32>,
+    pub opacity: Option<f32>,
     pub accent_color: Option<String>,
     pub color: Option<String>,
     pub placeholder_color: Option<String>,
     pub font_size: Option<f32>,
     pub text_align: Option<String>,
+    pub object_fit: Option<String>,
 }
 
 impl NodeStyle {
@@ -181,15 +194,21 @@ impl NodeStyle {
         merge_field!(max_height);
         merge_field!(background_color);
         merge_field!(hover_background_color);
+        merge_field!(gradient_to);
         merge_field!(border_color);
         merge_field!(focus_border_color);
         merge_field!(border_width);
         merge_field!(border_radius);
+        merge_field!(shadow_color);
+        merge_field!(shadow_blur);
+        merge_field!(shadow_offset_y);
+        merge_field!(opacity);
         merge_field!(accent_color);
         merge_field!(color);
         merge_field!(placeholder_color);
         merge_field!(font_size);
         merge_field!(text_align);
+        merge_field!(object_fit);
     }
 
     pub fn to_taffy_style(&self) -> Style {
@@ -279,11 +298,16 @@ impl NodeStyle {
         style
     }
 
+    pub fn resolved_opacity(&self) -> f32 {
+        self.opacity.unwrap_or(1.0).clamp(0.0, 1.0)
+    }
+
     pub fn resolved_background(&self, hovered: bool) -> Color {
+        let opacity = self.resolved_opacity();
         if hovered {
             if let Some(hex) = &self.hover_background_color {
                 if let Some(c) = Color::from_hex(hex) {
-                    return c;
+                    return c.with_opacity(opacity);
                 }
             }
         }
@@ -291,23 +315,43 @@ impl NodeStyle {
             .as_deref()
             .and_then(Color::from_hex)
             .unwrap_or(Color::TRANSPARENT)
+            .with_opacity(opacity)
+    }
+
+    pub fn resolved_gradient_to(&self) -> Option<Color> {
+        let opacity = self.resolved_opacity();
+        self.gradient_to
+            .as_deref()
+            .and_then(Color::from_hex)
+            .map(|c| c.with_opacity(opacity))
+    }
+
+    pub fn resolved_shadow_color(&self) -> Color {
+        let opacity = self.resolved_opacity();
+        self.shadow_color
+            .as_deref()
+            .and_then(Color::from_hex)
+            .unwrap_or(Color::TRANSPARENT)
+            .with_opacity(opacity)
     }
 
     pub fn resolved_border_color(&self, focused: bool) -> Color {
+        let opacity = self.resolved_opacity();
         if focused {
             if let Some(hex) = &self.focus_border_color {
                 if let Some(c) = Color::from_hex(hex) {
-                    return c;
+                    return c.with_opacity(opacity);
                 }
             }
             if let Some(c) = Color::from_hex("#38bdf8") {
-                return c;
+                return c.with_opacity(opacity);
             }
         }
         self.border_color
             .as_deref()
             .and_then(Color::from_hex)
             .unwrap_or(Color::TRANSPARENT)
+            .with_opacity(opacity)
     }
 
     pub fn resolved_accent_color(&self) -> Color {
@@ -315,6 +359,7 @@ impl NodeStyle {
             .as_deref()
             .and_then(Color::from_hex)
             .unwrap_or_else(|| Color::from_hex("#2563eb").unwrap())
+            .with_opacity(self.resolved_opacity())
     }
 
     pub fn resolved_text_color(&self) -> Color {
@@ -322,6 +367,7 @@ impl NodeStyle {
             .as_deref()
             .and_then(Color::from_hex)
             .unwrap_or(Color::WHITE)
+            .with_opacity(self.resolved_opacity())
     }
 
     pub fn resolved_placeholder_color(&self) -> Color {
@@ -329,5 +375,6 @@ impl NodeStyle {
             .as_deref()
             .and_then(Color::from_hex)
             .unwrap_or_else(|| Color::from_hex("#64748b").unwrap())
+            .with_opacity(self.resolved_opacity())
     }
 }

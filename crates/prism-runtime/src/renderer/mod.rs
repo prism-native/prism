@@ -1,12 +1,15 @@
+mod image;
 mod quad;
 mod widgets;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use glyphon::{Cache, FontSystem, Resolution, SwashCache, TextArea, TextAtlas, TextRenderer, Viewport};
 use prism_core::PaintItem;
 use winit::window::Window;
 
+use self::image::ImagePipeline;
 use self::quad::QuadPipeline;
 
 pub struct GpuRenderer {
@@ -15,16 +18,18 @@ pub struct GpuRenderer {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     quad_pipeline: QuadPipeline,
+    image_pipeline: ImagePipeline,
 
     font_system: FontSystem,
     swash_cache: SwashCache,
     viewport: Viewport,
     atlas: TextAtlas,
     text_renderer: TextRenderer,
+    overlay_text_renderer: TextRenderer,
 }
 
 impl GpuRenderer {
-    pub fn new(window: Arc<Window>) -> Self {
+    pub fn new(window: Arc<Window>, asset_base_dir: Option<PathBuf>) -> Self {
         let size = window.inner_size();
         let width = size.width.max(1);
         let height = size.height.max(1);
@@ -77,6 +82,7 @@ impl GpuRenderer {
         surface.configure(&device, &config);
 
         let quad_pipeline = QuadPipeline::new(&device, format, width, height);
+        let image_pipeline = ImagePipeline::new(&device, format, asset_base_dir);
 
         let font_system = FontSystem::new();
         let swash_cache = SwashCache::new();
@@ -86,6 +92,8 @@ impl GpuRenderer {
         let mut atlas = TextAtlas::new(&device, &queue, &cache, format);
         let text_renderer =
             TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
+        let overlay_text_renderer =
+            TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
 
         Self {
             surface,
@@ -93,11 +101,13 @@ impl GpuRenderer {
             queue,
             config,
             quad_pipeline,
+            image_pipeline,
             font_system,
             swash_cache,
             viewport,
             atlas,
             text_renderer,
+            overlay_text_renderer,
         }
     }
 
@@ -130,7 +140,7 @@ impl GpuRenderer {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
 
-        let (quads, shaped_texts) = widgets::build_scene(
+        let scene = widgets::build_scene(
             items,
             scale_factor,
             self.config.width,
@@ -138,20 +148,34 @@ impl GpuRenderer {
             &mut self.font_system,
         );
 
-        let quad_buffer = self.quad_pipeline.create_instance_buffer(&self.device, &quads);
+        let quad_buffer = self
+            .quad_pipeline
+            .create_instance_buffer(&self.device, &scene.quads);
+        let overlay_quad_buffer = self
+            .quad_pipeline
+            .create_instance_buffer(&self.device, &scene.overlay_quads);
 
-        let text_areas: Vec<TextArea> = shaped_texts
-            .iter()
-            .map(|t| TextArea {
-                buffer: &t.buffer,
-                left: t.left,
-                top: t.top,
-                scale: 1.0,
-                bounds: t.bounds,
-                default_color: t.color,
-                custom_glyphs: &[],
-            })
-            .collect();
+        let prepared_images = self.image_pipeline.prepare(
+            &self.device,
+            &self.queue,
+            &scene.images,
+            self.config.width,
+            self.config.height,
+        );
+
+        fn to_text_areas(list: &[widgets::ShapedText]) -> Vec<TextArea<'_>> {
+            list.iter()
+                .map(|t| TextArea {
+                    buffer: &t.buffer,
+                    left: t.left,
+                    top: t.top,
+                    scale: 1.0,
+                    bounds: t.bounds,
+                    default_color: t.color,
+                    custom_glyphs: &[],
+                })
+                .collect()
+        }
 
         if let Err(e) = self.text_renderer.prepare(
             &self.device,
@@ -159,10 +183,22 @@ impl GpuRenderer {
             &mut self.font_system,
             &mut self.atlas,
             &self.viewport,
-            text_areas,
+            to_text_areas(&scene.texts),
             &mut self.swash_cache,
         ) {
             eprintln!("Text prepare error: {e:?}");
+        }
+
+        if let Err(e) = self.overlay_text_renderer.prepare(
+            &self.device,
+            &self.queue,
+            &mut self.font_system,
+            &mut self.atlas,
+            &self.viewport,
+            to_text_areas(&scene.overlay_texts),
+            &mut self.swash_cache,
+        ) {
+            eprintln!("Overlay text prepare error: {e:?}");
         }
 
         let mut encoder = self
@@ -193,15 +229,46 @@ impl GpuRenderer {
             });
 
             if let Some(buf) = &quad_buffer {
-                self.quad_pipeline
-                    .draw(&mut pass, buf, &quads, self.config.width, self.config.height);
+                self.quad_pipeline.draw(
+                    &mut pass,
+                    buf,
+                    &scene.quads,
+                    self.config.width,
+                    self.config.height,
+                );
             }
+
+            self.image_pipeline.draw(
+                &mut pass,
+                &prepared_images,
+                self.config.width,
+                self.config.height,
+            );
 
             if let Err(e) = self
                 .text_renderer
                 .render(&self.atlas, &self.viewport, &mut pass)
             {
                 eprintln!("Text render error: {e:?}");
+            }
+
+            if let Some(buf) = &overlay_quad_buffer {
+                self.quad_pipeline.draw(
+                    &mut pass,
+                    buf,
+                    &scene.overlay_quads,
+                    self.config.width,
+                    self.config.height,
+                );
+            }
+
+            if !scene.overlay_texts.is_empty() {
+                if let Err(e) =
+                    self.overlay_text_renderer
+                        .render(&self.atlas, &self.viewport, &mut pass)
+                {
+                    eprintln!("Overlay text render error: {e:?}");
+                }
             }
         }
 

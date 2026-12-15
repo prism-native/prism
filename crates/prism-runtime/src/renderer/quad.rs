@@ -14,16 +14,18 @@ pub struct GlobalsUniform {
 pub struct QuadInstance {
     pub rect: [f32; 4],
     pub bg_color: [f32; 4],
+    pub bg_color_end: [f32; 4],
     pub border_color: [f32; 4],
     pub params: [f32; 4],
 }
 
 impl QuadInstance {
-    const ATTRIBS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
+    const ATTRIBS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
         0 => Float32x4,
         1 => Float32x4,
         2 => Float32x4,
         3 => Float32x4,
+        4 => Float32x4,
     ];
 
     fn desc() -> wgpu::VertexBufferLayout<'static> {
@@ -50,15 +52,31 @@ impl ClippedQuad {
         radius: f32,
         border_w: f32,
     ) {
+        Self::push_gradient(list, scissor, rect, bg, bg, border, radius, border_w, 0.0);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_gradient(
+        list: &mut Vec<Self>,
+        scissor: [u32; 4],
+        rect: [f32; 4],
+        bg_top: Color,
+        bg_bottom: Color,
+        border: Color,
+        radius: f32,
+        border_w: f32,
+        softness: f32,
+    ) {
         if scissor[2] == 0 || scissor[3] == 0 || rect[2] <= 0.0 || rect[3] <= 0.0 {
             return;
         }
         list.push(Self {
             instance: QuadInstance {
                 rect,
-                bg_color: bg.to_array(),
+                bg_color: bg_top.to_array(),
+                bg_color_end: bg_bottom.to_array(),
                 border_color: border.to_array(),
-                params: [radius, border_w, 0.0, 0.0],
+                params: [radius, border_w, softness, 0.0],
             },
             scissor,
         });

@@ -44,6 +44,18 @@
         __prism_set_placeholder(id, String(text));
         return this;
       },
+      setSrc(src) {
+        __prism_set_image_src(id, String(src));
+        return this;
+      },
+      setOptions(options) {
+        __prism_set_options(id, JSON.stringify(options || []));
+        return this;
+      },
+      setSelectedIndex(index) {
+        __prism_set_selected_index(id, Number(index) || 0);
+        return this;
+      },
       setStyle(style) {
         __prism_set_style(id, JSON.stringify(style || {}));
         return this;
@@ -119,6 +131,35 @@
         if (opts.secure) __prism_set_secure(id, true);
         if (typeof opts.onChange === "function") el.onChange(opts.onChange);
         if (typeof opts.onSubmit === "function") el.onSubmit(opts.onSubmit);
+        return el;
+      },
+      textarea(opts = {}) {
+        const style = opts.style || {};
+        const value = opts.value != null ? String(opts.value) : "";
+        const id = __prism_create_node("textarea", JSON.stringify(style), value);
+        const el = makeElement(id);
+        if (opts.placeholder) __prism_set_placeholder(id, String(opts.placeholder));
+        if (typeof opts.onChange === "function") el.onChange(opts.onChange);
+        return el;
+      },
+      image(opts = {}) {
+        const style = opts.style || {};
+        const id = __prism_create_node("image", JSON.stringify(style), "");
+        const el = makeElement(id);
+        if (opts.src) __prism_set_image_src(id, String(opts.src));
+        return el;
+      },
+      select(opts = {}) {
+        const style = opts.style || {};
+        const id = __prism_create_node("select", JSON.stringify(style), "");
+        const el = makeElement(id);
+        if (Array.isArray(opts.options)) {
+          __prism_set_options(id, JSON.stringify(opts.options.map(String)));
+        }
+        if (opts.selectedIndex != null) {
+          __prism_set_selected_index(id, Number(opts.selectedIndex));
+        }
+        if (typeof opts.onChange === "function") el.onChange(opts.onChange);
         return el;
       },
       checkbox(opts = {}) {
@@ -270,6 +311,14 @@
     env: {
       os() {
         return __prism_env_os();
+      },
+    },
+    clipboard: {
+      readText() {
+        return __prism_clipboard_read();
+      },
+      writeText(text) {
+        return __prism_clipboard_write(String(text));
       },
     },
     window: {

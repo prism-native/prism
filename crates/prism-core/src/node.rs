@@ -11,12 +11,15 @@ pub enum NodeKind {
     Text,
     Button,
     Input,
+    Textarea,
     Checkbox,
     Switch,
     Slider,
     Progress,
     Divider,
     Badge,
+    Image,
+    Select,
 }
 
 impl NodeKind {
@@ -26,25 +29,38 @@ impl NodeKind {
             "text" => Self::Text,
             "button" => Self::Button,
             "input" => Self::Input,
+            "textarea" => Self::Textarea,
             "checkbox" => Self::Checkbox,
             "switch" => Self::Switch,
             "slider" => Self::Slider,
             "progress" => Self::Progress,
             "divider" => Self::Divider,
             "badge" => Self::Badge,
+            "image" => Self::Image,
+            "select" => Self::Select,
             _ => Self::Box,
         }
+    }
+
+    pub fn is_text_editable(self) -> bool {
+        matches!(self, Self::Input | Self::Textarea)
     }
 
     pub fn is_default_clickable(self) -> bool {
         matches!(
             self,
-            Self::Button | Self::Input | Self::Checkbox | Self::Switch | Self::Slider
+            Self::Button
+                | Self::Input
+                | Self::Textarea
+                | Self::Checkbox
+                | Self::Switch
+                | Self::Slider
+                | Self::Select
         )
     }
 
     pub fn is_focusable(self) -> bool {
-        matches!(self, Self::Input)
+        matches!(self, Self::Input | Self::Textarea)
     }
 
     pub fn apply_default_style(self, style: &mut NodeStyle) {
@@ -55,6 +71,35 @@ impl NodeKind {
                 style
                     .background_color
                     .get_or_insert_with(|| "#0f172a".to_string());
+                style
+                    .border_color
+                    .get_or_insert_with(|| "#334155".to_string());
+                style.border_width.get_or_insert(1.0);
+                style.border_radius.get_or_insert(8.0);
+                style.font_size.get_or_insert(14.0);
+            }
+            Self::Textarea => {
+                style.height.get_or_insert(DimensionValue::Px(110.0));
+                style.padding.get_or_insert(10.0);
+                style
+                    .background_color
+                    .get_or_insert_with(|| "#0f172a".to_string());
+                style
+                    .border_color
+                    .get_or_insert_with(|| "#334155".to_string());
+                style.border_width.get_or_insert(1.0);
+                style.border_radius.get_or_insert(8.0);
+                style.font_size.get_or_insert(14.0);
+            }
+            Self::Select => {
+                style.height.get_or_insert(DimensionValue::Px(38.0));
+                style.padding_x.get_or_insert(12.0);
+                style
+                    .background_color
+                    .get_or_insert_with(|| "#0f172a".to_string());
+                style
+                    .hover_background_color
+                    .get_or_insert_with(|| "#1e293b".to_string());
                 style
                     .border_color
                     .get_or_insert_with(|| "#334155".to_string());
@@ -97,6 +142,11 @@ impl NodeKind {
             Self::Scroll => {
                 style.overflow.get_or_insert_with(|| "scroll".to_string());
             }
+            Self::Image => {
+                style.width.get_or_insert(DimensionValue::Px(120.0));
+                style.height.get_or_insert(DimensionValue::Px(120.0));
+                style.border_radius.get_or_insert(8.0);
+            }
             _ => {}
         }
     }
@@ -120,8 +170,13 @@ pub struct UiNode {
     pub step: f32,
     pub secure: bool,
     pub caret_pos: usize,
+    pub selection_anchor: Option<usize>,
     pub scroll_y: f32,
     pub content_height: f32,
+    pub image_src: Option<String>,
+    pub options: Vec<String>,
+    pub selected_index: usize,
+    pub dropdown_open: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -134,9 +189,14 @@ pub struct PaintItem {
     pub height: f32,
     pub clip_rect: Option<[f32; 4]>,
     pub background: Color,
+    pub gradient_to: Option<Color>,
     pub border_color: Color,
     pub border_width: f32,
     pub border_radius: f32,
+    pub shadow_color: Color,
+    pub shadow_blur: f32,
+    pub shadow_offset_y: f32,
+    pub opacity: f32,
     pub accent_color: Color,
     pub text: Option<String>,
     pub placeholder: Option<String>,
@@ -154,6 +214,13 @@ pub struct PaintItem {
     pub min: f32,
     pub max: f32,
     pub secure: bool,
+    pub caret_pos: usize,
+    pub selection_range: Option<(usize, usize)>,
     pub scroll_y: f32,
     pub content_height: f32,
+    pub image_src: Option<String>,
+    pub object_fit: String,
+    pub options: Vec<String>,
+    pub selected_index: usize,
+    pub dropdown_open: bool,
 }

@@ -8,6 +8,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
 use crate::input;
@@ -55,6 +56,7 @@ struct PrismApp {
     js: JsEngine,
     state: Arc<Mutex<SharedState>>,
     cursor_logical: (f32, f32),
+    modifiers: ModifiersState,
     _menu: Option<Menu>,
 }
 
@@ -74,6 +76,7 @@ impl PrismApp {
             js,
             state,
             cursor_logical: (0.0, 0.0),
+            modifiers: ModifiersState::empty(),
             _menu: None,
         })
     }
@@ -145,8 +148,13 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 .expect("Failed to create native window"),
         );
 
+        let asset_base = self
+            .app_config
+            .entry_path
+            .as_ref()
+            .and_then(|p| p.parent().map(PathBuf::from));
         self._menu = build_native_menu(&window, &self.app_config.config.menu);
-        self.renderer = Some(GpuRenderer::new(Arc::clone(&window)));
+        self.renderer = Some(GpuRenderer::new(Arc::clone(&window), asset_base));
         self.window = Some(window);
 
         self.sync_window_actions(event_loop);
@@ -222,8 +230,11 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                     }
                 }
             }
+            WindowEvent::ModifiersChanged(new_mods) => {
+                self.modifiers = new_mods.state();
+            }
             WindowEvent::KeyboardInput { event, .. } => {
-                if input::handle_keyboard(&self.state, &self.js, &event) {
+                if input::handle_keyboard(&self.state, &self.js, &event, self.modifiers) {
                     self.sync_window_actions(event_loop);
                     if let Some(win) = &self.window {
                         win.request_redraw();

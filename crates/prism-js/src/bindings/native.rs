@@ -136,9 +136,21 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         });
     }
 
-    // Environment, Window, App & Logging
+    // Environment, Clipboard, Window, App & Logging
     bind!("__prism_env_os", move || -> String {
         std::env::consts::OS.to_string()
+    });
+
+    bind!("__prism_clipboard_read", move || -> String {
+        arboard::Clipboard::new()
+            .and_then(|mut cb| cb.get_text())
+            .unwrap_or_default()
+    });
+
+    bind!("__prism_clipboard_write", move |text: String| -> bool {
+        arboard::Clipboard::new()
+            .and_then(|mut cb| cb.set_text(text))
+            .is_ok()
     });
 
     {

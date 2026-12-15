@@ -22,7 +22,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             move |kind: String, style_json: String, text: String| -> f64 {
                 let node_kind = NodeKind::from_str_name(&kind);
                 let style: NodeStyle = serde_json::from_str(&style_json).unwrap_or_default();
-                let text_opt = if text.is_empty() && node_kind != NodeKind::Input {
+                let text_opt = if text.is_empty() && !node_kind.is_text_editable() {
                     None
                 } else {
                     Some(text)
@@ -126,6 +126,31 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         let s = Arc::clone(state);
         bind!("__prism_set_secure", move |id: f64, secure: bool| {
             s.lock().unwrap().tree.set_secure(id as ElementId, secure);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_image_src", move |id: f64, src: String| {
+            s.lock().unwrap().tree.set_image_src(id as ElementId, src);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_options", move |id: f64, options_json: String| {
+            let options: Vec<String> = serde_json::from_str(&options_json).unwrap_or_default();
+            s.lock().unwrap().tree.set_options(id as ElementId, options);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_selected_index", move |id: f64, index: f64| {
+            s.lock()
+                .unwrap()
+                .tree
+                .set_selected_index(id as ElementId, index.max(0.0) as usize);
         });
     }
 

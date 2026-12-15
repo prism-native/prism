@@ -4,6 +4,8 @@ use taffy::prelude::*;
 use crate::node::{ElementId, NodeKind, PaintItem, UiNode};
 use crate::style::NodeStyle;
 
+pub const SELECT_OPTION_HEIGHT: f32 = 34.0;
+
 pub struct UiTree {
     next_id: ElementId,
     root: Option<ElementId>,
@@ -85,8 +87,13 @@ impl UiTree {
                 step: 1.0,
                 secure: false,
                 caret_pos,
+                selection_anchor: None,
                 scroll_y: 0.0,
                 content_height: 0.0,
+                image_src: None,
+                options: Vec::new(),
+                selected_index: 0,
+                dropdown_open: false,
             },
         );
         self.dirty = true;
@@ -141,6 +148,7 @@ impl UiTree {
     pub fn set_text(&mut self, id: ElementId, text: String) {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.caret_pos = text.chars().count();
+            node.selection_anchor = None;
             node.text = Some(text);
             self.dirty = true;
         }
@@ -198,6 +206,72 @@ impl UiTree {
         }
     }
 
+    pub fn set_image_src(&mut self, id: ElementId, src: String) {
+        if let Some(node) = self.nodes.get_mut(&id) {
+            node.image_src = Some(src);
+            self.dirty = true;
+        }
+    }
+
+    pub fn set_options(&mut self, id: ElementId, options: Vec<String>) {
+        if let Some(node) = self.nodes.get_mut(&id) {
+            node.options = options;
+            if node.selected_index >= node.options.len() {
+                node.selected_index = 0;
+            }
+            self.dirty = true;
+        }
+    }
+
+    pub fn set_selected_index(&mut self, id: ElementId, index: usize) {
+        if let Some(node) = self.nodes.get_mut(&id) {
+            if index < node.options.len() {
+                node.selected_index = index;
+                self.dirty = true;
+            }
+        }
+    }
+
+    pub fn toggle_dropdown(&mut self, id: ElementId) {
+        let currently_open = self.nodes.get(&id).map(|n| n.dropdown_open).unwrap_or(false);
+        self.close_all_dropdowns();
+        if let Some(node) = self.nodes.get_mut(&id) {
+            node.dropdown_open = !currently_open;
+            self.dirty = true;
+        }
+    }
+
+    pub fn close_all_dropdowns(&mut self) -> bool {
+        let mut closed_any = false;
+        for node in self.nodes.values_mut() {
+            if node.dropdown_open {
+                node.dropdown_open = false;
+                closed_any = true;
+            }
+        }
+        if closed_any {
+            self.dirty = true;
+        }
+        closed_any
+    }
+
+    pub fn hit_test_dropdown_option(&self, x: f32, y: f32) -> Option<(ElementId, usize, String)> {
+        for item in self.paint_cache.iter().rev() {
+            if item.kind != NodeKind::Select || !item.dropdown_open || item.options.is_empty() {
+                continue;
+            }
+            let menu_y = item.y + item.height + 4.0;
+            let menu_h = item.options.len() as f32 * SELECT_OPTION_HEIGHT;
+            if x >= item.x && x <= item.x + item.width && y >= menu_y && y <= menu_y + menu_h {
+                let idx = ((y - menu_y) / SELECT_OPTION_HEIGHT) as usize;
+                if let Some(label) = item.options.get(idx) {
+                    return Some((item.id, idx, label.clone()));
+                }
+            }
+        }
+        None
+    }
+
     pub fn update_style(&mut self, id: ElementId, patch: NodeStyle) {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.style.merge_from(patch);
@@ -230,6 +304,11 @@ impl UiTree {
     pub fn set_focused(&mut self, id: Option<ElementId>) -> bool {
         let valid_id = id.filter(|i| self.nodes.get(i).map(|n| n.focusable).unwrap_or(false));
         if self.focused != valid_id {
+            if let Some(prev) = self.focused {
+                if let Some(n) = self.nodes.get_mut(&prev) {
+                    n.selection_anchor = None;
+                }
+            }
             self.focused = valid_id;
             self.dirty = true;
             true
@@ -246,7 +325,7 @@ impl UiTree {
         let focusables: Vec<ElementId> = self
             .paint_cache
             .iter()
-            .filter(|p| matches!(p.kind, NodeKind::Input))
+            .filter(|p| p.kind.is_focusable())
             .map(|p| p.id)
             .collect();
         if focusables.is_empty() {
@@ -289,41 +368,199 @@ impl UiTree {
         }
     }
 
+    // ---- Rich Text Editing (Input & Textarea) ----
+
+    fn char_to_byte(s: &str, char_idx: usize) -> usize {
+        s.char_indices()
+            .nth(char_idx)
+            .map(|(b, _)| b)
+            .unwrap_or(s.len())
+    }
+
+    fn selection_bounds(node: &UiNode) -> Option<(usize, usize)> {
+        let anchor = node.selection_anchor?;
+        if anchor == node.caret_pos {
+            None
+        } else {
+            Some((anchor.min(node.caret_pos), anchor.max(node.caret_pos)))
+        }
+    }
+
+    fn delete_selection_in(node: &mut UiNode, text: &mut String) -> bool {
+        if let Some((start, end)) = Self::selection_bounds(node) {
+            let b_start = Self::char_to_byte(text, start);
+            let b_end = Self::char_to_byte(text, end);
+            text.replace_range(b_start..b_end, "");
+            node.caret_pos = start;
+            node.selection_anchor = None;
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn input_insert_text(&mut self, text: &str) -> Option<(ElementId, String)> {
         let id = self.focused?;
         let node = self.nodes.get_mut(&id)?;
-        if node.kind != NodeKind::Input {
+        if !node.kind.is_text_editable() {
+            return None;
+        }
+        let allow_newline = node.kind == NodeKind::Textarea;
+        let filtered: String = text
+            .chars()
+            .filter(|&c| !c.is_control() || (allow_newline && c == '\n'))
+            .collect();
+        if filtered.is_empty() {
             return None;
         }
         let mut current = node.text.take().unwrap_or_default();
-        let filtered: String = text.chars().filter(|c| !c.is_control()).collect();
-        if filtered.is_empty() {
-            node.text = Some(current);
-            return None;
-        }
-        current.push_str(&filtered);
-        node.caret_pos = current.chars().count();
+        Self::delete_selection_in(node, &mut current);
+        let len = current.chars().count();
+        node.caret_pos = node.caret_pos.min(len);
+        let byte_idx = Self::char_to_byte(&current, node.caret_pos);
+        current.insert_str(byte_idx, &filtered);
+        node.caret_pos += filtered.chars().count();
+        node.selection_anchor = None;
         node.text = Some(current.clone());
         self.dirty = true;
         Some((id, current))
     }
 
+    pub fn input_insert_newline(&mut self) -> Option<(ElementId, String)> {
+        self.input_insert_text("\n")
+    }
+
     pub fn input_backspace(&mut self) -> Option<(ElementId, String)> {
         let id = self.focused?;
         let node = self.nodes.get_mut(&id)?;
-        if node.kind != NodeKind::Input {
+        if !node.kind.is_text_editable() {
             return None;
         }
         let mut current = node.text.take().unwrap_or_default();
-        if current.pop().is_some() {
-            node.caret_pos = current.chars().count();
-            node.text = Some(current.clone());
+        let changed = if Self::delete_selection_in(node, &mut current) {
+            true
+        } else if node.caret_pos > 0 {
+            let len = current.chars().count();
+            node.caret_pos = node.caret_pos.min(len);
+            let b_start = Self::char_to_byte(&current, node.caret_pos - 1);
+            let b_end = Self::char_to_byte(&current, node.caret_pos);
+            current.replace_range(b_start..b_end, "");
+            node.caret_pos -= 1;
+            true
+        } else {
+            false
+        };
+        node.text = Some(current.clone());
+        if changed {
             self.dirty = true;
             Some((id, current))
         } else {
-            node.text = Some(current);
             None
         }
+    }
+
+    pub fn input_delete(&mut self) -> Option<(ElementId, String)> {
+        let id = self.focused?;
+        let node = self.nodes.get_mut(&id)?;
+        if !node.kind.is_text_editable() {
+            return None;
+        }
+        let mut current = node.text.take().unwrap_or_default();
+        let len = current.chars().count();
+        let changed = if Self::delete_selection_in(node, &mut current) {
+            true
+        } else if node.caret_pos < len {
+            let b_start = Self::char_to_byte(&current, node.caret_pos);
+            let b_end = Self::char_to_byte(&current, node.caret_pos + 1);
+            current.replace_range(b_start..b_end, "");
+            true
+        } else {
+            false
+        };
+        node.text = Some(current.clone());
+        if changed {
+            self.dirty = true;
+            Some((id, current))
+        } else {
+            None
+        }
+    }
+
+    pub fn input_move_caret(&mut self, delta: isize, extend_selection: bool) -> bool {
+        let Some(id) = self.focused else { return false };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        if !node.kind.is_text_editable() {
+            return false;
+        }
+        let len = node.text.as_deref().map(|s| s.chars().count()).unwrap_or(0);
+        if extend_selection {
+            if node.selection_anchor.is_none() {
+                node.selection_anchor = Some(node.caret_pos);
+            }
+        } else {
+            node.selection_anchor = None;
+        }
+        let next = (node.caret_pos as isize + delta).clamp(0, len as isize) as usize;
+        node.caret_pos = next;
+        self.dirty = true;
+        true
+    }
+
+    pub fn input_move_home_end(&mut self, to_end: bool, extend_selection: bool) -> bool {
+        let Some(id) = self.focused else { return false };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        if !node.kind.is_text_editable() {
+            return false;
+        }
+        let len = node.text.as_deref().map(|s| s.chars().count()).unwrap_or(0);
+        if extend_selection {
+            if node.selection_anchor.is_none() {
+                node.selection_anchor = Some(node.caret_pos);
+            }
+        } else {
+            node.selection_anchor = None;
+        }
+        node.caret_pos = if to_end { len } else { 0 };
+        self.dirty = true;
+        true
+    }
+
+    pub fn input_select_all(&mut self) -> bool {
+        let Some(id) = self.focused else { return false };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        if !node.kind.is_text_editable() {
+            return false;
+        }
+        let len = node.text.as_deref().map(|s| s.chars().count()).unwrap_or(0);
+        node.selection_anchor = Some(0);
+        node.caret_pos = len;
+        self.dirty = true;
+        true
+    }
+
+    pub fn input_selected_text(&self) -> Option<String> {
+        let id = self.focused?;
+        let node = self.nodes.get(&id)?;
+        if !node.kind.is_text_editable() || node.secure {
+            return None;
+        }
+        let text = node.text.as_deref()?;
+        let (start, end) = Self::selection_bounds(node)?;
+        let b_start = Self::char_to_byte(text, start);
+        let b_end = Self::char_to_byte(text, end);
+        Some(text[b_start..b_end].to_string())
+    }
+
+    pub fn input_cut_selection(&mut self) -> Option<(ElementId, String, String)> {
+        let selected = self.input_selected_text()?;
+        let (id, remaining) = self.input_backspace()?;
+        Some((id, selected, remaining))
     }
 
     pub fn scroll_at(&mut self, x: f32, y: f32, delta_y: f32) -> bool {
@@ -459,6 +696,7 @@ impl UiTree {
         }
 
         let scroll_y = self.nodes.get(&id).map(|n| n.scroll_y).unwrap_or(0.0);
+        let selection_range = Self::selection_bounds(&node_snapshot);
 
         out.push(PaintItem {
             id,
@@ -469,13 +707,18 @@ impl UiTree {
             height: layout.size.height,
             clip_rect,
             background: node_snapshot.style.resolved_background(hovered),
+            gradient_to: node_snapshot.style.resolved_gradient_to(),
             border_color: node_snapshot.style.resolved_border_color(focused),
-            border_width: if focused && node_snapshot.kind == NodeKind::Input {
+            border_width: if focused && node_snapshot.kind.is_text_editable() {
                 node_snapshot.style.border_width.unwrap_or(1.0).max(1.5)
             } else {
                 node_snapshot.style.border_width.unwrap_or(0.0)
             },
             border_radius: node_snapshot.style.border_radius.unwrap_or(0.0),
+            shadow_color: node_snapshot.style.resolved_shadow_color(),
+            shadow_blur: node_snapshot.style.shadow_blur.unwrap_or(0.0),
+            shadow_offset_y: node_snapshot.style.shadow_offset_y.unwrap_or(4.0),
+            opacity: node_snapshot.style.resolved_opacity(),
             accent_color: node_snapshot.style.resolved_accent_color(),
             text: node_snapshot.text.clone(),
             placeholder: node_snapshot.placeholder.clone(),
@@ -494,8 +737,19 @@ impl UiTree {
             min: node_snapshot.min,
             max: node_snapshot.max,
             secure: node_snapshot.secure,
+            caret_pos: node_snapshot.caret_pos,
+            selection_range,
             scroll_y,
             content_height: content_h,
+            image_src: node_snapshot.image_src.clone(),
+            object_fit: node_snapshot
+                .style
+                .object_fit
+                .clone()
+                .unwrap_or_else(|| "cover".to_string()),
+            options: node_snapshot.options.clone(),
+            selected_index: node_snapshot.selected_index,
+            dropdown_open: node_snapshot.dropdown_open,
         });
 
         let child_clip = if is_clip {
