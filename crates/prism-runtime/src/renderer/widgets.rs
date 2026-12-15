@@ -79,6 +79,20 @@ pub fn build_scene(
             );
         }
 
+        // Visible keyboard focus ring for non-text interactive widgets
+        if item.keyboard_focused && !item.kind.is_text_editable() {
+            let pad = 3.0 * scale;
+            ClippedQuad::push_if_visible(
+                &mut scene.quads,
+                scissor,
+                [x - pad, y - pad, w + pad * 2.0, h + pad * 2.0],
+                Color::TRANSPARENT,
+                Color::from_hex("#38bdf8").unwrap(),
+                (item.border_radius + 3.0).max(6.0) * scale,
+                2.0 * scale,
+            );
+        }
+
         match item.kind {
             NodeKind::Checkbox => emit_checkbox(item, x, y, w, h, scale, scissor, font_system, &mut scene),
             NodeKind::Switch => emit_switch(item, x, y, w, h, scale, scissor, font_system, &mut scene),

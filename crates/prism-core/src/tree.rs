@@ -13,6 +13,7 @@ pub struct UiTree {
     taffy: TaffyTree<()>,
     hovered: Option<ElementId>,
     focused: Option<ElementId>,
+    focused_via_keyboard: bool,
     active_slider: Option<ElementId>,
     paint_cache: Vec<PaintItem>,
     dirty: bool,
@@ -33,6 +34,7 @@ impl UiTree {
             taffy: TaffyTree::new(),
             hovered: None,
             focused: None,
+            focused_via_keyboard: false,
             active_slider: None,
             paint_cache: Vec::new(),
             dirty: true,
@@ -46,6 +48,7 @@ impl UiTree {
         self.taffy = TaffyTree::new();
         self.hovered = None;
         self.focused = None;
+        self.focused_via_keyboard = false;
         self.active_slider = None;
         self.paint_cache.clear();
         self.dirty = true;
@@ -94,6 +97,8 @@ impl UiTree {
                 options: Vec::new(),
                 selected_index: 0,
                 dropdown_open: false,
+                aria_label: None,
+                role: None,
             },
         );
         self.dirty = true;
@@ -213,6 +218,48 @@ impl UiTree {
         }
     }
 
+    pub fn set_aria_label(&mut self, id: ElementId, label: String) {
+        if let Some(node) = self.nodes.get_mut(&id) {
+            node.aria_label = Some(label);
+        }
+    }
+
+    pub fn set_role(&mut self, id: ElementId, role: String) {
+        if let Some(node) = self.nodes.get_mut(&id) {
+            node.role = Some(role);
+        }
+    }
+
+    pub fn step_slider(&mut self, id: ElementId, direction: f32) -> Option<f32> {
+        let node = self.nodes.get_mut(&id)?;
+        if node.kind != NodeKind::Slider {
+            return None;
+        }
+        let next = (node.value + node.step * direction).clamp(node.min, node.max);
+        if (next - node.value).abs() > 0.0001 {
+            node.value = next;
+            self.dirty = true;
+            Some(next)
+        } else {
+            None
+        }
+    }
+
+    pub fn step_select(&mut self, id: ElementId, delta: isize) -> Option<String> {
+        let node = self.nodes.get_mut(&id)?;
+        if node.kind != NodeKind::Select || node.options.is_empty() {
+            return None;
+        }
+        let len = node.options.len() as isize;
+        let next = (node.selected_index as isize + delta).rem_euclid(len) as usize;
+        if next != node.selected_index {
+            node.selected_index = next;
+            self.dirty = true;
+            return node.options.get(next).cloned();
+        }
+        None
+    }
+
     pub fn set_options(&mut self, id: ElementId, options: Vec<String>) {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.options = options;
@@ -302,14 +349,19 @@ impl UiTree {
     }
 
     pub fn set_focused(&mut self, id: Option<ElementId>) -> bool {
+        self.set_focused_mode(id, false)
+    }
+
+    pub fn set_focused_mode(&mut self, id: Option<ElementId>, via_keyboard: bool) -> bool {
         let valid_id = id.filter(|i| self.nodes.get(i).map(|n| n.focusable).unwrap_or(false));
-        if self.focused != valid_id {
+        if self.focused != valid_id || self.focused_via_keyboard != via_keyboard {
             if let Some(prev) = self.focused {
                 if let Some(n) = self.nodes.get_mut(&prev) {
                     n.selection_anchor = None;
                 }
             }
             self.focused = valid_id;
+            self.focused_via_keyboard = valid_id.is_some() && via_keyboard;
             self.dirty = true;
             true
         } else {
@@ -322,6 +374,14 @@ impl UiTree {
     }
 
     pub fn focus_next(&mut self) -> bool {
+        self.focus_step(1)
+    }
+
+    pub fn focus_prev(&mut self) -> bool {
+        self.focus_step(-1)
+    }
+
+    fn focus_step(&mut self, delta: isize) -> bool {
         let focusables: Vec<ElementId> = self
             .paint_cache
             .iter()
@@ -331,14 +391,21 @@ impl UiTree {
         if focusables.is_empty() {
             return false;
         }
+        let len = focusables.len() as isize;
         let next = match self.focused {
             Some(curr) => {
-                let idx = focusables.iter().position(|&id| id == curr).unwrap_or(0);
-                focusables[(idx + 1) % focusables.len()]
+                let idx = focusables.iter().position(|&id| id == curr).unwrap_or(0) as isize;
+                focusables[(idx + delta).rem_euclid(len) as usize]
             }
-            None => focusables[0],
+            None => {
+                if delta >= 0 {
+                    focusables[0]
+                } else {
+                    focusables[focusables.len() - 1]
+                }
+            }
         };
-        self.set_focused(Some(next))
+        self.set_focused_mode(Some(next), true)
     }
 
     pub fn set_active_slider(&mut self, id: Option<ElementId>) {
@@ -731,6 +798,7 @@ impl UiTree {
                 || node_snapshot.style.text_align.as_deref() == Some("center"),
             clickable: node_snapshot.clickable,
             focused,
+            keyboard_focused: focused && self.focused_via_keyboard,
             hovered,
             checked: node_snapshot.checked,
             value: node_snapshot.value,
@@ -750,6 +818,7 @@ impl UiTree {
             options: node_snapshot.options.clone(),
             selected_index: node_snapshot.selected_index,
             dropdown_open: node_snapshot.dropdown_open,
+            aria_label: node_snapshot.aria_label.clone(),
         });
 
         let child_clip = if is_clip {

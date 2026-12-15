@@ -4,6 +4,7 @@
   const submitHandlers = new Map();
   const menuHandlers = [];
   const fileDropHandlers = [];
+  const shortcutHandlers = new Map();
   const timerCallbacks = new Map();
   const httpPending = new Map();
   let nextTimerId = 1;
@@ -160,6 +161,14 @@
       },
       setVisible(visible) {
         __prism_set_style(id, JSON.stringify({ display: visible ? "flex" : "none" }));
+        return this;
+      },
+      setAriaLabel(label) {
+        __prism_set_aria_label(id, String(label));
+        return this;
+      },
+      setRole(role) {
+        __prism_set_role(id, String(role));
         return this;
       },
       append(...children) {
@@ -473,6 +482,8 @@
     if (p.visible !== undefined) {
       bindReactive(p.visible, (v) => el.setVisible(Boolean(v)));
     }
+    if (p.ariaLabel) el.setAriaLabel(p.ariaLabel);
+    if (p.role) el.setRole(p.role);
     if (typeof p.onClick === "function" && tag !== "button") {
       el.onClick(p.onClick);
     }
@@ -576,6 +587,11 @@
       onMenu(fn) {
         if (typeof fn === "function") menuHandlers.push(fn);
       },
+      onShortcut(combo, fn) {
+        if (typeof fn === "function") {
+          shortcutHandlers.set(String(combo).toLowerCase(), fn);
+        }
+      },
     },
     _dispatchClick(id) {
       const fn = clickHandlers.get(id);
@@ -615,6 +631,14 @@
     },
     _dispatchFileDrop(path) {
       for (const fn of fileDropHandlers) fn(path);
+    },
+    _dispatchShortcut(combo) {
+      const fn = shortcutHandlers.get(String(combo).toLowerCase());
+      if (fn) {
+        fn();
+        return true;
+      }
+      return false;
     },
   };
 })();

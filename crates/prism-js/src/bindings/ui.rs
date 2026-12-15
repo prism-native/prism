@@ -172,5 +172,19 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         });
     }
 
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_aria_label", move |id: f64, label: String| {
+            s.lock().unwrap().tree.set_aria_label(id as ElementId, label);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_role", move |id: f64, role: String| {
+            s.lock().unwrap().tree.set_role(id as ElementId, role);
+        });
+    }
+
     Ok(())
 }

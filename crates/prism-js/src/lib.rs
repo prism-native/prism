@@ -132,6 +132,16 @@ impl JsEngine {
         self.eval_and_log(&format!("prism._dispatchFileDrop({escaped});"));
     }
 
+    pub fn dispatch_shortcut(&self, combo: &str) -> bool {
+        let escaped = serde_json::to_string(combo).unwrap_or_else(|_| "\"\"".to_string());
+        let script = format!("prism._dispatchShortcut({escaped})");
+        let handled = self
+            .context
+            .with(|ctx| ctx.eval::<bool, _>(script.as_str()).unwrap_or(false));
+        self.run_pending_jobs();
+        handled
+    }
+
     pub fn state(&self) -> &Arc<Mutex<SharedState>> {
         &self.state
     }

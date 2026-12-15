@@ -60,7 +60,16 @@ impl NodeKind {
     }
 
     pub fn is_focusable(self) -> bool {
-        matches!(self, Self::Input | Self::Textarea)
+        matches!(
+            self,
+            Self::Input
+                | Self::Textarea
+                | Self::Button
+                | Self::Checkbox
+                | Self::Switch
+                | Self::Slider
+                | Self::Select
+        )
     }
 
     pub fn apply_default_style(self, style: &mut NodeStyle) {
@@ -177,6 +186,8 @@ pub struct UiNode {
     pub options: Vec<String>,
     pub selected_index: usize,
     pub dropdown_open: bool,
+    pub aria_label: Option<String>,
+    pub role: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -208,6 +219,7 @@ pub struct PaintItem {
     pub center_text: bool,
     pub clickable: bool,
     pub focused: bool,
+    pub keyboard_focused: bool,
     pub hovered: bool,
     pub checked: bool,
     pub value: f32,
@@ -223,4 +235,5 @@ pub struct PaintItem {
     pub options: Vec<String>,
     pub selected_index: usize,
     pub dropdown_open: bool,
+    pub aria_label: Option<String>,
 }

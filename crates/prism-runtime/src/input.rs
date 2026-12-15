@@ -136,6 +136,29 @@ pub fn handle_mouse_wheel(
     state.lock().unwrap().tree.scroll_at(lx, ly, dy)
 }
 
+fn format_shortcut_combo(key: &Key, modifiers: ModifiersState) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    if modifiers.control_key() || modifiers.super_key() {
+        parts.push("ctrl".to_string());
+    }
+    if modifiers.alt_key() {
+        parts.push("alt".to_string());
+    }
+    if modifiers.shift_key() {
+        parts.push("shift".to_string());
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    match key {
+        Key::Character(c) => parts.push(c.to_ascii_lowercase()),
+        Key::Named(NamedKey::Enter) => parts.push("enter".to_string()),
+        Key::Named(NamedKey::Escape) => parts.push("escape".to_string()),
+        _ => return None,
+    }
+    Some(parts.join("+"))
+}
+
 pub fn handle_keyboard(
     state: &Arc<Mutex<SharedState>>,
     js: &JsEngine,
@@ -148,6 +171,13 @@ pub fn handle_keyboard(
 
     let ctrl_or_cmd = modifiers.control_key() || modifiers.super_key();
     let shift = modifiers.shift_key();
+
+    // Global registered keyboard shortcuts (e.g. "Ctrl+K", "Ctrl+S")
+    if let Some(combo) = format_shortcut_combo(&event.logical_key, modifiers) {
+        if js.dispatch_shortcut(&combo) {
+            return true;
+        }
+    }
 
     // Clipboard & Select All shortcuts
     if ctrl_or_cmd {
@@ -206,10 +236,87 @@ pub fn handle_keyboard(
             }
         }
         Key::Named(NamedKey::ArrowLeft) => {
+            let focused = {
+                let g = state.lock().unwrap();
+                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+            };
+            if let Some((id, NodeKind::Slider)) = focused {
+                if let Some(val) = state.lock().unwrap().tree.step_slider(id, -1.0) {
+                    js.dispatch_change_num(id, val);
+                    return true;
+                }
+                return false;
+            }
             return state.lock().unwrap().tree.input_move_caret(-1, shift);
         }
         Key::Named(NamedKey::ArrowRight) => {
+            let focused = {
+                let g = state.lock().unwrap();
+                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+            };
+            if let Some((id, NodeKind::Slider)) = focused {
+                if let Some(val) = state.lock().unwrap().tree.step_slider(id, 1.0) {
+                    js.dispatch_change_num(id, val);
+                    return true;
+                }
+                return false;
+            }
             return state.lock().unwrap().tree.input_move_caret(1, shift);
+        }
+        Key::Named(NamedKey::ArrowUp) => {
+            let focused = {
+                let g = state.lock().unwrap();
+                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+            };
+            if let Some((id, NodeKind::Select)) = focused {
+                if let Some(label) = state.lock().unwrap().tree.step_select(id, -1) {
+                    js.dispatch_change_str(id, &label);
+                    return true;
+                }
+            }
+        }
+        Key::Named(NamedKey::ArrowDown) => {
+            let focused = {
+                let g = state.lock().unwrap();
+                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+            };
+            if let Some((id, NodeKind::Select)) = focused {
+                if let Some(label) = state.lock().unwrap().tree.step_select(id, 1) {
+                    js.dispatch_change_str(id, &label);
+                    return true;
+                }
+            }
+        }
+        Key::Named(NamedKey::Space) => {
+            let focused = {
+                let g = state.lock().unwrap();
+                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+            };
+            match focused {
+                Some((id, NodeKind::Button)) => {
+                    js.dispatch_click(id);
+                    return true;
+                }
+                Some((id, NodeKind::Checkbox | NodeKind::Switch)) => {
+                    if let Some(checked) = state.lock().unwrap().tree.toggle_checked(id) {
+                        js.dispatch_change_bool(id, checked);
+                        return true;
+                    }
+                }
+                Some((id, NodeKind::Select)) => {
+                    state.lock().unwrap().tree.toggle_dropdown(id);
+                    return true;
+                }
+                _ => {
+                    if let Some(text) = &event.text {
+                        let res = state.lock().unwrap().tree.input_insert_text(text.as_str());
+                        if let Some((id, val)) = res {
+                            js.dispatch_change_str(id, &val);
+                            return true;
+                        }
+                    }
+                }
+            }
         }
         Key::Named(NamedKey::Home) => {
             return state.lock().unwrap().tree.input_move_home_end(false, shift);
@@ -226,21 +333,44 @@ pub fn handle_keyboard(
                     .and_then(|id| guard.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, kind)) = focused_kind {
-                if kind == NodeKind::Textarea {
-                    let res = state.lock().unwrap().tree.input_insert_newline();
-                    if let Some((eid, val)) = res {
-                        js.dispatch_change_str(eid, &val);
+                match kind {
+                    NodeKind::Textarea => {
+                        let res = state.lock().unwrap().tree.input_insert_newline();
+                        if let Some((eid, val)) = res {
+                            js.dispatch_change_str(eid, &val);
+                            return true;
+                        }
+                    }
+                    NodeKind::Input => {
+                        let val = state.lock().unwrap().tree.get_text(id);
+                        js.dispatch_submit(id, &val);
                         return true;
                     }
-                } else {
-                    let val = state.lock().unwrap().tree.get_text(id);
-                    js.dispatch_submit(id, &val);
-                    return true;
+                    NodeKind::Button => {
+                        js.dispatch_click(id);
+                        return true;
+                    }
+                    NodeKind::Checkbox | NodeKind::Switch => {
+                        if let Some(checked) = state.lock().unwrap().tree.toggle_checked(id) {
+                            js.dispatch_change_bool(id, checked);
+                            return true;
+                        }
+                    }
+                    NodeKind::Select => {
+                        state.lock().unwrap().tree.toggle_dropdown(id);
+                        return true;
+                    }
+                    _ => {}
                 }
             }
         }
         Key::Named(NamedKey::Tab) => {
-            return state.lock().unwrap().tree.focus_next();
+            let mut guard = state.lock().unwrap();
+            return if shift {
+                guard.tree.focus_prev()
+            } else {
+                guard.tree.focus_next()
+            };
         }
         Key::Named(NamedKey::Escape) => {
             let mut guard = state.lock().unwrap();
