@@ -78,10 +78,14 @@ impl PrismApp {
         initial_state.async_queue.lock().unwrap().set_waker(waker);
         let state = Arc::new(Mutex::new(initial_state));
 
-        let js = JsEngine::new(Arc::clone(&state))?;
+        let base_dir = app_config
+            .entry_path
+            .as_ref()
+            .and_then(|p| p.parent().map(PathBuf::from));
+        let js = JsEngine::with_base_dir(Arc::clone(&state), base_dir.clone())?;
 
         // Load any config-declared JS plugins before running the app entry script
-        if let Some(base_dir) = app_config.entry_path.as_ref().and_then(|p| p.parent()) {
+        if let Some(base_dir) = &base_dir {
             for decl in &app_config.config.plugins {
                 if !decl.enabled {
                     continue;
@@ -100,7 +104,11 @@ impl PrismApp {
             }
         }
 
-        if let Err(err) = js.eval_script(&app_config.entry_script) {
+        let eval_res = match &app_config.entry_path {
+            Some(path) => js.eval_module(&path.display().to_string(), &app_config.entry_script),
+            None => js.eval_script(&app_config.entry_script),
+        };
+        if let Err(err) = eval_res {
             if app_config.hot_reload {
                 let label = app_config
                     .entry_path
@@ -170,9 +178,10 @@ impl PrismApp {
             guard.async_queue.lock().unwrap().clear();
         }
 
-        match JsEngine::new(Arc::clone(&self.state)) {
+        let base_dir = path.parent().map(PathBuf::from);
+        match JsEngine::with_base_dir(Arc::clone(&self.state), base_dir) {
             Ok(new_js) => {
-                if let Err(err) = new_js.eval_script(&source) {
+                if let Err(err) = new_js.eval_module(&path.display().to_string(), &source) {
                     eprintln!("[Prism] Reload error: {err}");
                     show_error_overlay(
                         &mut self.state.lock().unwrap().tree,
@@ -494,6 +503,27 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                     prism_core::UiTree::hit_test_clickable_in(&mw.paint_items, lx, ly)
                 {
                     self.js.dispatch_click(hit);
+                }
+                self.sync_window_actions(event_loop);
+                self.request_redraw_all();
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Right,
+                ..
+            } => {
+                let Some(mw) = self.windows.get(&window_id) else {
+                    return;
+                };
+                let (lx, ly) = mw.cursor_logical;
+                if mw.is_main {
+                    input::handle_mouse_right_pressed(&self.state, &self.js, lx, ly);
+                } else {
+                    for hit in prism_core::UiTree::hit_test_stack_in(&mw.paint_items, lx, ly) {
+                        if self.js.dispatch_context_menu(hit, lx, ly) {
+                            break;
+                        }
+                    }
                 }
                 self.sync_window_actions(event_loop);
                 self.request_redraw_all();

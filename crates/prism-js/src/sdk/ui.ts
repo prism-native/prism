@@ -87,6 +87,10 @@
         __prism_set_clickable(id, true);
         return this;
       },
+      onContextMenu(fn) {
+        internal.contextMenuHandlers.set(id, fn);
+        return this;
+      },
       onChange(fn) {
         internal.changeHandlers.set(id, fn);
         return this;

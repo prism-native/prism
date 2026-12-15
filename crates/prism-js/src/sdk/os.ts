@@ -299,6 +299,14 @@
       const fn = internal.clickHandlers.get(id);
       if (fn) fn();
     },
+    _dispatchContextMenu(id, x, y) {
+      const fn = internal.contextMenuHandlers.get(id);
+      if (fn) {
+        fn({ x, y });
+        return true;
+      }
+      return false;
+    },
     _dispatchChange(id, value) {
       const fn = internal.changeHandlers.get(id);
       if (fn) fn(value);

@@ -83,6 +83,7 @@ declare interface PrismElement {
   remove(child: PrismElement): this;
   clear(): this;
   onClick(fn: () => void): this;
+  onContextMenu(fn: (pos: { x: number; y: number }) => void): this;
   onChange(fn: (value: any) => void): this;
   onSubmit(fn: (value: string) => void): this;
 }

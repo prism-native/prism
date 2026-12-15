@@ -45,6 +45,26 @@ impl UiTree {
         closed_any
     }
 
+    /// Returns all elements under `(x, y)` from front-to-back, respecting scissor clip rects.
+    pub fn hit_test_stack(&self, x: f32, y: f32) -> Vec<ElementId> {
+        Self::hit_test_stack_in(&self.paint_cache, x, y)
+    }
+
+    pub fn hit_test_stack_in(items: &[crate::node::PaintItem], x: f32, y: f32) -> Vec<ElementId> {
+        let mut hits = Vec::new();
+        for item in items.iter().rev() {
+            if let Some([cx, cy, cw, ch]) = item.clip_rect {
+                if x < cx || x > cx + cw || y < cy || y > cy + ch {
+                    continue;
+                }
+            }
+            if x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + item.height {
+                hits.push(item.id);
+            }
+        }
+        hits
+    }
+
     pub fn hit_test_dropdown_option(&self, x: f32, y: f32) -> Option<(ElementId, usize, String)> {
         for item in self.paint_cache.iter().rev() {
             if item.kind != NodeKind::Select || !item.dropdown_open || item.options.is_empty() {

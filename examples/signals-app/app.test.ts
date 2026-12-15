@@ -1,3 +1,5 @@
+import { formatGreeting } from "./helper";
+
 const { signal, computed, h, ui, test } = prism;
 
 test.run("signals and computed update reactively", () => {
@@ -104,4 +106,19 @@ test.run("OS paths, theme, embedded SQLite (prism.db), and desktop APIs work", (
   test.assertEqual(typeof prism.deepLink.register, "function", "prism.deepLink.register");
   test.assertEqual(typeof prism.power.preventSleep, "function", "prism.power.preventSleep");
   test.assertEqual(typeof prism.menu.popup, "function", "prism.menu.popup");
+});
+
+test.run("native multi-file ES module imports and onContextMenu work", () => {
+  test.assertEqual(formatGreeting("Prism"), "Hello from ES module, Prism!");
+
+  let rightClickedAt: { x: number; y: number } | null = null;
+  const card = h("box", {
+    style: { width: 120, height: 60 },
+    onContextMenu: (pos) => {
+      rightClickedAt = pos;
+    },
+  });
+  const handled = (prism as any)._dispatchContextMenu(card.id, 42, 84);
+  test.assertEqual(handled, true, "onContextMenu should be handled");
+  test.assert(rightClickedAt !== null && rightClickedAt.x === 42 && rightClickedAt.y === 84, "coordinates passed");
 });

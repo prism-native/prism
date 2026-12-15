@@ -1,6 +1,7 @@
 (function () {
   const internal = {
     clickHandlers: new Map(),
+    contextMenuHandlers: new Map(),
     changeHandlers: new Map(),
     submitHandlers: new Map(),
     menuHandlers: [],

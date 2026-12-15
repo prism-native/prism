@@ -1,12 +1,14 @@
 pub mod async_state;
 mod bindings;
 pub mod builtin_plugins;
+mod module_loader;
 pub mod ts;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
-use rquickjs::{Context, Runtime};
+use rquickjs::{Context, Module, Runtime};
 
 pub use async_state::{AsyncQueue, FsWatchEvent, HttpResult, WakeCallback, WsEvent, WsEventKind};
 pub use ts::transpile_ts;
@@ -109,7 +111,18 @@ pub struct JsEngine {
 
 impl JsEngine {
     pub fn new(state: Arc<Mutex<SharedState>>) -> Result<Self, String> {
+        Self::with_base_dir(state, None)
+    }
+
+    pub fn with_base_dir(
+        state: Arc<Mutex<SharedState>>,
+        base_dir: Option<PathBuf>,
+    ) -> Result<Self, String> {
         let runtime = Runtime::new().map_err(|e| format!("QuickJS runtime error: {e}"))?;
+        runtime.set_loader(
+            module_loader::PrismResolver::new(base_dir),
+            module_loader::PrismLoader,
+        );
         let context = Context::full(&runtime).map_err(|e| format!("QuickJS context error: {e}"))?;
 
         context.with(|ctx| -> Result<(), String> {
@@ -147,6 +160,30 @@ impl JsEngine {
         res
     }
 
+    /// Evaluates an entry file as an ES module, supporting multi-file `import`/`export`.
+    pub fn eval_module(&self, name: &str, source: &str) -> Result<(), String> {
+        let res = self.context.with(|ctx| {
+            let format_err = |e: rquickjs::Error| {
+                let caught = ctx.catch();
+                if let Some(exc) = caught.as_exception() {
+                    let msg = exc.message().unwrap_or_else(|| e.to_string());
+                    if let Some(stack) = exc.stack() {
+                        return format!("{msg}\n{stack}");
+                    }
+                    return msg;
+                }
+                format!("JS module error: {e}")
+            };
+
+            let declared = Module::declare(ctx.clone(), name, source).map_err(&format_err)?;
+            let (_evaluated, promise) = declared.eval().map_err(&format_err)?;
+            let _ = ctx.drain_jobs();
+            promise.finish::<()>().map_err(&format_err)
+        });
+        self.run_pending_jobs();
+        res
+    }
+
     pub fn run_pending_jobs(&self) {
         self.context.with(|ctx| {
             if let Err(err) = ctx.drain_jobs() {
@@ -157,6 +194,15 @@ impl JsEngine {
 
     pub fn dispatch_click(&self, id: ElementId) {
         self.eval_and_log(&format!("prism._dispatchClick({id});"));
+    }
+
+    pub fn dispatch_context_menu(&self, id: ElementId, x: f32, y: f32) -> bool {
+        let script = format!("prism._dispatchContextMenu({id}, {x}, {y})");
+        let handled = self
+            .context
+            .with(|ctx| ctx.eval::<bool, _>(script.as_str()).unwrap_or(false));
+        self.run_pending_jobs();
+        handled
     }
 
     pub fn dispatch_change_str(&self, id: ElementId, val: &str) {

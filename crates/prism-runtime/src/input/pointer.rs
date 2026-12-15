@@ -85,6 +85,9 @@ pub fn handle_mouse_left_pressed(
         }
         if matches!(hit_kind, Some(NodeKind::Input | NodeKind::Textarea)) {
             guard.tree.set_focused(hit_id);
+            if let Some(id) = hit_id {
+                guard.tree.input_set_caret_from_point(id, lx, ly);
+            }
         } else {
             guard.tree.set_focused(None);
         }
@@ -115,6 +118,20 @@ pub fn handle_mouse_left_pressed(
             _ => {
                 js.dispatch_click(id);
             }
+        }
+    }
+}
+
+pub fn handle_mouse_right_pressed(
+    state: &Arc<Mutex<SharedState>>,
+    js: &JsEngine,
+    lx: f32,
+    ly: f32,
+) {
+    let hits = state.lock().unwrap().tree.hit_test_stack(lx, ly);
+    for id in hits {
+        if js.dispatch_context_menu(id, lx, ly) {
+            break;
         }
     }
 }

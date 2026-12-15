@@ -56,8 +56,9 @@ pub fn execute(path_arg: Option<PathBuf>) -> Result<(), String> {
         println!("Running {} ...", file.display());
         let source = load_entry_script(file)?;
         let state = Arc::new(Mutex::new(SharedState::default()));
-        let js = JsEngine::new(state)?;
-        js.eval_script(&source)?;
+        let base_dir = file.parent().map(PathBuf::from);
+        let js = JsEngine::with_base_dir(state, base_dir)?;
+        js.eval_module(&file.display().to_string(), &source)?;
 
         let json = js.eval_string("prism.test._runAll()")?;
         let results: Vec<TestCaseResult> = serde_json::from_str(&json)

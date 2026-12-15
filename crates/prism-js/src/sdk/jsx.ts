@@ -81,6 +81,7 @@
     if (p.ariaLabel) el.setAriaLabel(p.ariaLabel);
     if (p.role) el.setRole(p.role);
     if (typeof p.onClick === "function" && tag !== "button") el.onClick(p.onClick);
+    if (typeof p.onContextMenu === "function") el.onContextMenu(p.onContextMenu);
     return el;
   }
 

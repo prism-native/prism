@@ -194,4 +194,43 @@ impl UiTree {
         let (id, remaining) = self.input_backspace()?;
         Some((id, selected, remaining))
     }
+
+    /// Positions the caret inside a clicked `Input` or `Textarea` based on logical pointer coordinates.
+    pub fn input_set_caret_from_point(&mut self, id: ElementId, lx: f32, ly: f32) -> bool {
+        let Some(item) = self.paint_cache.iter().find(|p| p.id == id).cloned() else {
+            return false;
+        };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        if !node.kind.is_text_editable() {
+            return false;
+        }
+        let text = node.text.as_deref().unwrap_or("");
+        let pad_x = item.padding_x.max(10.0);
+        let char_w = (item.font_size * 0.54).max(4.0);
+        let rel_x = (lx - (item.x + pad_x)).max(0.0);
+        let target_col = (rel_x / char_w).round() as usize;
+
+        let new_caret = if node.kind == NodeKind::Textarea {
+            let pad_y = item.padding_y.max(8.0);
+            let line_h = (item.font_size * 1.35).max(12.0);
+            let target_line = ((ly - (item.y + pad_y)).max(0.0) / line_h).floor() as usize;
+            let lines: Vec<&str> = text.split('\n').collect();
+            let line_idx = target_line.min(lines.len().saturating_sub(1));
+            let mut offset = 0usize;
+            for l in &lines[..line_idx] {
+                offset += l.chars().count() + 1;
+            }
+            let line_len = lines.get(line_idx).map(|l| l.chars().count()).unwrap_or(0);
+            offset + target_col.min(line_len)
+        } else {
+            target_col.min(text.chars().count())
+        };
+
+        node.caret_pos = new_caret;
+        node.selection_anchor = None;
+        self.dirty = true;
+        true
+    }
 }

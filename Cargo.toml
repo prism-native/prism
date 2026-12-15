@@ -23,7 +23,7 @@ wgpu = "29"
 glyphon = "0.11"
 pollster = "1.0"
 bytemuck = { version = "1.25", features = ["derive"] }
-rquickjs = "0.15"
+rquickjs = { version = "0.15", features = ["loader"] }
 rfd = "0.18"
 muda = "0.22"
 raw-window-handle = "0.6"
