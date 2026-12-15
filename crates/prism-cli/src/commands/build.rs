@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use prism_core::PrismConfig;
+use prism_core::{write_single_file_executable, EmbeddedAppBundle, PrismConfig};
+use prism_runtime::transpile::load_entry_script;
 
 use crate::commands::run::resolve_default_dir;
 
@@ -99,10 +100,14 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let mut target_os = std::env::consts::OS.to_string();
     let mut runtime_bin: Option<PathBuf> = None;
     let mut out_dir: Option<PathBuf> = None;
+    let mut single_file = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--single-file" => {
+                single_file = true;
+            }
             "--target" => {
                 i += 1;
                 target_os = args
@@ -146,6 +151,37 @@ pub fn execute(args: &[String]) -> Result<(), String> {
 
     let slug = sanitize_slug(&config.name);
     let out_root = out_dir.unwrap_or_else(|| app_dir.join("dist"));
+
+    if single_file {
+        let entry_path = app_dir.join(&config.entry);
+        let entry_script = load_entry_script(&entry_path)?;
+        let bundle = EmbeddedAppBundle {
+            config: config.clone(),
+            entry_script,
+        };
+
+        let out_exe = match target_os.as_str() {
+            "windows" | "win" => out_root.join(format!("{slug}.exe")),
+            "macos" | "mac" | "darwin" => out_root.join(format!("{slug}-macos")),
+            "linux" => out_root.join(format!("{slug}-linux")),
+            other => {
+                return Err(format!(
+                    "Unsupported --target '{other}'. Expected windows, macos, or linux."
+                ));
+            }
+        };
+
+        write_single_file_executable(&runtime_src, &out_exe, &bundle)?;
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&out_exe, std::fs::Permissions::from_mode(0o755));
+        }
+
+        println!("Built self-contained single-file executable: {}", out_exe.display());
+        return Ok(());
+    }
 
     match target_os.as_str() {
         "windows" | "win" => {

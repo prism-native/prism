@@ -15,6 +15,7 @@ USAGE:
   prism --help                       Show this help message
 
 BUILD OPTIONS:
+  --single-file                      Embed config + JS into one self-contained executable
   --target <windows|macos|linux>     Target bundle format (defaults to current OS)
   --runtime <path>                   Prebuilt prism runtime binary to bundle (defaults to current exe)
   --out <dir>                        Output directory (defaults to <dir>/dist)
@@ -24,6 +25,17 @@ BUILD OPTIONS:
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+
+    // If launched with no CLI args and this binary contains an embedded PRISMAPP bundle, boot it directly!
+    if args.is_empty() {
+        if let Some(res) = commands::run::try_run_embedded() {
+            if let Err(err) = res {
+                eprintln!("Prism error: {err}");
+                std::process::exit(1);
+            }
+            return;
+        }
+    }
 
     let result = match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {

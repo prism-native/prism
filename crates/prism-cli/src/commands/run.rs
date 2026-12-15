@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use prism_core::read_embedded_bundle;
 use prism_runtime::{run, PrismAppConfig};
 
 fn has_app_files(dir: &Path) -> bool {
@@ -22,6 +23,18 @@ pub fn resolve_default_dir() -> PathBuf {
     }
 
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+pub fn try_run_embedded() -> Option<Result<(), String>> {
+    let exe = std::env::current_exe().ok()?;
+    let bundle = read_embedded_bundle(&exe)?;
+    let app_config = PrismAppConfig {
+        config: bundle.config,
+        entry_script: bundle.entry_script,
+        entry_path: None,
+        hot_reload: false,
+    };
+    Some(run(app_config))
 }
 
 pub fn execute(dir: Option<PathBuf>, hot_reload: bool) -> Result<(), String> {
