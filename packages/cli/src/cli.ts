@@ -4,6 +4,14 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+interface PrismPackageJson {
+  version: string;
+  prism?: {
+    repository?: string;
+    binaryVersion?: string;
+  };
+}
+
 const major: number = Number(process.versions.node.split(".")[0]);
 if (Number.isNaN(major) || major < 22) {
   console.error(
@@ -14,12 +22,11 @@ if (Number.isNaN(major) || major < 22) {
 
 const __dirname: string = path.dirname(fileURLToPath(import.meta.url));
 const pkgPath: string = path.resolve(__dirname, "..", "package.json");
-const pkg: { version: string; prism?: { repository?: string } } = JSON.parse(
-  fs.readFileSync(pkgPath, "utf8")
-);
+const pkg: PrismPackageJson = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 
 const ARTIFACT_MAP: Record<string, string> = {
   "win32-x64": "prism-win-x64.exe",
+  "win32-arm64": "prism-win-x64.exe",
   "darwin-arm64": "prism-macos-arm64",
   "darwin-x64": "prism-macos-x64",
   "linux-x64": "prism-linux-x64",
@@ -50,6 +57,9 @@ function findLocalWorkspaceBinary(): string | null {
   }
   const exe = process.platform === "win32" ? "prism.exe" : "prism";
   const repoRoot = path.resolve(__dirname, "..", "..", "..");
+  if (!fs.existsSync(path.join(repoRoot, "Cargo.toml"))) {
+    return null;
+  }
   for (const profile of ["release", "debug"]) {
     const candidate = path.join(repoRoot, "target", profile, exe);
     if (fs.existsSync(candidate)) {
@@ -64,7 +74,7 @@ async function ensureBinary(): Promise<string> {
   if (local) return local;
 
   const artifact = getArtifactName();
-  const version = pkg.version;
+  const version = pkg.prism?.binaryVersion || pkg.version;
   const cachePath = getCachePath(version, artifact);
 
   if (fs.existsSync(cachePath)) {
@@ -79,12 +89,16 @@ async function ensureBinary(): Promise<string> {
     process.exit(1);
   }
 
-  const url = `https://github.com/${repo}/releases/download/v${version}/${artifact}`;
+  const versionUrl = `https://github.com/${repo}/releases/download/v${version}/${artifact}`;
+  const latestUrl = `https://github.com/${repo}/releases/latest/download/${artifact}`;
   console.log(`[prism] Downloading ${artifact} (v${version})...`);
 
-  const res = await fetch(url, { redirect: "follow" });
+  let res = await fetch(versionUrl, { redirect: "follow" });
+  if (res.status === 404) {
+    res = await fetch(latestUrl, { redirect: "follow" });
+  }
   if (!res.ok) {
-    console.error(`[prism] Failed to download ${url} (HTTP ${res.status})`);
+    console.error(`[prism] Failed to download ${versionUrl} (HTTP ${res.status})`);
     process.exit(1);
   }
 

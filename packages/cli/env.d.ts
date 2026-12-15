@@ -41,6 +41,10 @@ declare module "node:url" {
   export function fileURLToPath(url: string): string;
 }
 
+declare module "node:module" {
+  export function stripTypeScriptTypes(code: string): string;
+}
+
 type BufferEncoding = "utf8" | "utf-8";
 
 interface ImportMeta {
