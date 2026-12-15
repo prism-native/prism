@@ -9,7 +9,14 @@ use rquickjs::{Context, Runtime};
 
 pub use async_state::{AsyncQueue, HttpResult, WakeCallback};
 
-const PRISM_SDK_JS: &str = include_str!("sdk.js");
+const PRISM_SDK_MODULES: &[(&str, &str)] = &[
+    ("sdk/core.js", include_str!("sdk/core.js")),
+    ("sdk/signals.js", include_str!("sdk/signals.js")),
+    ("sdk/ui.js", include_str!("sdk/ui.js")),
+    ("sdk/jsx.js", include_str!("sdk/jsx.js")),
+    ("sdk/os.js", include_str!("sdk/os.js")),
+    ("sdk/test.js", include_str!("sdk/test.js")),
+];
 
 #[derive(Debug, Clone)]
 pub struct WindowSpawnRequest {
@@ -65,8 +72,10 @@ impl JsEngine {
 
         context.with(|ctx| -> Result<(), String> {
             bindings::register_all(&ctx, &state)?;
-            ctx.eval::<(), _>(PRISM_SDK_JS)
-                .map_err(|e| format!("SDK bootstrap error: {e}"))?;
+            for (name, src) in PRISM_SDK_MODULES {
+                ctx.eval::<(), _>(*src)
+                    .map_err(|e| format!("SDK bootstrap error ({name}): {e}"))?;
+            }
             Ok(())
         })?;
 
