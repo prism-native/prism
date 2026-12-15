@@ -1,0 +1,8 @@
+[package]
+name = "prism-demo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+prism-runtime.workspace = true

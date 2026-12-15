@@ -1,0 +1,12 @@
+[package]
+name = "prism-js"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+prism-core.workspace = true
+rquickjs.workspace = true
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true

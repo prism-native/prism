@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/prism-core",
+    "crates/prism-js",
+    "crates/prism-runtime",
+    "examples/demo",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+prism-core = { path = "crates/prism-core" }
+prism-js = { path = "crates/prism-js" }
+prism-runtime = { path = "crates/prism-runtime" }
+
+taffy = "0.7"
+winit = "0.30"
+wgpu = "24"
+glyphon = "0.8"
+pollster = "0.4"
+bytemuck = { version = "1.21", features = ["derive"] }
+rquickjs = "0.9"
+rfd = "0.15"
+muda = "0.15"
+raw-window-handle = "0.6"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
