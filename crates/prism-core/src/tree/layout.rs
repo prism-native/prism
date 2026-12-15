@@ -1,8 +1,60 @@
 use taffy::prelude::*;
+use taffy::LayoutOutput;
 
 use crate::animation::Easing;
-use crate::node::{ElementId, NodeKind, PaintItem};
+use crate::node::{ElementId, NodeKind, PaintItem, UiNode};
 use crate::tree::UiTree;
+
+fn estimate_text_size(text: &str, font_size: f32) -> (f32, f32) {
+    let mut max_chars = 0usize;
+    let mut lines = 0usize;
+    for line in text.split('\n') {
+        lines += 1;
+        max_chars = max_chars.max(line.chars().count());
+    }
+    let lines = lines.max(1) as f32;
+    let width = if max_chars == 0 {
+        0.0
+    } else {
+        (max_chars as f32 * font_size * 0.60 + 6.0).ceil()
+    };
+    let height = (lines * font_size * 1.35).ceil();
+    (width, height)
+}
+
+fn measure_intrinsic(node: &UiNode) -> Size<f32> {
+    let font_size = node.style.font_size.unwrap_or(16.0);
+    let pad_x = node.style.padding_x.or(node.style.padding).unwrap_or(0.0);
+    let pad_y = node.style.padding_y.or(node.style.padding).unwrap_or(0.0);
+    let border = node.style.border_width.unwrap_or(0.0);
+    let extra_w = (pad_x + border) * 2.0;
+    let extra_h = (pad_y + border) * 2.0;
+    let text = node.text.as_deref().unwrap_or("");
+    match node.kind {
+        NodeKind::Button | NodeKind::Badge | NodeKind::Text => {
+            let (w, h) = estimate_text_size(text, font_size);
+            Size {
+                width: w + extra_w,
+                height: h + extra_h,
+            }
+        }
+        NodeKind::Checkbox => {
+            let (w, h) = estimate_text_size(text, font_size);
+            Size {
+                width: 24.0 + w + extra_w,
+                height: (h + extra_h).max(22.0),
+            }
+        }
+        NodeKind::Switch => {
+            let (w, h) = estimate_text_size(text, font_size);
+            Size {
+                width: 46.0 + w + extra_w,
+                height: (h + extra_h).max(24.0),
+            }
+        }
+        _ => Size::ZERO,
+    }
+}
 
 impl UiTree {
     pub fn compute_layout(&mut self, viewport_width: f32, viewport_height: f32) {
@@ -25,11 +77,25 @@ impl UiTree {
             return Vec::new();
         };
 
-        let _ = self.taffy.compute_layout(
+        let nodes_ref = &self.nodes;
+        let _ = self.taffy.compute_layout_with_measure(
             root_taffy,
             Size {
                 width: AvailableSpace::Definite(viewport_width),
                 height: AvailableSpace::Definite(viewport_height),
+            },
+            |inputs, _node_id, node_context, _style| {
+                let Some(&elem_id) = node_context.as_deref() else {
+                    return LayoutOutput::from_outer_size(Size::ZERO);
+                };
+                let Some(node) = nodes_ref.get(&elem_id) else {
+                    return LayoutOutput::from_outer_size(Size::ZERO);
+                };
+                let intrinsic = measure_intrinsic(node);
+                LayoutOutput::from_outer_size(Size {
+                    width: inputs.known_dimensions.width.unwrap_or(intrinsic.width),
+                    height: inputs.known_dimensions.height.unwrap_or(intrinsic.height),
+                })
             },
         );
 

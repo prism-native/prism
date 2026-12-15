@@ -15,7 +15,7 @@ pub struct UiTree {
     pub(crate) next_id: ElementId,
     pub(crate) root: Option<ElementId>,
     pub(crate) nodes: HashMap<ElementId, UiNode>,
-    pub(crate) taffy: TaffyTree<()>,
+    pub(crate) taffy: TaffyTree<ElementId>,
     pub(crate) hovered: Option<ElementId>,
     pub(crate) focused: Option<ElementId>,
     pub(crate) focused_via_keyboard: bool,
@@ -77,8 +77,8 @@ impl UiTree {
         kind.apply_default_style(&mut style);
         let taffy_node = self
             .taffy
-            .new_leaf(style.to_taffy_style())
-            .expect("taffy new_leaf failed");
+            .new_leaf_with_context(style.to_taffy_style(), id)
+            .expect("taffy new_leaf_with_context failed");
 
         let caret_pos = text.as_ref().map(|t| t.chars().count()).unwrap_or(0);
 
@@ -167,9 +167,13 @@ impl UiTree {
 
     pub fn set_text(&mut self, id: ElementId, text: String) {
         if let Some(node) = self.nodes.get_mut(&id) {
-            node.caret_pos = text.chars().count();
+            if node.text.as_deref() == Some(text.as_str()) {
+                return;
+            }
+            node.caret_pos = node.caret_pos.min(text.chars().count());
             node.selection_anchor = None;
             node.text = Some(text);
+            let _ = self.taffy.mark_dirty(node.taffy_node);
             self.dirty = true;
         }
     }

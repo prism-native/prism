@@ -89,13 +89,15 @@ pub fn handle_keyboard(
 
     match &event.logical_key {
         Key::Named(NamedKey::Backspace) => {
-            if let Some((id, val)) = state.lock().unwrap().tree.input_backspace() {
+            let res = state.lock().unwrap().tree.input_backspace();
+            if let Some((id, val)) = res {
                 js.dispatch_change_str(id, &val);
                 return true;
             }
         }
         Key::Named(NamedKey::Delete) => {
-            if let Some((id, val)) = state.lock().unwrap().tree.input_delete() {
+            let res = state.lock().unwrap().tree.input_delete();
+            if let Some((id, val)) = res {
                 js.dispatch_change_str(id, &val);
                 return true;
             }
@@ -106,7 +108,8 @@ pub fn handle_keyboard(
                 g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, NodeKind::Slider)) = focused {
-                if let Some(val) = state.lock().unwrap().tree.step_slider(id, -1.0) {
+                let stepped = state.lock().unwrap().tree.step_slider(id, -1.0);
+                if let Some(val) = stepped {
                     js.dispatch_change_num(id, val);
                     return true;
                 }
@@ -120,7 +123,8 @@ pub fn handle_keyboard(
                 g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, NodeKind::Slider)) = focused {
-                if let Some(val) = state.lock().unwrap().tree.step_slider(id, 1.0) {
+                let stepped = state.lock().unwrap().tree.step_slider(id, 1.0);
+                if let Some(val) = stepped {
                     js.dispatch_change_num(id, val);
                     return true;
                 }
@@ -134,7 +138,8 @@ pub fn handle_keyboard(
                 g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, NodeKind::Select)) = focused {
-                if let Some(label) = state.lock().unwrap().tree.step_select(id, -1) {
+                let stepped = state.lock().unwrap().tree.step_select(id, -1);
+                if let Some(label) = stepped {
                     js.dispatch_change_str(id, &label);
                     return true;
                 }
@@ -146,7 +151,8 @@ pub fn handle_keyboard(
                 g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, NodeKind::Select)) = focused {
-                if let Some(label) = state.lock().unwrap().tree.step_select(id, 1) {
+                let stepped = state.lock().unwrap().tree.step_select(id, 1);
+                if let Some(label) = stepped {
                     js.dispatch_change_str(id, &label);
                     return true;
                 }
@@ -163,7 +169,8 @@ pub fn handle_keyboard(
                     return true;
                 }
                 Some((id, NodeKind::Checkbox | NodeKind::Switch)) => {
-                    if let Some(checked) = state.lock().unwrap().tree.toggle_checked(id) {
+                    let toggled = state.lock().unwrap().tree.toggle_checked(id);
+                    if let Some(checked) = toggled {
                         js.dispatch_change_bool(id, checked);
                         return true;
                     }
@@ -174,7 +181,8 @@ pub fn handle_keyboard(
                 }
                 _ => {
                     if let Some(text) = &event.text {
-                        if let Some((id, val)) = state.lock().unwrap().tree.input_insert_text(text.as_str()) {
+                        let inserted = state.lock().unwrap().tree.input_insert_text(text.as_str());
+                        if let Some((id, val)) = inserted {
                             js.dispatch_change_str(id, &val);
                             return true;
                         }
@@ -199,7 +207,8 @@ pub fn handle_keyboard(
             if let Some((id, kind)) = focused_kind {
                 match kind {
                     NodeKind::Textarea => {
-                        if let Some((eid, val)) = state.lock().unwrap().tree.input_insert_newline() {
+                        let inserted = state.lock().unwrap().tree.input_insert_newline();
+                        if let Some((eid, val)) = inserted {
                             js.dispatch_change_str(eid, &val);
                             return true;
                         }
@@ -214,7 +223,8 @@ pub fn handle_keyboard(
                         return true;
                     }
                     NodeKind::Checkbox | NodeKind::Switch => {
-                        if let Some(checked) = state.lock().unwrap().tree.toggle_checked(id) {
+                        let toggled = state.lock().unwrap().tree.toggle_checked(id);
+                        if let Some(checked) = toggled {
                             js.dispatch_change_bool(id, checked);
                             return true;
                         }
@@ -244,7 +254,8 @@ pub fn handle_keyboard(
         _ => {
             if !ctrl_or_cmd {
                 if let Some(text) = &event.text {
-                    if let Some((id, val)) = state.lock().unwrap().tree.input_insert_text(text.as_str()) {
+                    let inserted = state.lock().unwrap().tree.input_insert_text(text.as_str());
+                    if let Some((id, val)) = inserted {
                         js.dispatch_change_str(id, &val);
                         return true;
                     }

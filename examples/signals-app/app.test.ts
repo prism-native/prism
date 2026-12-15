@@ -121,4 +121,13 @@ test.run("native multi-file ES module imports and onContextMenu work", () => {
   const handled = (prism as any)._dispatchContextMenu(card.id, 42, 84);
   test.assertEqual(handled, true, "onContextMenu should be handled");
   test.assert(rightClickedAt !== null && rightClickedAt.x === 42 && rightClickedAt.y === 84, "coordinates passed");
+
+  const autoBtn = ui.button("UI & Signals", { height: 32, paddingX: 14, fontSize: 13 });
+  const autoBadge = ui.badge("v0.2.0", { height: 24, paddingX: 10, fontSize: 12 });
+  ui.mount(ui.box({ width: 600, height: 100, flexDirection: "row", gap: 8 }, [autoBtn, autoBadge]));
+  test.layout(600, 100);
+  const btnRect = test.getRect(autoBtn);
+  const badgeRect = test.getRect(autoBadge);
+  test.assert(btnRect !== null && btnRect.width > 90, "auto-width button should fit its full label");
+  test.assert(badgeRect !== null && badgeRect.width > 55, "auto-width badge should fit its full label");
 });
