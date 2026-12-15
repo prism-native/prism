@@ -43,7 +43,7 @@ fn load_module_graph(entry_path: &Path, visited: &mut HashSet<PathBuf>) -> Resul
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
 
-    match ext.as_str() {
+    let compiled = match ext.as_str() {
         "ts" | "tsx" | "jsx" => prism_js::transpile_ts(&canonical.to_string_lossy(), &source)?,
         _ => source,
     };
