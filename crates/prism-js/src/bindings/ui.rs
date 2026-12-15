@@ -186,5 +186,29 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         });
     }
 
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_animate", move |id: f64, spec_json: String| {
+            #[derive(serde::Deserialize, Default)]
+            #[serde(rename_all = "camelCase")]
+            struct AnimSpec {
+                translate_x: Option<f32>,
+                translate_y: Option<f32>,
+                opacity: Option<f32>,
+                duration: Option<f32>,
+                easing: Option<String>,
+            }
+            let spec: AnimSpec = serde_json::from_str(&spec_json).unwrap_or_default();
+            s.lock().unwrap().tree.animate_node(
+                id as ElementId,
+                spec.translate_x,
+                spec.translate_y,
+                spec.opacity,
+                spec.duration.unwrap_or(240.0),
+                spec.easing.as_deref().unwrap_or("ease-out"),
+            );
+        });
+    }
+
     Ok(())
 }

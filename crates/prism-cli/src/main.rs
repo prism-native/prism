@@ -12,6 +12,7 @@ USAGE:
   prism dev [dir]                    Run with live hot-reload when the entry JS file changes
   prism init <dir>                   Scaffold a new standalone Prism JS desktop app
   prism build [dir] [options]        Package a standalone distributable app bundle
+  prism test [dir|file]              Run headless UI layout & interaction tests
   prism --help                       Show this help message
 
 BUILD OPTIONS:
@@ -50,6 +51,7 @@ fn main() {
             commands::init::execute(&target)
         }
         Some("build") => commands::build::execute(&args[1..]),
+        Some("test") => commands::test::execute(args.get(1).map(PathBuf::from)),
         Some("dev") => commands::run::execute(args.get(1).map(PathBuf::from), true),
         Some("run") => commands::run::execute(args.get(1).map(PathBuf::from), false),
         Some(dir_arg) => commands::run::execute(Some(PathBuf::from(dir_arg)), false),

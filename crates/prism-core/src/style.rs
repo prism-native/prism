@@ -154,6 +154,11 @@ pub struct NodeStyle {
     pub shadow_blur: Option<f32>,
     pub shadow_offset_y: Option<f32>,
     pub opacity: Option<f32>,
+    pub translate_x: Option<f32>,
+    pub translate_y: Option<f32>,
+    pub transition_ms: Option<f32>,
+    pub layout_transition_ms: Option<f32>,
+    pub direction: Option<String>,
     pub accent_color: Option<String>,
     pub color: Option<String>,
     pub placeholder_color: Option<String>,
@@ -203,6 +208,11 @@ impl NodeStyle {
         merge_field!(shadow_blur);
         merge_field!(shadow_offset_y);
         merge_field!(opacity);
+        merge_field!(translate_x);
+        merge_field!(translate_y);
+        merge_field!(transition_ms);
+        merge_field!(layout_transition_ms);
+        merge_field!(direction);
         merge_field!(accent_color);
         merge_field!(color);
         merge_field!(placeholder_color);
@@ -217,12 +227,15 @@ impl NodeStyle {
             _ => Display::Flex,
         };
 
+        let is_rtl = self.direction.as_deref() == Some("rtl");
         let mut style = Style {
             display,
-            flex_direction: match self.flex_direction.as_deref() {
-                Some("row") => FlexDirection::Row,
-                Some("row-reverse") => FlexDirection::RowReverse,
-                Some("column-reverse") => FlexDirection::ColumnReverse,
+            flex_direction: match (self.flex_direction.as_deref(), is_rtl) {
+                (Some("row"), true) => FlexDirection::RowReverse,
+                (Some("row-reverse"), true) => FlexDirection::Row,
+                (Some("row"), false) => FlexDirection::Row,
+                (Some("row-reverse"), false) => FlexDirection::RowReverse,
+                (Some("column-reverse"), _) => FlexDirection::ColumnReverse,
                 _ => FlexDirection::Column,
             },
             flex_wrap: match self.flex_wrap.as_deref() {

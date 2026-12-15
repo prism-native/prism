@@ -10,10 +10,21 @@ pub use async_state::{AsyncQueue, HttpResult, WakeCallback};
 
 const PRISM_SDK_JS: &str = include_str!("sdk.js");
 
+#[derive(Debug, Clone)]
+pub struct WindowSpawnRequest {
+    pub id: String,
+    pub title: String,
+    pub width: f64,
+    pub height: f64,
+    pub root_id: ElementId,
+}
+
 pub struct SharedState {
     pub app_name: String,
     pub tree: UiTree,
     pub pending_title: Option<String>,
+    pub pending_windows: Vec<WindowSpawnRequest>,
+    pub pending_close_windows: Vec<String>,
     pub should_quit: bool,
     pub permissions: PermissionsConfig,
     pub async_queue: AsyncQueue,
@@ -25,6 +36,8 @@ impl Default for SharedState {
             app_name: "prism-app".to_string(),
             tree: UiTree::new(),
             pending_title: None,
+            pending_windows: Vec::new(),
+            pending_close_windows: Vec::new(),
             should_quit: false,
             permissions: PermissionsConfig::default(),
             async_queue: AsyncQueue::default(),
@@ -140,6 +153,20 @@ impl JsEngine {
             .with(|ctx| ctx.eval::<bool, _>(script.as_str()).unwrap_or(false));
         self.run_pending_jobs();
         handled
+    }
+
+    pub fn eval_string(&self, script: &str) -> Result<String, String> {
+        let res = self.context.with(|ctx| {
+            ctx.eval::<String, _>(script).map_err(|e| {
+                let caught = ctx.catch();
+                if let Some(exc) = caught.as_exception() {
+                    return exc.message().unwrap_or_else(|| e.to_string());
+                }
+                e.to_string()
+            })
+        });
+        self.run_pending_jobs();
+        res
     }
 
     pub fn state(&self) -> &Arc<Mutex<SharedState>> {

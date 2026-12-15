@@ -171,6 +171,10 @@
         __prism_set_role(id, String(role));
         return this;
       },
+      animate(spec = {}) {
+        __prism_animate(id, JSON.stringify(spec || {}));
+        return this;
+      },
       append(...children) {
         for (const child of children.flat(Infinity)) {
           if (child && typeof child.id === "number") {
@@ -271,6 +275,17 @@
       const id = __prism_create_node("image", JSON.stringify(style), "");
       const el = makeElement(id);
       bindReactive(opts.src, (s) => el.setSrc(s));
+      return el;
+    },
+    webview(opts = {}) {
+      const style = opts.style || {};
+      const url = opts.url ? String(opts.url) : "about:blank";
+      const id = __prism_create_node("webview", JSON.stringify(style), url);
+      const el = makeElement(id);
+      el.onClick(() => {
+        if (typeof opts.onClick === "function") opts.onClick(url);
+        else __prism_open_url(url);
+      });
       return el;
     },
     select(opts = {}) {
@@ -453,6 +468,9 @@
       case "image":
         el = ui.image(p);
         break;
+      case "webview":
+        el = ui.webview(p);
+        break;
       case "select":
         el = ui.select(p);
         break;
@@ -572,14 +590,90 @@
         return JSON.parse(res);
       },
     },
+    openUrl(url) {
+      return __prism_open_url(String(url));
+    },
     window: {
       setTitle(title) {
         __prism_set_window_title(String(title));
+      },
+      create(opts = {}) {
+        const id = String(opts.id || "win-" + Math.floor(Math.random() * 1e9));
+        const title = String(opts.title || "Prism Window");
+        const width = Number(opts.width || 560);
+        const height = Number(opts.height || 420);
+        const rootId = opts.root && typeof opts.root.id === "number" ? opts.root.id : 0;
+        __prism_window_create(id, title, width, height, rootId);
+        return {
+          id,
+          close() {
+            __prism_window_close(id);
+          },
+        };
+      },
+      close(id) {
+        __prism_window_close(String(id));
       },
       onFileDrop(fn) {
         if (typeof fn === "function") fileDropHandlers.push(fn);
       },
     },
+    test: (function () {
+      const suite = [];
+      return {
+        run(name, fn) {
+          suite.push({ name: String(name), fn });
+        },
+        assert(cond, msg = "Assertion failed") {
+          if (!cond) throw new Error(msg);
+        },
+        assertEqual(actual, expected, msg = "") {
+          if (!Object.is(actual, expected)) {
+            throw new Error((msg ? msg + ": " : "") + `expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+          }
+        },
+        layout(w = 960, h = 640) {
+          __prism_test_layout(Number(w), Number(h));
+        },
+        click(el) {
+          if (el && typeof el.id === "number") {
+            const fn = clickHandlers.get(el.id);
+            if (fn) fn();
+          }
+        },
+        type(el, text) {
+          if (el && typeof el.id === "number") {
+            const val = __prism_test_type(el.id, String(text));
+            const fn = changeHandlers.get(el.id);
+            if (fn) fn(val);
+            return val;
+          }
+          return "";
+        },
+        getRect(el) {
+          if (!el || typeof el.id !== "number") return null;
+          return JSON.parse(__prism_test_get_rect(el.id));
+        },
+        snapshot() {
+          return JSON.parse(__prism_test_snapshot());
+        },
+        a11yTree() {
+          return JSON.parse(__prism_test_a11y_tree());
+        },
+        _runAll() {
+          const results = [];
+          for (const t of suite) {
+            try {
+              t.fn();
+              results.push({ name: t.name, pass: true });
+            } catch (err) {
+              results.push({ name: t.name, pass: false, error: err && err.message ? err.message : String(err) });
+            }
+          }
+          return JSON.stringify(results);
+        },
+      };
+    })(),
     app: {
       quit() {
         __prism_quit();

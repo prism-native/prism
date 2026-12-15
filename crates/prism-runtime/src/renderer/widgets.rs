@@ -106,6 +106,9 @@ pub fn build_scene(
             NodeKind::Select => {
                 emit_select(item, x, y, w, h, scale, scissor, full_scissor, font_system, &mut scene);
             }
+            NodeKind::WebView => {
+                emit_webview_card(item, x, y, w, h, scale, scissor, font_system, &mut scene);
+            }
             _ => emit_generic_text(item, x, y, w, h, scale, scissor, font_system, &mut scene.texts),
         }
     }
@@ -161,6 +164,76 @@ fn measure_line_width(font_system: &mut FontSystem, text: &str, font_size: f32, 
     }
     let buf = shape_text(font_system, text, font_size, line_height, 10000.0, line_height);
     buf.layout_runs().map(|r| r.line_w).fold(0.0_f32, f32::max)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_webview_card(
+    item: &PaintItem,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    scale: f32,
+    scissor: [u32; 4],
+    font_system: &mut FontSystem,
+    scene: &mut SceneData,
+) {
+    let pad = 16.0 * scale;
+    let badge_w = 150.0 * scale;
+    let badge_h = 22.0 * scale;
+    ClippedQuad::push_if_visible(
+        &mut scene.quads,
+        scissor,
+        [x + pad, y + pad, badge_w, badge_h],
+        Color::from_hex("#1e3a8a").unwrap(),
+        Color::TRANSPARENT,
+        badge_h * 0.5,
+        0.0,
+    );
+
+    let badge_buf = shape_text(font_system, "WEBVIEW ESCAPE HATCH", 10.5 * scale, 14.0 * scale, badge_w, badge_h);
+    scene.texts.push(ShapedText {
+        buffer: badge_buf,
+        left: x + pad + 10.0 * scale,
+        top: y + pad + 4.0 * scale,
+        bounds: intersect_text_bounds(
+            TextBounds { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 },
+            scissor,
+        ),
+        color: GlyphonColor::rgba(147, 197, 253, 255),
+    });
+
+    let url = item.text.as_deref().unwrap_or("about:blank");
+    let url_buf = shape_text(font_system, url, 14.0 * scale, 20.0 * scale, w - pad * 2.0, 24.0 * scale);
+    scene.texts.push(ShapedText {
+        buffer: url_buf,
+        left: x + pad,
+        top: y + pad + badge_h + 10.0 * scale,
+        bounds: intersect_text_bounds(
+            TextBounds { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 },
+            scissor,
+        ),
+        color: GlyphonColor::rgba(248, 250, 252, 255),
+    });
+
+    let hint_buf = shape_text(
+        font_system,
+        "Click to open in system browser (keeps Prism zero-WebView by default)",
+        12.0 * scale,
+        18.0 * scale,
+        w - pad * 2.0,
+        20.0 * scale,
+    );
+    scene.texts.push(ShapedText {
+        buffer: hint_buf,
+        left: x + pad,
+        top: y + pad + badge_h + 34.0 * scale,
+        bounds: intersect_text_bounds(
+            TextBounds { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 },
+            scissor,
+        ),
+        color: GlyphonColor::rgba(148, 163, 184, 255),
+    });
 }
 
 fn emit_image(

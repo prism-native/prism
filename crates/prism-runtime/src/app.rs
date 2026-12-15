@@ -1,8 +1,9 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use muda::{Menu, MenuEvent};
-use prism_core::PrismConfig;
+use prism_core::{ElementId, PaintItem, PrismConfig};
 use prism_js::{JsEngine, SharedState, WakeCallback};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -50,15 +51,23 @@ impl PrismAppConfig {
     }
 }
 
+struct ManagedWindow {
+    key: String,
+    is_main: bool,
+    root_id: Option<ElementId>,
+    window: Arc<Window>,
+    renderer: GpuRenderer,
+    cursor_logical: (f32, f32),
+    paint_items: Vec<PaintItem>,
+    _menu: Option<Menu>,
+}
+
 struct PrismApp {
     app_config: PrismAppConfig,
-    window: Option<Arc<Window>>,
-    renderer: Option<GpuRenderer>,
+    windows: HashMap<WindowId, ManagedWindow>,
     js: JsEngine,
     state: Arc<Mutex<SharedState>>,
-    cursor_logical: (f32, f32),
     modifiers: ModifiersState,
-    _menu: Option<Menu>,
 }
 
 impl PrismApp {
@@ -86,14 +95,24 @@ impl PrismApp {
 
         Ok(Self {
             app_config,
-            window: None,
-            renderer: None,
+            windows: HashMap::new(),
             js,
             state,
-            cursor_logical: (0.0, 0.0),
             modifiers: ModifiersState::empty(),
-            _menu: None,
         })
+    }
+
+    fn asset_base_dir(&self) -> Option<PathBuf> {
+        self.app_config
+            .entry_path
+            .as_ref()
+            .and_then(|p| p.parent().map(PathBuf::from))
+    }
+
+    fn request_redraw_all(&self) {
+        for mw in self.windows.values() {
+            mw.window.request_redraw();
+        }
     }
 
     fn reload_script(&mut self) {
@@ -109,9 +128,7 @@ impl PrismApp {
                     &path.display().to_string(),
                     &err,
                 );
-                if let Some(win) = &self.window {
-                    win.request_redraw();
-                }
+                self.request_redraw_all();
                 return;
             }
         };
@@ -134,29 +151,65 @@ impl PrismApp {
                     );
                 }
                 self.js = new_js;
-                if let Some(win) = &self.window {
-                    win.request_redraw();
-                }
+                self.request_redraw_all();
             }
             Err(err) => eprintln!("[Prism] Failed to recreate JS engine: {err}"),
         }
     }
 
-    fn sync_window_actions(&self, event_loop: &ActiveEventLoop) {
-        let (title, should_quit) = {
+    fn sync_window_actions(&mut self, event_loop: &ActiveEventLoop) {
+        let (title, should_quit, to_spawn, to_close) = {
             let mut guard = self.state.lock().unwrap();
-            (guard.pending_title.take(), guard.should_quit)
+            (
+                guard.pending_title.take(),
+                guard.should_quit,
+                std::mem::take(&mut guard.pending_windows),
+                std::mem::take(&mut guard.pending_close_windows),
+            )
         };
 
-        if let (Some(win), Some(new_title)) = (&self.window, title) {
-            win.set_title(&new_title);
+        if let Some(new_title) = title {
+            if let Some(main_win) = self.windows.values().find(|w| w.is_main) {
+                main_win.window.set_title(&new_title);
+            }
         }
-        if should_quit {
+
+        for close_key in to_close {
+            self.windows.retain(|_, mw| mw.key != close_key);
+        }
+
+        let asset_base = self.asset_base_dir();
+        for req in to_spawn {
+            let attrs = Window::default_attributes()
+                .with_title(&req.title)
+                .with_inner_size(LogicalSize::new(req.width, req.height));
+            if let Ok(win) = event_loop.create_window(attrs) {
+                let win = Arc::new(win);
+                let wid = win.id();
+                let renderer = GpuRenderer::new(Arc::clone(&win), asset_base.clone());
+                win.request_redraw();
+                self.windows.insert(
+                    wid,
+                    ManagedWindow {
+                        key: req.id,
+                        is_main: false,
+                        root_id: Some(req.root_id),
+                        window: win,
+                        renderer,
+                        cursor_logical: (0.0, 0.0),
+                        paint_items: Vec::new(),
+                        _menu: None,
+                    },
+                );
+            }
+        }
+
+        if should_quit || self.windows.is_empty() {
             event_loop.exit();
         }
     }
 
-    fn pump_async_events(&self, event_loop: &ActiveEventLoop) {
+    fn pump_async_events(&mut self, event_loop: &ActiveEventLoop) {
         let (due_timers, http_results) = {
             let mut guard = self.state.lock().unwrap();
             (
@@ -178,9 +231,7 @@ impl PrismApp {
         if ran_any {
             self.js.run_pending_jobs();
             self.sync_window_actions(event_loop);
-            if let Some(win) = &self.window {
-                win.request_redraw();
-            }
+            self.request_redraw_all();
         }
 
         let next_due = self.state.lock().unwrap().async_queue.next_due();
@@ -190,20 +241,18 @@ impl PrismApp {
         }
     }
 
-    fn poll_menu_events(&self, event_loop: &ActiveEventLoop) {
+    fn poll_menu_events(&mut self, event_loop: &ActiveEventLoop) {
         while let Ok(event) = MenuEvent::receiver().try_recv() {
             self.js.dispatch_menu(event.id.as_ref());
             self.sync_window_actions(event_loop);
-            if let Some(win) = &self.window {
-                win.request_redraw();
-            }
+            self.request_redraw_all();
         }
     }
 }
 
 impl ApplicationHandler<PrismEvent> for PrismApp {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
+        if !self.windows.is_empty() {
             return;
         }
 
@@ -217,26 +266,35 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 .create_window(attrs)
                 .expect("Failed to create native window"),
         );
+        let wid = window.id();
+        let menu = build_native_menu(&window, &self.app_config.config.menu);
+        let renderer = GpuRenderer::new(Arc::clone(&window), self.asset_base_dir());
+        window.request_redraw();
 
-        let asset_base = self
-            .app_config
-            .entry_path
-            .as_ref()
-            .and_then(|p| p.parent().map(PathBuf::from));
-        self._menu = build_native_menu(&window, &self.app_config.config.menu);
-        self.renderer = Some(GpuRenderer::new(Arc::clone(&window), asset_base));
-        self.window = Some(window);
+        self.windows.insert(
+            wid,
+            ManagedWindow {
+                key: "main".to_string(),
+                is_main: true,
+                root_id: None,
+                window,
+                renderer,
+                cursor_logical: (0.0, 0.0),
+                paint_items: Vec::new(),
+                _menu: menu,
+            },
+        );
 
         self.sync_window_actions(event_loop);
-        if let Some(win) = &self.window {
-            win.request_redraw();
-        }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: PrismEvent) {
         match event {
             PrismEvent::ReloadScript => self.reload_script(),
-            PrismEvent::WakeAsync => self.pump_async_events(event_loop),
+            PrismEvent::WakeAsync => {
+                self.sync_window_actions(event_loop);
+                self.pump_async_events(event_loop);
+            }
         }
     }
 
@@ -248,31 +306,48 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
     fn window_event(
         &mut self,
         event_loop: &ActiveEventLoop,
-        _window_id: WindowId,
+        window_id: WindowId,
         event: WindowEvent,
     ) {
         self.poll_menu_events(event_loop);
 
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(new_size) => {
-                if let Some(renderer) = &mut self.renderer {
-                    renderer.resize(new_size.width, new_size.height);
-                }
-                self.state.lock().unwrap().tree.mark_dirty();
-                if let Some(win) = &self.window {
-                    win.request_redraw();
+            WindowEvent::CloseRequested => {
+                let is_main = self
+                    .windows
+                    .get(&window_id)
+                    .map(|w| w.is_main)
+                    .unwrap_or(true);
+                self.windows.remove(&window_id);
+                if is_main || self.windows.is_empty() {
+                    event_loop.exit();
                 }
             }
+            WindowEvent::Resized(new_size) => {
+                if let Some(mw) = self.windows.get_mut(&window_id) {
+                    mw.renderer.resize(new_size.width, new_size.height);
+                    mw.window.request_redraw();
+                }
+                self.state.lock().unwrap().tree.mark_dirty();
+            }
             WindowEvent::CursorMoved { position, .. } => {
-                let Some(win) = &self.window else { return };
-                let scale = win.scale_factor() as f32;
+                let Some(mw) = self.windows.get_mut(&window_id) else {
+                    return;
+                };
+                let scale = mw.window.scale_factor() as f32;
                 let lx = position.x as f32 / scale;
                 let ly = position.y as f32 / scale;
-                self.cursor_logical = (lx, ly);
+                mw.cursor_logical = (lx, ly);
 
-                if input::handle_cursor_moved(win, &self.state, &self.js, lx, ly) {
-                    win.request_redraw();
+                if mw.is_main {
+                    if input::handle_cursor_moved(&mw.window, &self.state, &self.js, lx, ly) {
+                        mw.window.request_redraw();
+                    }
+                } else {
+                    let hit = prism_core::UiTree::hit_test_clickable_in(&mw.paint_items, lx, ly);
+                    if self.state.lock().unwrap().tree.set_hovered(hit) {
+                        mw.window.request_redraw();
+                    }
                 }
             }
             WindowEvent::MouseInput {
@@ -287,19 +362,27 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 button: MouseButton::Left,
                 ..
             } => {
-                let (lx, ly) = self.cursor_logical;
-                input::handle_mouse_left_pressed(&self.state, &self.js, lx, ly);
-                self.sync_window_actions(event_loop);
-                if let Some(win) = &self.window {
-                    win.request_redraw();
+                let Some(mw) = self.windows.get(&window_id) else {
+                    return;
+                };
+                let (lx, ly) = mw.cursor_logical;
+                if mw.is_main {
+                    input::handle_mouse_left_pressed(&self.state, &self.js, lx, ly);
+                } else if let Some(hit) =
+                    prism_core::UiTree::hit_test_clickable_in(&mw.paint_items, lx, ly)
+                {
+                    self.js.dispatch_click(hit);
                 }
+                self.sync_window_actions(event_loop);
+                self.request_redraw_all();
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let (lx, ly) = self.cursor_logical;
+                let Some(mw) = self.windows.get(&window_id) else {
+                    return;
+                };
+                let (lx, ly) = mw.cursor_logical;
                 if input::handle_mouse_wheel(&self.state, lx, ly, delta) {
-                    if let Some(win) = &self.window {
-                        win.request_redraw();
-                    }
+                    mw.window.request_redraw();
                 }
             }
             WindowEvent::ModifiersChanged(new_mods) => {
@@ -308,36 +391,43 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
             WindowEvent::KeyboardInput { event, .. } => {
                 if input::handle_keyboard(&self.state, &self.js, &event, self.modifiers) {
                     self.sync_window_actions(event_loop);
-                    if let Some(win) = &self.window {
-                        win.request_redraw();
-                    }
+                    self.request_redraw_all();
                 }
             }
             WindowEvent::DroppedFile(path) => {
                 self.js.dispatch_file_drop(&path.display().to_string());
                 self.sync_window_actions(event_loop);
-                if let Some(win) = &self.window {
-                    win.request_redraw();
-                }
+                self.request_redraw_all();
             }
             WindowEvent::RedrawRequested => {
-                let (Some(win), Some(renderer)) = (&self.window, &mut self.renderer) else {
+                let Some(mw) = self.windows.get_mut(&window_id) else {
                     return;
                 };
-                let scale = win.scale_factor() as f32;
-                let phys = win.inner_size();
+                let scale = mw.window.scale_factor() as f32;
+                let phys = mw.window.inner_size();
                 let logical_w = (phys.width as f32 / scale).max(1.0);
                 let logical_h = (phys.height as f32 / scale).max(1.0);
 
-                let items = {
+                let (items, keep_animating) = {
                     let mut guard = self.state.lock().unwrap();
-                    if guard.tree.is_dirty() {
-                        guard.tree.compute_layout(logical_w, logical_h);
-                    }
-                    guard.tree.paint_items().to_vec()
+                    let animating = guard.tree.tick_animations();
+                    let rendered = match mw.root_id {
+                        Some(rid) => guard.tree.compute_layout_for(rid, logical_w, logical_h),
+                        None => {
+                            if guard.tree.is_dirty() {
+                                guard.tree.compute_layout(logical_w, logical_h);
+                            }
+                            guard.tree.paint_items().to_vec()
+                        }
+                    };
+                    (rendered, animating)
                 };
 
-                renderer.render(&items, scale);
+                mw.paint_items = items;
+                mw.renderer.render(&mw.paint_items, scale);
+                if keep_animating {
+                    mw.window.request_redraw();
+                }
             }
             _ => {}
         }

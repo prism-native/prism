@@ -2535,7 +2535,9 @@ name = "prism-cli"
 version = "0.2.0"
 dependencies = [
  "prism-core",
+ "prism-js",
  "prism-runtime",
+ "serde",
  "serde_json",
 ]
 

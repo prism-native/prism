@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use taffy::prelude::*;
 
+use crate::animation::{AnimProp, Animator, Easing};
 use crate::node::{ElementId, NodeKind, PaintItem, UiNode};
 use crate::style::NodeStyle;
 
@@ -15,6 +16,8 @@ pub struct UiTree {
     focused: Option<ElementId>,
     focused_via_keyboard: bool,
     active_slider: Option<ElementId>,
+    animator: Animator,
+    prev_layout_bounds: HashMap<ElementId, [f32; 4]>,
     paint_cache: Vec<PaintItem>,
     dirty: bool,
 }
@@ -36,6 +39,8 @@ impl UiTree {
             focused: None,
             focused_via_keyboard: false,
             active_slider: None,
+            animator: Animator::default(),
+            prev_layout_bounds: HashMap::new(),
             paint_cache: Vec::new(),
             dirty: true,
         }
@@ -50,6 +55,8 @@ impl UiTree {
         self.focused = None;
         self.focused_via_keyboard = false;
         self.active_slider = None;
+        self.animator.reset();
+        self.prev_layout_bounds.clear();
         self.paint_cache.clear();
         self.dirty = true;
     }
@@ -340,12 +347,69 @@ impl UiTree {
 
     pub fn set_hovered(&mut self, id: Option<ElementId>) -> bool {
         if self.hovered != id {
+            let prev = self.hovered;
             self.hovered = id;
+            // Smooth hover background transition if transitionMs is set
+            for changed_id in [prev, id].into_iter().flatten() {
+                if let Some(node) = self.nodes.get(&changed_id) {
+                    if let Some(ms) = node.style.transition_ms {
+                        if ms > 0.0 {
+                            let from = node.style.resolved_background(prev == Some(changed_id));
+                            let to = node.style.resolved_background(id == Some(changed_id));
+                            self.animator.animate_bg_color(changed_id, from, to, ms, Easing::EaseOut);
+                        }
+                    }
+                }
+            }
             self.dirty = true;
             true
         } else {
             false
         }
+    }
+
+    pub fn animate_node(
+        &mut self,
+        id: ElementId,
+        translate_x: Option<f32>,
+        translate_y: Option<f32>,
+        opacity: Option<f32>,
+        duration_ms: f32,
+        easing_name: &str,
+    ) {
+        let Some(node) = self.nodes.get(&id) else {
+            return;
+        };
+        let easing = Easing::from_str_name(easing_name);
+        if let Some(tx) = translate_x {
+            let default_from = node.style.translate_x.unwrap_or(0.0);
+            self.animator
+                .animate_scalar(id, AnimProp::TranslateX, default_from, tx, duration_ms, easing);
+        }
+        if let Some(ty) = translate_y {
+            let default_from = node.style.translate_y.unwrap_or(0.0);
+            self.animator
+                .animate_scalar(id, AnimProp::TranslateY, default_from, ty, duration_ms, easing);
+        }
+        if let Some(op) = opacity {
+            let default_from = node.style.resolved_opacity();
+            self.animator
+                .animate_scalar(id, AnimProp::Opacity, default_from, op.clamp(0.0, 1.0), duration_ms, easing);
+        }
+        self.dirty = true;
+    }
+
+    pub fn tick_animations(&mut self) -> bool {
+        if !self.animator.has_active() {
+            return false;
+        }
+        let still_running = self.animator.tick();
+        self.dirty = true;
+        still_running
+    }
+
+    pub fn has_active_animations(&self) -> bool {
+        self.animator.has_active()
     }
 
     pub fn set_focused(&mut self, id: Option<ElementId>) -> bool {
@@ -666,14 +730,28 @@ impl UiTree {
         self.dirty
     }
 
+    pub fn root(&self) -> Option<ElementId> {
+        self.root
+    }
+
     pub fn compute_layout(&mut self, viewport_width: f32, viewport_height: f32) {
         let Some(root_id) = self.root else {
             self.paint_cache.clear();
             self.dirty = false;
             return;
         };
+        self.paint_cache = self.compute_layout_for(root_id, viewport_width, viewport_height);
+        self.dirty = false;
+    }
+
+    pub fn compute_layout_for(
+        &mut self,
+        root_id: ElementId,
+        viewport_width: f32,
+        viewport_height: f32,
+    ) -> Vec<PaintItem> {
         let Some(root_taffy) = self.nodes.get(&root_id).map(|n| n.taffy_node) else {
-            return;
+            return Vec::new();
         };
 
         let _ = self.taffy.compute_layout(
@@ -686,8 +764,14 @@ impl UiTree {
 
         let mut items = Vec::new();
         self.collect_recursive(root_id, 0.0, 0.0, None, &mut items);
-        self.paint_cache = items;
-        self.dirty = false;
+        items
+    }
+
+    pub fn get_computed_rect(&self, id: ElementId) -> Option<[f32; 4]> {
+        self.paint_cache
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| [p.x, p.y, p.width, p.height])
     }
 
     fn intersect_clip(a: Option<[f32; 4]>, b: [f32; 4]) -> [f32; 4] {
@@ -722,10 +806,35 @@ impl UiTree {
             return;
         }
 
-        let abs_x = offset_x + layout.location.x;
-        let abs_y = offset_y + layout.location.y;
+        let target_x = offset_x + layout.location.x;
+        let target_y = offset_y + layout.location.y;
+        let target_rect = [target_x, target_y, layout.size.width, layout.size.height];
+
+        if let Some(ms) = node_snapshot.style.layout_transition_ms {
+            if ms > 0.0 {
+                if let Some(&prev) = self.prev_layout_bounds.get(&id) {
+                    if (prev[0] - target_rect[0]).abs() > 0.5
+                        || (prev[1] - target_rect[1]).abs() > 0.5
+                        || (prev[2] - target_rect[2]).abs() > 0.5
+                        || (prev[3] - target_rect[3]).abs() > 0.5
+                    {
+                        self.animator
+                            .animate_rect(id, prev, target_rect, ms, Easing::EaseOut);
+                    }
+                }
+            }
+        }
+        self.prev_layout_bounds.insert(id, target_rect);
+
+        let anim = self.animator.values_for(id);
+        let base_rect = anim.rect.unwrap_or(target_rect);
+        let abs_x = base_rect[0] + anim.translate_x.or(node_snapshot.style.translate_x).unwrap_or(0.0);
+        let abs_y = base_rect[1] + anim.translate_y.or(node_snapshot.style.translate_y).unwrap_or(0.0);
+        let draw_w = base_rect[2];
+        let draw_h = base_rect[3];
         let hovered = self.hovered == Some(id);
         let focused = self.focused == Some(id);
+        let effective_opacity = anim.opacity.unwrap_or_else(|| node_snapshot.style.resolved_opacity());
 
         let padding_x = node_snapshot
             .style
@@ -770,10 +879,13 @@ impl UiTree {
             kind: node_snapshot.kind,
             x: abs_x,
             y: abs_y,
-            width: layout.size.width,
-            height: layout.size.height,
+            width: draw_w,
+            height: draw_h,
             clip_rect,
-            background: node_snapshot.style.resolved_background(hovered),
+            background: anim
+                .background
+                .unwrap_or_else(|| node_snapshot.style.resolved_background(hovered))
+                .with_opacity(if anim.opacity.is_some() { effective_opacity } else { 1.0 }),
             gradient_to: node_snapshot.style.resolved_gradient_to(),
             border_color: node_snapshot.style.resolved_border_color(focused),
             border_width: if focused && node_snapshot.kind.is_text_editable() {
@@ -785,7 +897,7 @@ impl UiTree {
             shadow_color: node_snapshot.style.resolved_shadow_color(),
             shadow_blur: node_snapshot.style.shadow_blur.unwrap_or(0.0),
             shadow_offset_y: node_snapshot.style.shadow_offset_y.unwrap_or(4.0),
-            opacity: node_snapshot.style.resolved_opacity(),
+            opacity: effective_opacity,
             accent_color: node_snapshot.style.resolved_accent_color(),
             text: node_snapshot.text.clone(),
             placeholder: node_snapshot.placeholder.clone(),
@@ -846,7 +958,11 @@ impl UiTree {
     }
 
     pub fn hit_test_clickable(&self, x: f32, y: f32) -> Option<ElementId> {
-        for item in self.paint_cache.iter().rev() {
+        Self::hit_test_clickable_in(&self.paint_cache, x, y)
+    }
+
+    pub fn hit_test_clickable_in(items: &[PaintItem], x: f32, y: f32) -> Option<ElementId> {
+        for item in items.iter().rev() {
             if !item.clickable {
                 continue;
             }

@@ -1,0 +1,87 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use prism_js::{JsEngine, SharedState};
+use prism_runtime::transpile::load_entry_script;
+use serde::Deserialize;
+
+use crate::commands::run::resolve_default_dir;
+
+#[derive(Deserialize)]
+struct TestCaseResult {
+    name: String,
+    pass: bool,
+    error: Option<String>,
+}
+
+fn find_test_files(target: &Path) -> Result<Vec<PathBuf>, String> {
+    if target.is_file() {
+        return Ok(vec![target.to_path_buf()]);
+    }
+    let mut files = Vec::new();
+    let entries = std::fs::read_dir(target)
+        .map_err(|e| format!("Failed to read {}: {e}", target.display()))?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.ends_with(".test.js")
+                || name.ends_with(".test.ts")
+                || name.ends_with(".test.tsx")
+                || name == "test.js"
+            {
+                files.push(p);
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+pub fn execute(path_arg: Option<PathBuf>) -> Result<(), String> {
+    let target = path_arg.unwrap_or_else(resolve_default_dir);
+    let test_files = find_test_files(&target)?;
+
+    if test_files.is_empty() {
+        return Err(format!(
+            "No test files (*.test.js / *.test.ts / test.js) found in {}",
+            target.display()
+        ));
+    }
+
+    let mut total_passed = 0usize;
+    let mut total_failed = 0usize;
+
+    for file in &test_files {
+        println!("Running {} ...", file.display());
+        let source = load_entry_script(file)?;
+        let state = Arc::new(Mutex::new(SharedState::default()));
+        let js = JsEngine::new(state)?;
+        js.eval_script(&source)?;
+
+        let json = js.eval_string("prism.test._runAll()")?;
+        let results: Vec<TestCaseResult> = serde_json::from_str(&json)
+            .map_err(|e| format!("Failed to parse test results: {e}"))?;
+
+        for r in results {
+            if r.pass {
+                total_passed += 1;
+                println!("  PASS  {}", r.name);
+            } else {
+                total_failed += 1;
+                println!(
+                    "  FAIL  {} — {}",
+                    r.name,
+                    r.error.unwrap_or_else(|| "unknown error".to_string())
+                );
+            }
+        }
+    }
+
+    println!("\nTest summary: {total_passed} passed, {total_failed} failed");
+    if total_failed > 0 {
+        Err(format!("{total_failed} test(s) failed"))
+    } else {
+        Ok(())
+    }
+}

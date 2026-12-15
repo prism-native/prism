@@ -20,6 +20,7 @@ pub enum NodeKind {
     Badge,
     Image,
     Select,
+    WebView,
 }
 
 impl NodeKind {
@@ -38,6 +39,7 @@ impl NodeKind {
             "badge" => Self::Badge,
             "image" => Self::Image,
             "select" => Self::Select,
+            "webview" => Self::WebView,
             _ => Self::Box,
         }
     }
@@ -56,6 +58,7 @@ impl NodeKind {
                 | Self::Switch
                 | Self::Slider
                 | Self::Select
+                | Self::WebView
         )
     }
 
@@ -69,6 +72,7 @@ impl NodeKind {
                 | Self::Switch
                 | Self::Slider
                 | Self::Select
+                | Self::WebView
         )
     }
 
@@ -155,6 +159,18 @@ impl NodeKind {
                 style.width.get_or_insert(DimensionValue::Px(120.0));
                 style.height.get_or_insert(DimensionValue::Px(120.0));
                 style.border_radius.get_or_insert(8.0);
+            }
+            Self::WebView => {
+                style.min_height.get_or_insert(DimensionValue::Px(120.0));
+                style
+                    .background_color
+                    .get_or_insert_with(|| "#0f172a".to_string());
+                style
+                    .border_color
+                    .get_or_insert_with(|| "#334155".to_string());
+                style.border_width.get_or_insert(1.0);
+                style.border_radius.get_or_insert(10.0);
+                style.padding.get_or_insert(16.0);
             }
             _ => {}
         }
