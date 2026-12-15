@@ -65,9 +65,80 @@ fn collect_virtual_modules(
     Ok(())
 }
 
+pub(crate) fn build_embedded_app_bundle(
+    app_dir: &Path,
+    config: &PrismConfig,
+) -> Result<EmbeddedAppBundle, String> {
+    let mut modules = HashMap::new();
+    collect_virtual_modules(app_dir, VIRTUAL_APP_ROOT, app_dir, &mut modules)?;
+
+    let canon_app = std::fs::canonicalize(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());
+    let mut cur: Option<&Path> = Some(&canon_app);
+    while let Some(dir) = cur {
+        for root in [dir.join("node_modules/@prism-native"), dir.join("packages")] {
+            if let Ok(entries) = std::fs::read_dir(&root) {
+                for entry in entries.flatten() {
+                    let pkg_name = entry.file_name().to_string_lossy().into_owned();
+                    let src_dir = entry.path().join("src");
+                    if src_dir.is_dir() {
+                        let vbase = format!("/__prism__/packages/{pkg_name}/src");
+                        let _ = collect_virtual_modules(&src_dir, &vbase, &src_dir, &mut modules);
+                    }
+                }
+            }
+        }
+        cur = dir.parent();
+    }
+
+    let mut preload_modules = Vec::new();
+    for decl in &config.plugins {
+        if !decl.enabled {
+            continue;
+        }
+        if let Some(rel_path) = &decl.path {
+            let disk_path = app_dir.join(rel_path);
+            let vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, rel_path);
+            if let Some(parent_disk) = disk_path.parent() {
+                if let Some((parent_vdir, _)) = vpath.rsplit_once('/') {
+                    let _ = collect_virtual_modules(
+                        parent_disk,
+                        parent_vdir,
+                        parent_disk,
+                        &mut modules,
+                    );
+                }
+            }
+            if !modules.contains_key(&vpath) {
+                let compiled = load_entry_script(&disk_path)?;
+                modules.insert(vpath.clone(), compiled);
+            }
+            preload_modules.push(vpath);
+        }
+    }
+
+    let entry_vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, &config.entry);
+    let entry_script = match modules.get(&entry_vpath) {
+        Some(code) => code.clone(),
+        None => {
+            let entry_path = app_dir.join(&config.entry);
+            let compiled = load_entry_script(&entry_path)?;
+            modules.insert(entry_vpath.clone(), compiled.clone());
+            compiled
+        }
+    };
+
+    Ok(EmbeddedAppBundle {
+        config: config.clone(),
+        entry_script,
+        entry_module: Some(entry_vpath),
+        modules,
+        preload_modules,
+    })
+}
+
 /// Patches a Windows PE executable's `Subsystem` field from `WINDOWS_CUI` (3, console)
 /// to `WINDOWS_GUI` (2, windowed) so packaged apps launch without a Command Prompt window.
-fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
+pub(crate) fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -92,7 +163,6 @@ fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
         return Ok(());
     }
 
-    // Optional Header starts 24 bytes after PE signature (4 sig + 20 COFF header).
     let opt_offset = pe_offset + 24;
     file.seek(SeekFrom::Start(opt_offset))
         .map_err(|e| format!("Failed to seek to Optional Header: {e}"))?;
@@ -104,7 +174,6 @@ fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
         return Ok(());
     }
 
-    // Zero PE CheckSum (opt + 64..68) and set Subsystem = 2 (IMAGE_SUBSYSTEM_WINDOWS_GUI) at opt + 68..70.
     file.seek(SeekFrom::Start(opt_offset + 64))
         .map_err(|e| format!("Failed to seek to PE subsystem field: {e}"))?;
     file.write_all(&[0u8, 0, 0, 0, 2, 0])
@@ -233,67 +302,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let out_root = out_dir.unwrap_or_else(|| app_dir.join("dist"));
 
     if single_file {
-        let mut modules = HashMap::new();
-        collect_virtual_modules(&app_dir, VIRTUAL_APP_ROOT, &app_dir, &mut modules)?;
-
-        // Embed any installed or workspace `@prism-native/*` packages referenced by the app
-        let canon_app = std::fs::canonicalize(&app_dir).unwrap_or_else(|_| app_dir.clone());
-        let mut cur: Option<&Path> = Some(&canon_app);
-        while let Some(dir) = cur {
-            for root in [dir.join("node_modules/@prism-native"), dir.join("packages")] {
-                if let Ok(entries) = std::fs::read_dir(&root) {
-                    for entry in entries.flatten() {
-                        let pkg_name = entry.file_name().to_string_lossy().into_owned();
-                        let src_dir = entry.path().join("src");
-                        if src_dir.is_dir() {
-                            let vbase = format!("/__prism__/packages/{pkg_name}/src");
-                            let _ = collect_virtual_modules(&src_dir, &vbase, &src_dir, &mut modules);
-                        }
-                    }
-                }
-            }
-            cur = dir.parent();
-        }
-
-        let mut preload_modules = Vec::new();
-        for decl in &config.plugins {
-            if !decl.enabled {
-                continue;
-            }
-            if let Some(rel_path) = &decl.path {
-                let disk_path = app_dir.join(rel_path);
-                let vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, rel_path);
-                if let Some(parent_disk) = disk_path.parent() {
-                    if let Some((parent_vdir, _)) = vpath.rsplit_once('/') {
-                        let _ = collect_virtual_modules(parent_disk, parent_vdir, parent_disk, &mut modules);
-                    }
-                }
-                if !modules.contains_key(&vpath) {
-                    let compiled = load_entry_script(&disk_path)?;
-                    modules.insert(vpath.clone(), compiled);
-                }
-                preload_modules.push(vpath);
-            }
-        }
-
-        let entry_vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, &config.entry);
-        let entry_script = match modules.get(&entry_vpath) {
-            Some(code) => code.clone(),
-            None => {
-                let entry_path = app_dir.join(&config.entry);
-                let compiled = load_entry_script(&entry_path)?;
-                modules.insert(entry_vpath.clone(), compiled.clone());
-                compiled
-            }
-        };
-
-        let bundle = EmbeddedAppBundle {
-            config: config.clone(),
-            entry_script,
-            entry_module: Some(entry_vpath),
-            modules,
-            preload_modules,
-        };
+        let bundle = build_embedded_app_bundle(&app_dir, &config)?;
 
         let out_exe = match target_os.as_str() {
             "windows" | "win" => out_root.join(format!("{slug}.exe")),
@@ -310,6 +319,16 @@ pub fn execute(args: &[String]) -> Result<(), String> {
 
         if matches!(target_os.as_str(), "windows" | "win") {
             patch_pe_subsystem_gui(&out_exe)?;
+            if with_installer {
+                installer::generate_windows_installer(
+                    &out_root,
+                    &app_dir,
+                    &runtime_src,
+                    &bundle,
+                    &config,
+                    &slug,
+                )?;
+            }
         }
 
         #[cfg(unix)]
@@ -333,7 +352,15 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             println!("Built Windows bundle: {}", bundle_dir.display());
             println!("Executable: {}", exe_dst.display());
             if with_installer {
-                installer::generate_windows_nsis(&bundle_dir, &config, &slug)?;
+                let app_bundle = build_embedded_app_bundle(&app_dir, &config)?;
+                installer::generate_windows_installer(
+                    &out_root,
+                    &bundle_dir,
+                    &runtime_src,
+                    &app_bundle,
+                    &config,
+                    &slug,
+                )?;
             }
         }
         "macos" | "mac" | "darwin" => {

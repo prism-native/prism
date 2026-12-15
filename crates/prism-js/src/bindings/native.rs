@@ -181,7 +181,14 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     bind!(ctx, "__prism_open_url", move |url: String| -> bool {
         #[cfg(target_os = "windows")]
-        let status = Command::new("cmd").args(["/C", "start", "", &url]).spawn();
+        let status = {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            let mut c = Command::new("cmd");
+            c.args(["/C", "start", "", &url]);
+            c.creation_flags(CREATE_NO_WINDOW);
+            c.spawn()
+        };
         #[cfg(target_os = "macos")]
         let status = Command::new("open").arg(&url).spawn();
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]

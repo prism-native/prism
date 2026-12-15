@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -6,11 +7,20 @@ use rquickjs::Ctx;
 use crate::SharedState;
 
 #[cfg(target_os = "windows")]
+fn no_window_cmd(program: &str) -> Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let mut cmd = Command::new(program);
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
+#[cfg(target_os = "windows")]
 extern "system" {
     fn SetThreadExecutionState(es_flags: u32) -> u32;
 }
 
-pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
+pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
 
     // Autostart on OS login
     bind!(ctx, "__prism_autostart_set", move |name: String, enable: bool| -> bool {
@@ -23,13 +33,13 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
         {
             let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
             if enable {
-                Command::new("reg")
+                no_window_cmd("reg")
                     .args(["add", key, "/v", &name, "/t", "REG_SZ", "/d", &exe_str, "/f"])
                     .status()
                     .map(|s| s.success())
                     .unwrap_or(false)
             } else {
-                Command::new("reg")
+                no_window_cmd("reg")
                     .args(["delete", key, "/v", &name, "/f"])
                     .status()
                     .map(|s| s.success())
@@ -71,7 +81,7 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
     bind!(ctx, "__prism_autostart_is_enabled", move |name: String| -> bool {
         #[cfg(target_os = "windows")]
         {
-            Command::new("reg")
+            no_window_cmd("reg")
                 .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", &name])
                 .status()
                 .map(|s| s.success())
@@ -101,17 +111,17 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
             let base = format!(r"HKCU\Software\Classes\{scheme}");
             let cmd_key = format!(r"{base}\shell\open\command");
             let cmd_val = format!("\"{}\" \"%1\"", exe.display());
-            let ok1 = Command::new("reg")
+            let ok1 = no_window_cmd("reg")
                 .args(["add", &base, "/ve", "/d", &format!("URL:{scheme} Protocol"), "/f"])
                 .status()
                 .map(|s| s.success())
                 .unwrap_or(false);
-            let ok2 = Command::new("reg")
+            let ok2 = no_window_cmd("reg")
                 .args(["add", &base, "/v", "URL Protocol", "/d", "", "/f"])
                 .status()
                 .map(|s| s.success())
                 .unwrap_or(false);
-            let ok3 = Command::new("reg")
+            let ok3 = no_window_cmd("reg")
                 .args(["add", &cmd_key, "/ve", "/d", &cmd_val, "/f"])
                 .status()
                 .map(|s| s.success())
@@ -145,6 +155,65 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
             false
         }
     });
+
+    // Installer helper: extracts clean runtime bytes from current_exe and writes an installed app .exe
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
+            "__prism_install_write_exe",
+            move |dest_path: String, bundle_json: String| -> String {
+                if !s.lock().unwrap().permissions.fs {
+                    return "__ERR__:Permission denied".into();
+                }
+                let exe = match std::env::current_exe() {
+                    Ok(p) => p,
+                    Err(e) => return format!("__ERR__:{e}"),
+                };
+                let runtime_bytes = match prism_core::extract_clean_runtime_bytes(&exe) {
+                    Ok(b) => b,
+                    Err(e) => return format!("__ERR__:{e}"),
+                };
+                let dest = Path::new(&dest_path);
+                if bundle_json.trim().is_empty() {
+                    if let Some(parent) = dest.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    match std::fs::write(dest, &runtime_bytes) {
+                        Ok(()) => "OK".into(),
+                        Err(e) => format!("__ERR__:{e}"),
+                    }
+                } else {
+                    let bundle: prism_core::EmbeddedAppBundle =
+                        match serde_json::from_str(&bundle_json) {
+                            Ok(b) => b,
+                            Err(e) => return format!("__ERR__:Invalid bundle JSON: {e}"),
+                        };
+                    match prism_core::write_single_file_from_bytes(&runtime_bytes, dest, &bundle) {
+                        Ok(()) => "OK".into(),
+                        Err(e) => format!("__ERR__:{e}"),
+                    }
+                }
+            }
+        );
+    }
+
+    // Spawn a detached GUI executable without waiting for exit
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_spawn_detached", move |exe_path: String| -> bool {
+            if !s.lock().unwrap().permissions.process {
+                return false;
+            }
+            let mut cmd = Command::new(&exe_path);
+            if let Some(dir) = Path::new(&exe_path).parent() {
+                if !dir.as_os_str().is_empty() {
+                    cmd.current_dir(dir);
+                }
+            }
+            cmd.spawn().is_ok()
+        });
+    }
 
     Ok(())
 }

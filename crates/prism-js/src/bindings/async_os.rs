@@ -227,7 +227,15 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     return format!("__ERR__:Permission denied: {reason}");
                 }
                 let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
-                match Command::new(&cmd).args(&args).output() {
+                let mut command = Command::new(&cmd);
+                command.args(&args);
+                #[cfg(target_os = "windows")]
+                {
+                    use std::os::windows::process::CommandExt;
+                    const CREATE_NO_WINDOW: u32 = 0x08000000;
+                    command.creation_flags(CREATE_NO_WINDOW);
+                }
+                match command.output() {
                     Ok(out) => serde_json::json!({
                         "status": out.status.code().unwrap_or(-1),
                         "stdout": String::from_utf8_lossy(&out.stdout),
