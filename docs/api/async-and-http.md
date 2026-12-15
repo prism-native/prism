@@ -1,0 +1,49 @@
+# Async, Fetch & Auto-Updater
+
+Prism drives timers and background HTTP requests without blocking the GPU render thread, using `winit`'s `ControlFlow::WaitUntil` and QuickJS `ctx.drain_jobs()`.
+
+## Timers & Microtasks
+
+```ts
+const t = setTimeout(() => console.log("After 500ms"), 500);
+clearTimeout(t);
+
+const interval = setInterval(() => console.log("Tick"), 1000);
+clearInterval(interval);
+
+queueMicrotask(() => console.log("Microtask"));
+```
+
+## Non-Blocking `fetch()`
+
+Requires `permissions.http: true` in `prism.config.json`. If `permissions.httpAllowlist` is non-empty, requests to unlisted hosts are rejected.
+
+```ts
+const res = await fetch("https://api.github.com/zen", {
+  method: "GET",
+  headers: { "User-Agent": "Prism-App/1.0" },
+});
+
+if (res.ok) {
+  const text = await res.text();
+  // or: const data = await res.json();
+  console.log(res.status, text);
+}
+```
+
+Supports `GET`, `POST`, `PUT`, and `DELETE` with HTTPS via `ureq` + `rustls`.
+
+## Built-In Auto-Updater (`prism.updater`)
+
+Compares `prism.app.version()` against a remote JSON manifest (`{ "version": "1.2.0", "notes": "...", "url": "https://..." }`):
+
+```ts
+const update = await prism.updater.check("https://example.com/prism-update.json");
+
+if (update.available) {
+  prism.dialog.alert(
+    `Update v${update.latestVersion} available`,
+    `${update.notes}\nDownload: ${update.url}`
+  );
+}
+```

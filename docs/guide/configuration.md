@@ -1,0 +1,62 @@
+# Configuration (`prism.config.json`)
+
+Every Prism app is configured by a `prism.config.json` file in the project root. All fields have sensible defaults.
+
+## Full Schema Example
+
+```json
+{
+  "name": "My Prism App",
+  "version": "1.0.0",
+  "entry": "app.ts",
+  "window": {
+    "title": "My Prism App",
+    "width": 980,
+    "height": 660
+  },
+  "menu": [
+    {
+      "label": "&File",
+      "items": [
+        { "id": "file.open", "label": "Open File..." },
+        { "separator": true },
+        { "id": "file.quit", "label": "Quit" }
+      ]
+    },
+    {
+      "label": "&Help",
+      "items": [
+        { "id": "help.about", "label": "About" }
+      ]
+    }
+  ],
+  "permissions": {
+    "dialog": true,
+    "fs": true,
+    "http": true,
+    "httpAllowlist": ["api.github.com"],
+    "process": false
+  },
+  "plugins": [
+    { "name": "custom-tools", "path": "./plugins/tools.ts", "enabled": true }
+  ]
+}
+```
+
+## Field Reference
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | `"Prism App"` | App display name; also used for `prism.storage` directory slug and build output names. |
+| `version` | `string` | `"0.1.0"` | Semver string exposed via `prism.app.version()` and used by `prism.updater.check()`. |
+| `entry` | `string` | `"app.ts"` | Entry script (`.ts`, `.tsx`, `.jsx`, or `.js`). Automatically transpiled by OXC if TypeScript/JSX. |
+| `window.title` | `string` | `"Prism App"` | Initial native window title. |
+| `window.width` | `number` | `960` | Initial logical width in pixels (HiDPI scaled automatically). |
+| `window.height` | `number` | `640` | Initial logical height in pixels. |
+| `menu` | `MenuBarItemConfig[]` | File + Help | Native OS menu bar definition (`muda`). Clicks fire `prism.app.onMenu(id)`. |
+| `permissions.dialog` | `boolean` | `true` | Enables `prism.dialog.*`. |
+| `permissions.fs` | `boolean` | `false` | Enables `prism.fs.*`. |
+| `permissions.http` | `boolean` | `false` | Enables `fetch()` and `prism.updater.check()`. |
+| `permissions.httpAllowlist` | `string[]` | `[]` | If non-empty, restricts `fetch()` to matching hostnames/subdomains. |
+| `permissions.process` | `boolean` | `false` | Enables `prism.process.run()`. |
+| `plugins` | `PluginDeclaration[]` | `[]` | Local JS/TS plugin scripts loaded automatically before `entry`. |
