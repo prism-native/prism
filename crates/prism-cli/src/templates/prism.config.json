@@ -1,0 +1,29 @@
+{
+  "name": "My Prism App",
+  "entry": "app.js",
+  "window": {
+    "title": "My Prism App",
+    "width": 860,
+    "height": 580
+  },
+  "menu": [
+    {
+      "label": "&File",
+      "items": [
+        { "id": "file.open", "label": "Open File..." },
+        { "separator": true },
+        { "id": "file.quit", "label": "Quit" }
+      ]
+    },
+    {
+      "label": "&Help",
+      "items": [
+        { "id": "help.about", "label": "About" }
+      ]
+    }
+  ],
+  "permissions": {
+    "dialog": true,
+    "fs": true
+  }
+}

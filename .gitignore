@@ -1,51 +1,31 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+# Rust build outputs
+/target/
+**/*.rs.bk
+*.pdb
 
-# dependencies
-node_modules/
-build/
-target/debug/*
-
-# Expo
-.expo/
+# Prism packaged bundles & CI release artifacts
 dist/
-web-build/
-expo-env.d.ts
+release-artifacts/
+*.app/
+*.dmg
+*.msi
+*.AppImage
 
-# Native
-.kotlin/
-*.orig.*
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
+# JS/TS tooling (optional app dependencies)
+node_modules/
 
-# Metro
-.metro-health-check*
-
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# macOS
-.DS_Store
-*.pem
-
-# local env files
+# Environment & local secrets
 .env
-.env*.local
-!.env.example
-/convex/.auth-private-key.pem
+.env.local
 
-# typescript
-*.tsbuildinfo
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 
-example
-
-# generated native folders
-/ios
-/android
-# Keystores and signing
-sign/
-*.keystore
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,151 @@
+use std::sync::{Arc, Mutex};
+
+use prism_core::{ElementId, NodeKind, NodeStyle};
+use rquickjs::{Ctx, Function};
+
+use crate::SharedState;
+
+pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
+    let globals = ctx.globals();
+
+    macro_rules! bind {
+        ($name:expr, $closure:expr) => {
+            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
+            globals.set($name, f).map_err(|e| e.to_string())?;
+        };
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            "__prism_create_node",
+            move |kind: String, style_json: String, text: String| -> f64 {
+                let node_kind = NodeKind::from_str_name(&kind);
+                let style: NodeStyle = serde_json::from_str(&style_json).unwrap_or_default();
+                let text_opt = if text.is_empty() && node_kind != NodeKind::Input {
+                    None
+                } else {
+                    Some(text)
+                };
+                s.lock().unwrap().tree.create_node(node_kind, style, text_opt) as f64
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_root", move |id: f64| {
+            s.lock().unwrap().tree.set_root(id as ElementId);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_append_child", move |parent: f64, child: f64| {
+            s.lock()
+                .unwrap()
+                .tree
+                .append_child(parent as ElementId, child as ElementId);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_remove_child", move |parent: f64, child: f64| {
+            s.lock()
+                .unwrap()
+                .tree
+                .remove_child(parent as ElementId, child as ElementId);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_clear_children", move |parent: f64| {
+            s.lock().unwrap().tree.clear_children(parent as ElementId);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_text", move |id: f64, text: String| {
+            s.lock().unwrap().tree.set_text(id as ElementId, text);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_get_text", move |id: f64| -> String {
+            s.lock().unwrap().tree.get_text(id as ElementId)
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_placeholder", move |id: f64, text: String| {
+            s.lock()
+                .unwrap()
+                .tree
+                .set_placeholder(id as ElementId, text);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_checked", move |id: f64, checked: bool| {
+            s.lock().unwrap().tree.set_checked(id as ElementId, checked);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_value", move |id: f64, value: f64| {
+            s.lock()
+                .unwrap()
+                .tree
+                .set_value(id as ElementId, value as f32);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            "__prism_set_range",
+            move |id: f64, min: f64, max: f64, step: f64| {
+                s.lock().unwrap().tree.set_range(
+                    id as ElementId,
+                    min as f32,
+                    max as f32,
+                    step as f32,
+                );
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_secure", move |id: f64, secure: bool| {
+            s.lock().unwrap().tree.set_secure(id as ElementId, secure);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_style", move |id: f64, style_json: String| {
+            let style: NodeStyle = serde_json::from_str(&style_json).unwrap_or_default();
+            s.lock().unwrap().tree.update_style(id as ElementId, style);
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!("__prism_set_clickable", move |id: f64, clickable: bool| {
+            s.lock()
+                .unwrap()
+                .tree
+                .set_clickable(id as ElementId, clickable);
+        });
+    }
+
+    Ok(())
+}

@@ -1,24 +1,19 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
 
-use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use prism_core::{MenuBarItemConfig, NodeKind, PrismConfig};
+use muda::{Menu, MenuEvent};
+use prism_core::PrismConfig;
 use prism_js::{JsEngine, SharedState};
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key, NamedKey};
-use winit::window::{CursorIcon, Window, WindowId};
+use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::window::{Window, WindowId};
 
+use crate::input;
+use crate::menu::build_native_menu;
 use crate::renderer::GpuRenderer;
-
-#[derive(Debug, Clone)]
-enum PrismEvent {
-    ReloadScript,
-}
+use crate::watcher::{spawn_hot_reload_watcher, PrismEvent};
 
 pub struct PrismAppConfig {
     pub config: PrismConfig,
@@ -92,10 +87,8 @@ impl PrismApp {
         };
 
         println!("[Prism] Hot-reloading {}...", path.display());
-        {
-            let mut guard = self.state.lock().unwrap();
-            guard.tree.reset();
-        }
+        self.state.lock().unwrap().tree.reset();
+
         match JsEngine::new(Arc::clone(&self.state)) {
             Ok(new_js) => {
                 if let Err(err) = new_js.eval_script(&source) {
@@ -110,42 +103,6 @@ impl PrismApp {
         }
     }
 
-    fn build_native_menu(window: &Window, menu_cfg: &[MenuBarItemConfig]) -> Option<Menu> {
-        if menu_cfg.is_empty() {
-            return None;
-        }
-        let menu = Menu::new();
-        for top in menu_cfg {
-            let submenu = Submenu::new(&top.label, true);
-            for item in &top.items {
-                if item.separator {
-                    let _ = submenu.append(&PredefinedMenuItem::separator());
-                } else {
-                    let mi = MenuItem::with_id(&item.id, &item.label, true, None);
-                    let _ = submenu.append(&mi);
-                }
-            }
-            let _ = menu.append(&submenu);
-        }
-
-        #[cfg(target_os = "windows")]
-        if let Ok(handle) = window.window_handle() {
-            if let RawWindowHandle::Win32(win32) = handle.as_raw() {
-                unsafe {
-                    let _ = menu.init_for_hwnd(win32.hwnd.get() as isize);
-                }
-            }
-        }
-
-        #[cfg(target_os = "macos")]
-        {
-            let _ = window;
-            menu.init_for_nsapp();
-        }
-
-        Some(menu)
-    }
-
     fn sync_window_actions(&self, event_loop: &ActiveEventLoop) {
         let (title, should_quit) = {
             let mut guard = self.state.lock().unwrap();
@@ -155,7 +112,6 @@ impl PrismApp {
         if let (Some(win), Some(new_title)) = (&self.window, title) {
             win.set_title(&new_title);
         }
-
         if should_quit {
             event_loop.exit();
         }
@@ -189,12 +145,9 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 .expect("Failed to create native window"),
         );
 
-        let menu = Self::build_native_menu(&window, &self.app_config.config.menu);
-        let renderer = GpuRenderer::new(Arc::clone(&window));
-
+        self._menu = build_native_menu(&window, &self.app_config.config.menu);
+        self.renderer = Some(GpuRenderer::new(Arc::clone(&window)));
         self.window = Some(window);
-        self.renderer = Some(renderer);
-        self._menu = menu;
 
         self.sync_window_actions(event_loop);
         if let Some(win) = &self.window {
@@ -221,9 +174,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         self.poll_menu_events(event_loop);
 
         match event {
-            WindowEvent::CloseRequested => {
-                event_loop.exit();
-            }
+            WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(new_size) => {
                 if let Some(renderer) = &mut self.renderer {
                     renderer.resize(new_size.width, new_size.height);
@@ -240,39 +191,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 let ly = position.y as f32 / scale;
                 self.cursor_logical = (lx, ly);
 
-                // Active slider drag
-                let slider_update = {
-                    let mut guard = self.state.lock().unwrap();
-                    if let Some(slider_id) = guard.tree.active_slider() {
-                        guard
-                            .tree
-                            .update_slider_from_x(slider_id, lx)
-                            .map(|val| (slider_id, val))
-                    } else {
-                        None
-                    }
-                };
-                if let Some((slider_id, val)) = slider_update {
-                    self.js.dispatch_change_num(slider_id, val);
-                    win.request_redraw();
-                    return;
-                }
-
-                let (hit_kind, changed) = {
-                    let mut guard = self.state.lock().unwrap();
-                    let hit = guard.tree.hit_test_clickable(lx, ly);
-                    let changed = guard.tree.set_hovered(hit);
-                    let kind = hit.and_then(|id| guard.tree.node_kind(id));
-                    (kind, changed)
-                };
-
-                win.set_cursor(match hit_kind {
-                    Some(NodeKind::Input) => CursorIcon::Text,
-                    Some(_) => CursorIcon::Pointer,
-                    None => CursorIcon::Default,
-                });
-
-                if changed {
+                if input::handle_cursor_moved(win, &self.state, &self.js, lx, ly) {
                     win.request_redraw();
                 }
             }
@@ -289,114 +208,23 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 ..
             } => {
                 let (lx, ly) = self.cursor_logical;
-                let (hit_id, hit_kind) = {
-                    let guard = self.state.lock().unwrap();
-                    let hit = guard.tree.hit_test_clickable(lx, ly);
-                    let kind = hit.and_then(|id| guard.tree.node_kind(id));
-                    (hit, kind)
-                };
-
-                // Update focus
-                {
-                    let mut guard = self.state.lock().unwrap();
-                    if hit_kind == Some(NodeKind::Input) {
-                        guard.tree.set_focused(hit_id);
-                    } else {
-                        guard.tree.set_focused(None);
-                    }
-                }
-
-                if let (Some(id), Some(kind)) = (hit_id, hit_kind) {
-                    match kind {
-                        NodeKind::Checkbox | NodeKind::Switch => {
-                            let toggled = self.state.lock().unwrap().tree.toggle_checked(id);
-                            if let Some(checked) = toggled {
-                                self.js.dispatch_change_bool(id, checked);
-                            }
-                        }
-                        NodeKind::Slider => {
-                            let val = {
-                                let mut guard = self.state.lock().unwrap();
-                                guard.tree.set_active_slider(Some(id));
-                                guard.tree.update_slider_from_x(id, lx)
-                            };
-                            if let Some(v) = val {
-                                self.js.dispatch_change_num(id, v);
-                            }
-                        }
-                        NodeKind::Input => {}
-                        _ => {
-                            self.js.dispatch_click(id);
-                        }
-                    }
-                    self.sync_window_actions(event_loop);
-                }
-
+                input::handle_mouse_left_pressed(&self.state, &self.js, lx, ly);
+                self.sync_window_actions(event_loop);
                 if let Some(win) = &self.window {
                     win.request_redraw();
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let dy = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => y * 36.0,
-                    MouseScrollDelta::PixelDelta(pos) => pos.y as f32,
-                };
                 let (lx, ly) = self.cursor_logical;
-                let scrolled = self.state.lock().unwrap().tree.scroll_at(lx, ly, dy);
-                if scrolled {
+                if input::handle_mouse_wheel(&self.state, lx, ly, delta) {
                     if let Some(win) = &self.window {
                         win.request_redraw();
                     }
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.state != ElementState::Pressed {
-                    return;
-                }
-
-                let mut needs_redraw = false;
-
-                match &event.logical_key {
-                    Key::Named(NamedKey::Backspace) => {
-                        let res = self.state.lock().unwrap().tree.input_backspace();
-                        if let Some((id, val)) = res {
-                            self.js.dispatch_change_str(id, &val);
-                            needs_redraw = true;
-                        }
-                    }
-                    Key::Named(NamedKey::Enter) => {
-                        let focused = {
-                            let guard = self.state.lock().unwrap();
-                            guard.tree.focused().map(|id| (id, guard.tree.get_text(id)))
-                        };
-                        if let Some((id, val)) = focused {
-                            self.js.dispatch_submit(id, &val);
-                            self.sync_window_actions(event_loop);
-                            needs_redraw = true;
-                        }
-                    }
-                    Key::Named(NamedKey::Tab) => {
-                        if self.state.lock().unwrap().tree.focus_next() {
-                            needs_redraw = true;
-                        }
-                    }
-                    Key::Named(NamedKey::Escape) => {
-                        if self.state.lock().unwrap().tree.set_focused(None) {
-                            needs_redraw = true;
-                        }
-                    }
-                    _ => {
-                        if let Some(text) = &event.text {
-                            let res = self.state.lock().unwrap().tree.input_insert_text(text.as_str());
-                            if let Some((id, val)) = res {
-                                self.js.dispatch_change_str(id, &val);
-                                needs_redraw = true;
-                            }
-                        }
-                    }
-                }
-
-                if needs_redraw {
+                if input::handle_keyboard(&self.state, &self.js, &event) {
+                    self.sync_window_actions(event_loop);
                     if let Some(win) = &self.window {
                         win.request_redraw();
                     }
@@ -424,26 +252,6 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
             _ => {}
         }
     }
-}
-
-fn spawn_hot_reload_watcher(path: PathBuf, proxy: EventLoopProxy<PrismEvent>) {
-    std::thread::spawn(move || {
-        let mut last_mod: Option<SystemTime> = std::fs::metadata(&path)
-            .ok()
-            .and_then(|m| m.modified().ok());
-        loop {
-            std::thread::sleep(Duration::from_millis(350));
-            let current = std::fs::metadata(&path)
-                .ok()
-                .and_then(|m| m.modified().ok());
-            if current.is_some() && current != last_mod {
-                last_mod = current;
-                if proxy.send_event(PrismEvent::ReloadScript).is_err() {
-                    break;
-                }
-            }
-        }
-    });
 }
 
 pub fn run(app_config: PrismAppConfig) -> Result<(), String> {

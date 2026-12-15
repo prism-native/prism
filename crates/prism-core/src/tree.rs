@@ -1,82 +1,8 @@
 use std::collections::HashMap;
 use taffy::prelude::*;
 
-use crate::style::{Color, NodeStyle};
-
-pub type ElementId = u64;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NodeKind {
-    Box,
-    Scroll,
-    Text,
-    Button,
-    Input,
-    Checkbox,
-    Switch,
-    Slider,
-    Progress,
-    Divider,
-    Badge,
-}
-
-#[derive(Debug, Clone)]
-pub struct UiNode {
-    pub id: ElementId,
-    pub taffy_node: NodeId,
-    pub kind: NodeKind,
-    pub text: Option<String>,
-    pub placeholder: Option<String>,
-    pub style: NodeStyle,
-    pub children: Vec<ElementId>,
-    pub clickable: bool,
-    pub focusable: bool,
-
-    // Interactive widget state
-    pub checked: bool,
-    pub value: f32,
-    pub min: f32,
-    pub max: f32,
-    pub step: f32,
-    pub secure: bool,
-    pub caret_pos: usize,
-    pub scroll_y: f32,
-    pub content_height: f32,
-}
-
-#[derive(Debug, Clone)]
-pub struct PaintItem {
-    pub id: ElementId,
-    pub kind: NodeKind,
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-    pub clip_rect: Option<[f32; 4]>,
-    pub background: Color,
-    pub border_color: Color,
-    pub border_width: f32,
-    pub border_radius: f32,
-    pub accent_color: Color,
-    pub text: Option<String>,
-    pub placeholder: Option<String>,
-    pub text_color: Color,
-    pub placeholder_color: Color,
-    pub font_size: f32,
-    pub padding_x: f32,
-    pub padding_y: f32,
-    pub center_text: bool,
-    pub clickable: bool,
-    pub focused: bool,
-    pub hovered: bool,
-    pub checked: bool,
-    pub value: f32,
-    pub min: f32,
-    pub max: f32,
-    pub secure: bool,
-    pub scroll_y: f32,
-    pub content_height: f32,
-}
+use crate::node::{ElementId, NodeKind, PaintItem, UiNode};
+use crate::style::NodeStyle;
 
 pub struct UiTree {
     next_id: ElementId,
@@ -132,62 +58,12 @@ impl UiTree {
         let id = self.next_id;
         self.next_id += 1;
 
-        // Sensible defaults per primitive so JS code stays concise
-        match kind {
-            NodeKind::Input => {
-                style.height.get_or_insert(crate::DimensionValue::Px(38.0));
-                style.padding_x.get_or_insert(12.0);
-                style.background_color.get_or_insert_with(|| "#0f172a".to_string());
-                style.border_color.get_or_insert_with(|| "#334155".to_string());
-                style.border_width.get_or_insert(1.0);
-                style.border_radius.get_or_insert(8.0);
-                style.font_size.get_or_insert(14.0);
-            }
-            NodeKind::Checkbox => {
-                style.height.get_or_insert(crate::DimensionValue::Px(28.0));
-                style.font_size.get_or_insert(14.0);
-            }
-            NodeKind::Switch => {
-                style.height.get_or_insert(crate::DimensionValue::Px(28.0));
-                style.font_size.get_or_insert(14.0);
-            }
-            NodeKind::Slider => {
-                style.height.get_or_insert(crate::DimensionValue::Px(28.0));
-            }
-            NodeKind::Progress => {
-                style.height.get_or_insert(crate::DimensionValue::Px(10.0));
-                style.background_color.get_or_insert_with(|| "#1e293b".to_string());
-                style.border_radius.get_or_insert(999.0);
-            }
-            NodeKind::Divider => {
-                style.height.get_or_insert(crate::DimensionValue::Px(1.0));
-                style.width.get_or_insert(crate::DimensionValue::Str("100%".to_string()));
-                style.background_color.get_or_insert_with(|| "#1f2937".to_string());
-            }
-            NodeKind::Badge => {
-                style.height.get_or_insert(crate::DimensionValue::Px(24.0));
-                style.padding_x.get_or_insert(10.0);
-                style.background_color.get_or_insert_with(|| "#1e293b".to_string());
-                style.border_radius.get_or_insert(999.0);
-                style.font_size.get_or_insert(12.0);
-            }
-            NodeKind::Scroll => {
-                style.overflow.get_or_insert_with(|| "scroll".to_string());
-            }
-            _ => {}
-        }
-
-        let taffy_style = style.to_taffy_style();
+        kind.apply_default_style(&mut style);
         let taffy_node = self
             .taffy
-            .new_leaf(taffy_style)
+            .new_leaf(style.to_taffy_style())
             .expect("taffy new_leaf failed");
 
-        let clickable = matches!(
-            kind,
-            NodeKind::Button | NodeKind::Input | NodeKind::Checkbox | NodeKind::Switch | NodeKind::Slider
-        );
-        let focusable = matches!(kind, NodeKind::Input);
         let caret_pos = text.as_ref().map(|t| t.chars().count()).unwrap_or(0);
 
         self.nodes.insert(
@@ -200,8 +76,8 @@ impl UiTree {
                 placeholder: None,
                 style,
                 children: Vec::new(),
-                clickable,
-                focusable,
+                clickable: kind.is_default_clickable(),
+                focusable: kind.is_focusable(),
                 checked: false,
                 value: 0.0,
                 min: 0.0,
@@ -564,7 +440,6 @@ impl UiTree {
                 Some("hidden") | Some("scroll")
             );
 
-        // Estimate scroll content height from children layouts
         let mut content_h = layout.size.height;
         if node_snapshot.kind == NodeKind::Scroll {
             let mut max_bottom = 0.0_f32;

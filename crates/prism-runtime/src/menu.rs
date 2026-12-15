@@ -1,0 +1,46 @@
+use muda::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use prism_core::MenuBarItemConfig;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use winit::window::Window;
+
+pub fn build_native_menu(window: &Window, menu_cfg: &[MenuBarItemConfig]) -> Option<Menu> {
+    if menu_cfg.is_empty() {
+        return None;
+    }
+
+    let menu = Menu::new();
+    for top in menu_cfg {
+        let submenu = Submenu::new(&top.label, true);
+        for item in &top.items {
+            if item.separator {
+                let _ = submenu.append(&PredefinedMenuItem::separator());
+            } else {
+                let mi = MenuItem::with_id(&item.id, &item.label, true, None);
+                let _ = submenu.append(&mi);
+            }
+        }
+        let _ = menu.append(&submenu);
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Ok(handle) = window.window_handle() {
+        if let RawWindowHandle::Win32(win32) = handle.as_raw() {
+            unsafe {
+                let _ = menu.init_for_hwnd(win32.hwnd.get() as isize);
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let _ = window;
+        menu.init_for_nsapp();
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = window;
+    }
+
+    Some(menu)
+}
