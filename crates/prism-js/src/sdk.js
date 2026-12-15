@@ -3,6 +3,41 @@
   const changeHandlers = new Map();
   const submitHandlers = new Map();
   const menuHandlers = [];
+  const fileDropHandlers = [];
+  const timerCallbacks = new Map();
+  const httpPending = new Map();
+  let nextTimerId = 1;
+  let nextHttpId = 1;
+
+  globalThis.setTimeout = (fn, ms = 0) => {
+    const id = nextTimerId++;
+    timerCallbacks.set(id, { fn, repeat: false });
+    __prism_schedule_timer(id, Number(ms) || 1, false);
+    return id;
+  };
+  globalThis.clearTimeout = (id) => {
+    timerCallbacks.delete(id);
+    __prism_cancel_timer(Number(id) || 0);
+  };
+  globalThis.setInterval = (fn, ms = 16) => {
+    const id = nextTimerId++;
+    timerCallbacks.set(id, { fn, repeat: true });
+    __prism_schedule_timer(id, Math.max(1, Number(ms) || 16), true);
+    return id;
+  };
+  globalThis.clearInterval = globalThis.clearTimeout;
+  globalThis.queueMicrotask = (fn) => Promise.resolve().then(fn);
+
+  globalThis.fetch = (url, opts = {}) => {
+    const id = nextHttpId++;
+    const method = (opts.method || "GET").toUpperCase();
+    const headers = JSON.stringify(opts.headers || {});
+    const body = opts.body != null ? String(opts.body) : "";
+    return new Promise((resolve, reject) => {
+      httpPending.set(id, { resolve, reject });
+      __prism_http_request(id, String(url), method, headers, body);
+    });
+  };
 
   globalThis.console = {
     log: (...args) =>
@@ -501,9 +536,37 @@
         return __prism_clipboard_write(String(text));
       },
     },
+    storage: {
+      get(key) {
+        const res = __prism_storage_get(String(key));
+        return res.startsWith("__VAL__:") ? res.slice(8) : null;
+      },
+      set(key, value) {
+        __prism_storage_set(String(key), String(value));
+      },
+      remove(key) {
+        __prism_storage_remove(String(key));
+      },
+      clear() {
+        __prism_storage_clear();
+      },
+      keys() {
+        return JSON.parse(__prism_storage_keys());
+      },
+    },
+    process: {
+      run(cmd, args = []) {
+        const res = __prism_process_run(String(cmd), JSON.stringify(args.map(String)));
+        if (res.startsWith("__ERR__:")) throw new Error(res.slice(8));
+        return JSON.parse(res);
+      },
+    },
     window: {
       setTitle(title) {
         __prism_set_window_title(String(title));
+      },
+      onFileDrop(fn) {
+        if (typeof fn === "function") fileDropHandlers.push(fn);
       },
     },
     app: {
@@ -528,6 +591,30 @@
     },
     _dispatchMenu(menuId) {
       for (const fn of menuHandlers) fn(menuId);
+    },
+    _dispatchTimer(id) {
+      const entry = timerCallbacks.get(id);
+      if (!entry) return;
+      if (!entry.repeat) timerCallbacks.delete(id);
+      entry.fn();
+    },
+    _dispatchHttp(id, status, body, error) {
+      const pending = httpPending.get(id);
+      if (!pending) return;
+      httpPending.delete(id);
+      if (error) {
+        pending.reject(new Error(error));
+      } else {
+        pending.resolve({
+          ok: status >= 200 && status < 300,
+          status,
+          text: () => Promise.resolve(body),
+          json: () => Promise.resolve(JSON.parse(body)),
+        });
+      }
+    },
+    _dispatchFileDrop(path) {
+      for (const fn of fileDropHandlers) fn(path);
     },
   };
 })();

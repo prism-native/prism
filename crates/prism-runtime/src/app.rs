@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use muda::{Menu, MenuEvent};
 use prism_core::PrismConfig;
-use prism_js::{JsEngine, SharedState};
+use prism_js::{JsEngine, SharedState, WakeCallback};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, WindowEvent};
@@ -62,9 +62,11 @@ struct PrismApp {
 }
 
 impl PrismApp {
-    fn new(app_config: PrismAppConfig) -> Result<Self, String> {
+    fn new(app_config: PrismAppConfig, waker: WakeCallback) -> Result<Self, String> {
         let mut initial_state = SharedState::default();
+        initial_state.app_name = app_config.config.name.clone();
         initial_state.permissions = app_config.config.permissions.clone();
+        initial_state.async_queue.set_waker(waker);
         let state = Arc::new(Mutex::new(initial_state));
 
         let js = JsEngine::new(Arc::clone(&state))?;
@@ -115,7 +117,11 @@ impl PrismApp {
         };
 
         println!("[Prism] Hot-reloading {}...", path.display());
-        self.state.lock().unwrap().tree.reset();
+        {
+            let mut guard = self.state.lock().unwrap();
+            guard.tree.reset();
+            guard.async_queue.clear();
+        }
 
         match JsEngine::new(Arc::clone(&self.state)) {
             Ok(new_js) => {
@@ -147,6 +153,40 @@ impl PrismApp {
         }
         if should_quit {
             event_loop.exit();
+        }
+    }
+
+    fn pump_async_events(&self, event_loop: &ActiveEventLoop) {
+        let (due_timers, http_results) = {
+            let mut guard = self.state.lock().unwrap();
+            (
+                guard.async_queue.take_due_timers(),
+                guard.async_queue.take_http_results(),
+            )
+        };
+
+        let mut ran_any = false;
+        for timer_id in due_timers {
+            self.js.dispatch_timer(timer_id);
+            ran_any = true;
+        }
+        for res in http_results {
+            self.js.dispatch_http_result(&res);
+            ran_any = true;
+        }
+
+        if ran_any {
+            self.js.run_pending_jobs();
+            self.sync_window_actions(event_loop);
+            if let Some(win) = &self.window {
+                win.request_redraw();
+            }
+        }
+
+        let next_due = self.state.lock().unwrap().async_queue.next_due();
+        match next_due {
+            Some(due) => event_loop.set_control_flow(ControlFlow::WaitUntil(due)),
+            None => event_loop.set_control_flow(ControlFlow::Wait),
         }
     }
 
@@ -193,14 +233,16 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         }
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: PrismEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: PrismEvent) {
         match event {
             PrismEvent::ReloadScript => self.reload_script(),
+            PrismEvent::WakeAsync => self.pump_async_events(event_loop),
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.poll_menu_events(event_loop);
+        self.pump_async_events(event_loop);
     }
 
     fn window_event(
@@ -271,6 +313,13 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                     }
                 }
             }
+            WindowEvent::DroppedFile(path) => {
+                self.js.dispatch_file_drop(&path.display().to_string());
+                self.sync_window_actions(event_loop);
+                if let Some(win) = &self.window {
+                    win.request_redraw();
+                }
+            }
             WindowEvent::RedrawRequested => {
                 let (Some(win), Some(renderer)) = (&self.window, &mut self.renderer) else {
                     return;
@@ -301,13 +350,18 @@ pub fn run(app_config: PrismAppConfig) -> Result<(), String> {
         .map_err(|e| format!("EventLoop error: {e}"))?;
     event_loop.set_control_flow(ControlFlow::Wait);
 
+    let proxy = event_loop.create_proxy();
     if app_config.hot_reload {
         if let Some(path) = app_config.entry_path.clone() {
-            spawn_hot_reload_watcher(path, event_loop.create_proxy());
+            spawn_hot_reload_watcher(path, proxy.clone());
         }
     }
 
-    let mut app = PrismApp::new(app_config)?;
+    let waker: WakeCallback = Arc::new(move || {
+        let _ = proxy.send_event(PrismEvent::WakeAsync);
+    });
+
+    let mut app = PrismApp::new(app_config, waker)?;
     event_loop
         .run_app(&mut app)
         .map_err(|e| format!("App loop error: {e}"))?;

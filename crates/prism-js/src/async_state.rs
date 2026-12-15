@@ -1,0 +1,91 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub type WakeCallback = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Debug, Clone)]
+pub struct ScheduledTimer {
+    pub id: u64,
+    pub due: Instant,
+    pub interval: Option<Duration>,
+}
+
+#[derive(Debug, Clone)]
+pub struct HttpResult {
+    pub id: u64,
+    pub status: u16,
+    pub body: String,
+    pub error: Option<String>,
+}
+
+#[derive(Default)]
+pub struct AsyncQueue {
+    timers: Vec<ScheduledTimer>,
+    http_results: Vec<HttpResult>,
+    waker: Option<WakeCallback>,
+}
+
+impl AsyncQueue {
+    pub fn set_waker(&mut self, waker: WakeCallback) {
+        self.waker = Some(waker);
+    }
+
+    pub fn wake(&self) {
+        if let Some(w) = &self.waker {
+            w();
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.timers.clear();
+        self.http_results.clear();
+    }
+
+    pub fn schedule_timer(&mut self, id: u64, delay_ms: u64, repeat: bool) {
+        let dur = Duration::from_millis(delay_ms.max(1));
+        self.timers.retain(|t| t.id != id);
+        self.timers.push(ScheduledTimer {
+            id,
+            due: Instant::now() + dur,
+            interval: if repeat { Some(dur) } else { None },
+        });
+        self.wake();
+    }
+
+    pub fn cancel_timer(&mut self, id: u64) {
+        self.timers.retain(|t| t.id != id);
+    }
+
+    pub fn next_due(&self) -> Option<Instant> {
+        self.timers.iter().map(|t| t.due).min()
+    }
+
+    pub fn take_due_timers(&mut self) -> Vec<u64> {
+        let now = Instant::now();
+        let mut fired = Vec::new();
+        let mut remaining = Vec::with_capacity(self.timers.len());
+
+        for mut t in self.timers.drain(..) {
+            if t.due <= now {
+                fired.push(t.id);
+                if let Some(interval) = t.interval {
+                    t.due = now + interval;
+                    remaining.push(t);
+                }
+            } else {
+                remaining.push(t);
+            }
+        }
+        self.timers = remaining;
+        fired
+    }
+
+    pub fn push_http_result(&mut self, res: HttpResult) {
+        self.http_results.push(res);
+        self.wake();
+    }
+
+    pub fn take_http_results(&mut self) -> Vec<HttpResult> {
+        std::mem::take(&mut self.http_results)
+    }
+}

@@ -1,3 +1,4 @@
+pub mod async_state;
 mod bindings;
 
 use std::sync::{Arc, Mutex};
@@ -5,18 +6,34 @@ use std::sync::{Arc, Mutex};
 use prism_core::{ElementId, PermissionsConfig, UiTree};
 use rquickjs::{Context, Runtime};
 
+pub use async_state::{AsyncQueue, HttpResult, WakeCallback};
+
 const PRISM_SDK_JS: &str = include_str!("sdk.js");
 
-#[derive(Default)]
 pub struct SharedState {
+    pub app_name: String,
     pub tree: UiTree,
     pub pending_title: Option<String>,
     pub should_quit: bool,
     pub permissions: PermissionsConfig,
+    pub async_queue: AsyncQueue,
+}
+
+impl Default for SharedState {
+    fn default() -> Self {
+        Self {
+            app_name: "prism-app".to_string(),
+            tree: UiTree::new(),
+            pending_title: None,
+            should_quit: false,
+            permissions: PermissionsConfig::default(),
+            async_queue: AsyncQueue::default(),
+        }
+    }
 }
 
 pub struct JsEngine {
-    _runtime: Runtime,
+    runtime: Runtime,
     context: Context,
     state: Arc<Mutex<SharedState>>,
 }
@@ -34,14 +51,14 @@ impl JsEngine {
         })?;
 
         Ok(Self {
-            _runtime: runtime,
+            runtime,
             context,
             state,
         })
     }
 
     pub fn eval_script(&self, source: &str) -> Result<(), String> {
-        self.context.with(|ctx| {
+        let res = self.context.with(|ctx| {
             ctx.eval::<(), _>(source).map_err(|e| {
                 let caught = ctx.catch();
                 if let Some(exc) = caught.as_exception() {
@@ -53,7 +70,18 @@ impl JsEngine {
                 }
                 format!("JS error: {e}")
             })
-        })
+        });
+        self.run_pending_jobs();
+        res
+    }
+
+    pub fn run_pending_jobs(&self) {
+        while self.runtime.is_job_pending() {
+            if let Err(err) = self.runtime.execute_pending_job() {
+                eprintln!("[JS Async Job Error] {err}");
+                break;
+            }
+        }
     }
 
     pub fn dispatch_click(&self, id: ElementId) {
@@ -81,6 +109,27 @@ impl JsEngine {
     pub fn dispatch_menu(&self, menu_id: &str) {
         let escaped = serde_json::to_string(menu_id).unwrap_or_else(|_| "\"\"".to_string());
         self.eval_and_log(&format!("prism._dispatchMenu({escaped});"));
+    }
+
+    pub fn dispatch_timer(&self, timer_id: u64) {
+        self.eval_and_log(&format!("prism._dispatchTimer({timer_id});"));
+    }
+
+    pub fn dispatch_http_result(&self, res: &HttpResult) {
+        let body_json = serde_json::to_string(&res.body).unwrap_or_else(|_| "\"\"".to_string());
+        let err_json = match &res.error {
+            Some(e) => serde_json::to_string(e).unwrap_or_else(|_| "\"error\"".to_string()),
+            None => "null".to_string(),
+        };
+        self.eval_and_log(&format!(
+            "prism._dispatchHttp({}, {}, {}, {});",
+            res.id, res.status, body_json, err_json
+        ));
+    }
+
+    pub fn dispatch_file_drop(&self, path: &str) {
+        let escaped = serde_json::to_string(path).unwrap_or_else(|_| "\"\"".to_string());
+        self.eval_and_log(&format!("prism._dispatchFileDrop({escaped});"));
     }
 
     pub fn state(&self) -> &Arc<Mutex<SharedState>> {

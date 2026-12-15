@@ -6,6 +6,7 @@ use winit::event_loop::EventLoopProxy;
 #[derive(Debug, Clone)]
 pub enum PrismEvent {
     ReloadScript,
+    WakeAsync,
 }
 
 pub fn spawn_hot_reload_watcher(path: PathBuf, proxy: EventLoopProxy<PrismEvent>) {

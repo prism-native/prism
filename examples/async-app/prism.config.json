@@ -1,0 +1,16 @@
+{
+  "name": "Prism Async Demo",
+  "entry": "app.js",
+  "window": {
+    "title": "Prism — Async Timers, Fetch & Persistent Storage",
+    "width": 860,
+    "height": 600
+  },
+  "permissions": {
+    "dialog": true,
+    "fs": false,
+    "http": true,
+    "httpAllowlist": ["api.github.com"],
+    "process": false
+  }
+}

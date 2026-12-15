@@ -123,6 +123,12 @@ pub struct PermissionsConfig {
     pub dialog: bool,
     #[serde(default)]
     pub fs: bool,
+    #[serde(default)]
+    pub http: bool,
+    #[serde(default)]
+    pub http_allowlist: Vec<String>,
+    #[serde(default)]
+    pub process: bool,
 }
 
 fn default_true() -> bool {
@@ -134,6 +140,9 @@ impl Default for PermissionsConfig {
         Self {
             dialog: true,
             fs: false,
+            http: false,
+            http_allowlist: Vec::new(),
+            process: false,
         }
     }
 }
