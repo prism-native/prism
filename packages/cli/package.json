@@ -5,19 +5,24 @@
   "author": "georgechitechi",
   "license": "MIT",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/georgechitechi/prism.git"
+    "url": "git+https://github.com/georgechitechi/prism.git",
+    "directory": "packages/cli"
   },
   "homepage": "https://github.com/georgechitechi/prism",
   "bugs": {
     "url": "https://github.com/georgechitechi/prism/issues"
   },
   "bin": {
-    "prism": "./bin/prism.ts"
+    "prism": "bin/prism.mjs"
   },
   "files": [
     "bin/",
+    "src/",
     "README.md"
   ],
   "engines": {
