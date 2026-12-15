@@ -9,7 +9,7 @@ const C = {
   mint: "#8ff0c8", amber: "#ffc978", rose: "#ff8f9c",
 };
 const cardStyle = {
-  flexDirection: "column", gap: 12, padding: 18, backgroundColor: C.panel,
+  flexDirection: "column" as const, gap: 12, padding: 18, backgroundColor: C.panel,
   borderColor: C.line, borderWidth: 1, borderRadius: 12,
 };
 const labelStyle = { height: 18, fontSize: 11, color: C.faint };
@@ -148,4 +148,4 @@ mount(box({ width: "100%", height: "100%", flexDirection: "column", padding: 24,
 ]));
 
 showPanel("ui");
-console.log("Prism API Showcase mounted.");
+log("Prism API Showcase mounted.", C.mint);
