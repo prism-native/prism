@@ -120,7 +120,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     height: height.max(150.0),
                     root_id: root_id as ElementId,
                 });
-                guard.async_queue.wake();
+                guard.async_queue.lock().unwrap().wake();
             }
         );
     }
@@ -130,7 +130,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         bind!("__prism_window_close", move |id: String| {
             let mut guard = s.lock().unwrap();
             guard.pending_close_windows.push(id);
-            guard.async_queue.wake();
+            guard.async_queue.lock().unwrap().wake();
         });
     }
 

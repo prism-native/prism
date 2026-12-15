@@ -76,7 +76,7 @@ impl PrismApp {
         initial_state.app_name = app_config.config.name.clone();
         initial_state.app_version = app_config.config.version.clone();
         initial_state.permissions = app_config.config.permissions.clone();
-        initial_state.async_queue.set_waker(waker);
+        initial_state.async_queue.lock().unwrap().set_waker(waker);
         let state = Arc::new(Mutex::new(initial_state));
 
         let js = JsEngine::new(Arc::clone(&state))?;
@@ -159,7 +159,7 @@ impl PrismApp {
         {
             let mut guard = self.state.lock().unwrap();
             guard.tree.reset();
-            guard.async_queue.clear();
+            guard.async_queue.lock().unwrap().clear();
         }
 
         match JsEngine::new(Arc::clone(&self.state)) {
@@ -233,11 +233,9 @@ impl PrismApp {
 
     fn pump_async_events(&mut self, event_loop: &ActiveEventLoop) {
         let (due_timers, http_results) = {
-            let mut guard = self.state.lock().unwrap();
-            (
-                guard.async_queue.take_due_timers(),
-                guard.async_queue.take_http_results(),
-            )
+            let guard = self.state.lock().unwrap();
+            let mut q = guard.async_queue.lock().unwrap();
+            (q.take_due_timers(), q.take_http_results())
         };
 
         let mut ran_any = false;
@@ -256,7 +254,14 @@ impl PrismApp {
             self.request_redraw_all();
         }
 
-        let next_due = self.state.lock().unwrap().async_queue.next_due();
+        let next_due = self
+            .state
+            .lock()
+            .unwrap()
+            .async_queue
+            .lock()
+            .unwrap()
+            .next_due();
         match next_due {
             Some(due) => event_loop.set_control_flow(ControlFlow::WaitUntil(due)),
             None => event_loop.set_control_flow(ControlFlow::Wait),

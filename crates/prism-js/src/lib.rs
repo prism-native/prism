@@ -39,7 +39,7 @@ pub struct SharedState {
     pub should_quit: bool,
     pub permissions: PermissionsConfig,
     pub plugins: PluginRegistry,
-    pub async_queue: AsyncQueue,
+    pub async_queue: Arc<Mutex<AsyncQueue>>,
 }
 
 impl Default for SharedState {
@@ -56,13 +56,13 @@ impl Default for SharedState {
             should_quit: false,
             permissions: PermissionsConfig::default(),
             plugins,
-            async_queue: AsyncQueue::default(),
+            async_queue: Arc::new(Mutex::new(AsyncQueue::default())),
         }
     }
 }
 
 pub struct JsEngine {
-    runtime: Runtime,
+    _runtime: Runtime,
     context: Context,
     state: Arc<Mutex<SharedState>>,
 }
@@ -83,7 +83,7 @@ impl JsEngine {
         })?;
 
         Ok(Self {
-            runtime,
+            _runtime: runtime,
             context,
             state,
         })
@@ -108,12 +108,11 @@ impl JsEngine {
     }
 
     pub fn run_pending_jobs(&self) {
-        while self.runtime.is_job_pending() {
-            if let Err(err) = self.runtime.execute_pending_job() {
-                eprintln!("[JS Async Job Error] {err}");
-                break;
+        self.context.with(|ctx| {
+            if let Err(err) = ctx.drain_jobs() {
+                eprintln!("[JS Async Job Error] {err:?}");
             }
-        }
+        });
     }
 
     pub fn dispatch_click(&self, id: ElementId) {

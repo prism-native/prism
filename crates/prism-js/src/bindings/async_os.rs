@@ -88,11 +88,12 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         bind!(
             "__prism_schedule_timer",
             move |id: f64, delay_ms: f64, repeat: bool| {
-                s.lock().unwrap().async_queue.schedule_timer(
-                    id as u64,
-                    delay_ms.max(1.0) as u64,
-                    repeat,
-                );
+                s.lock()
+                    .unwrap()
+                    .async_queue
+                    .lock()
+                    .unwrap()
+                    .schedule_timer(id as u64, delay_ms.max(1.0) as u64, repeat);
             }
         );
     }
@@ -100,7 +101,12 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     {
         let s = Arc::clone(state);
         bind!("__prism_cancel_timer", move |id: f64| {
-            s.lock().unwrap().async_queue.cancel_timer(id as u64);
+            s.lock()
+                .unwrap()
+                .async_queue
+                .lock()
+                .unwrap()
+                .cancel_timer(id as u64);
         });
     }
 
@@ -111,16 +117,17 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             "__prism_http_request",
             move |req_id: f64, url: String, method: String, headers_json: String, body: String| {
                 let id = req_id as u64;
-                let (allowed, allowlist) = {
+                let (allowed, allowlist, async_q) = {
                     let guard = s.lock().unwrap();
                     (
                         guard.permissions.http,
                         guard.permissions.http_allowlist.clone(),
+                        Arc::clone(&guard.async_queue),
                     )
                 };
 
                 if !allowed {
-                    s.lock().unwrap().async_queue.push_http_result(HttpResult {
+                    async_q.lock().unwrap().push_http_result(HttpResult {
                         id,
                         status: 0,
                         body: String::new(),
@@ -133,7 +140,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 }
 
                 if !is_url_allowed(&url, &allowlist) {
-                    s.lock().unwrap().async_queue.push_http_result(HttpResult {
+                    async_q.lock().unwrap().push_http_result(HttpResult {
                         id,
                         status: 0,
                         body: String::new(),
@@ -144,7 +151,6 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     return;
                 }
 
-                let state_bg = Arc::clone(&s);
                 std::thread::spawn(move || {
                     let headers: HashMap<String, String> =
                         serde_json::from_str(&headers_json).unwrap_or_default();
@@ -200,11 +206,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                         },
                     };
 
-                    state_bg
-                        .lock()
-                        .unwrap()
-                        .async_queue
-                        .push_http_result(result);
+                    async_q.lock().unwrap().push_http_result(result);
                 });
             }
         );

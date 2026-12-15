@@ -34,10 +34,7 @@ impl GpuRenderer {
         let width = size.width.max(1);
         let height = size.height.max(1);
 
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::all(),
-            ..Default::default()
-        });
+        let instance = wgpu::Instance::default();
 
         let surface = instance
             .create_surface(window)
@@ -53,11 +50,8 @@ impl GpuRenderer {
         let (device, queue) = pollster::block_on(adapter.request_device(
             &wgpu::DeviceDescriptor {
                 label: Some("prism-device"),
-                required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::default(),
-                memory_hints: wgpu::MemoryHints::default(),
+                ..Default::default()
             },
-            None,
         ))
         .expect("Failed to create wgpu device");
 
@@ -125,13 +119,14 @@ impl GpuRenderer {
 
     pub fn render(&mut self, items: &[PaintItem], scale_factor: f32) {
         let output = match self.surface.get_current_texture() {
-            Ok(tex) => tex,
-            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+            wgpu::CurrentSurfaceTexture::Success(tex)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(&self.device, &self.config);
                 return;
             }
-            Err(e) => {
-                eprintln!("Surface error: {e:?}");
+            other => {
+                eprintln!("Surface error: {other:?}");
                 return;
             }
         };
@@ -212,6 +207,7 @@ impl GpuRenderer {
                 label: Some("prism-render-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
+                    depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -226,6 +222,7 @@ impl GpuRenderer {
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
                 timestamp_writes: None,
+                multiview_mask: None,
             });
 
             if let Some(buf) = &quad_buffer {

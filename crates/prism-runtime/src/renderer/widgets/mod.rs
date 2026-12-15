@@ -146,8 +146,9 @@ pub(super) fn shape_text(
     buffer.set_text(
         font_system,
         text,
-        Attrs::new().family(Family::SansSerif),
+        &Attrs::new().family(Family::SansSerif),
         Shaping::Advanced,
+        None,
     );
     buffer.shape_until_scroll(font_system, false);
     buffer

@@ -131,8 +131,8 @@ impl QuadPipeline {
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("prism-quad-pipeline-layout"),
-            bind_group_layouts: &[&globals_layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&globals_layout)],
+            immediate_size: 0,
         });
 
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -160,7 +160,7 @@ impl QuadPipeline {
             },
             depth_stencil: None,
             multisample: wgpu::MultisampleState::default(),
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
 
