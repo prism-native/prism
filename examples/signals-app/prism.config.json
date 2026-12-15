@@ -1,0 +1,13 @@
+{
+  "name": "Prism Signals Demo",
+  "entry": "app.js",
+  "window": {
+    "title": "Prism — Declarative Signals & Components",
+    "width": 840,
+    "height": 580
+  },
+  "permissions": {
+    "dialog": true,
+    "fs": false
+  }
+}

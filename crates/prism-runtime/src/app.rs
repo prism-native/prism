@@ -11,9 +11,11 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
+use crate::error_overlay::show_error_overlay;
 use crate::input;
 use crate::menu::build_native_menu;
 use crate::renderer::GpuRenderer;
+use crate::transpile::load_entry_script;
 use crate::watcher::{spawn_hot_reload_watcher, PrismEvent};
 
 pub struct PrismAppConfig {
@@ -37,8 +39,7 @@ impl PrismAppConfig {
         };
 
         let entry_path = dir.join(&config.entry);
-        let entry_script = std::fs::read_to_string(&entry_path)
-            .map_err(|e| format!("Failed to read entry script {}: {e}", entry_path.display()))?;
+        let entry_script = load_entry_script(&entry_path)?;
 
         Ok(Self {
             config,
@@ -67,7 +68,19 @@ impl PrismApp {
         let state = Arc::new(Mutex::new(initial_state));
 
         let js = JsEngine::new(Arc::clone(&state))?;
-        js.eval_script(&app_config.entry_script)?;
+        if let Err(err) = js.eval_script(&app_config.entry_script) {
+            if app_config.hot_reload {
+                let label = app_config
+                    .entry_path
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "app.js".to_string());
+                eprintln!("[Prism] Startup error: {err}");
+                show_error_overlay(&mut state.lock().unwrap().tree, &label, &err);
+            } else {
+                return Err(err);
+            }
+        }
 
         Ok(Self {
             app_config,
@@ -85,8 +98,20 @@ impl PrismApp {
         let Some(path) = &self.app_config.entry_path else {
             return;
         };
-        let Ok(source) = std::fs::read_to_string(path) else {
-            return;
+        let source = match load_entry_script(path) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("[Prism] Transpile/load error: {err}");
+                show_error_overlay(
+                    &mut self.state.lock().unwrap().tree,
+                    &path.display().to_string(),
+                    &err,
+                );
+                if let Some(win) = &self.window {
+                    win.request_redraw();
+                }
+                return;
+            }
         };
 
         println!("[Prism] Hot-reloading {}...", path.display());
@@ -96,6 +121,11 @@ impl PrismApp {
             Ok(new_js) => {
                 if let Err(err) = new_js.eval_script(&source) {
                     eprintln!("[Prism] Reload error: {err}");
+                    show_error_overlay(
+                        &mut self.state.lock().unwrap().tree,
+                        &path.display().to_string(),
+                        &err,
+                    );
                 }
                 self.js = new_js;
                 if let Some(win) = &self.window {

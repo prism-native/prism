@@ -43,8 +43,15 @@ impl JsEngine {
     pub fn eval_script(&self, source: &str) -> Result<(), String> {
         self.context.with(|ctx| {
             ctx.eval::<(), _>(source).map_err(|e| {
-                let catch = ctx.catch();
-                format!("JS error: {e} ({catch:?})")
+                let caught = ctx.catch();
+                if let Some(exc) = caught.as_exception() {
+                    let msg = exc.message().unwrap_or_else(|| e.to_string());
+                    if let Some(stack) = exc.stack() {
+                        return format!("{msg}\n{stack}");
+                    }
+                    return msg;
+                }
+                format!("JS error: {e}")
             })
         })
     }
