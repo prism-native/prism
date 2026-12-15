@@ -95,24 +95,49 @@ pub enum DimensionValue {
 impl DimensionValue {
     pub fn to_taffy(&self) -> Dimension {
         match self {
-            DimensionValue::Px(v) => Dimension::Length(*v),
+            DimensionValue::Px(v) => Dimension::length(*v),
             DimensionValue::Str(s) => {
                 let trimmed = s.trim();
                 if trimmed == "auto" {
-                    Dimension::Auto
+                    Dimension::auto()
                 } else if let Some(pct) = trimmed.strip_suffix('%') {
                     pct.parse::<f32>()
-                        .map(|v| Dimension::Percent(v / 100.0))
-                        .unwrap_or(Dimension::Auto)
+                        .map(|v| Dimension::percent(v / 100.0))
+                        .unwrap_or(Dimension::auto())
                 } else if let Some(px) = trimmed.strip_suffix("px") {
                     px.parse::<f32>()
-                        .map(Dimension::Length)
-                        .unwrap_or(Dimension::Auto)
+                        .map(Dimension::length)
+                        .unwrap_or(Dimension::auto())
                 } else {
                     trimmed
                         .parse::<f32>()
-                        .map(Dimension::Length)
-                        .unwrap_or(Dimension::Auto)
+                        .map(Dimension::length)
+                        .unwrap_or(Dimension::auto())
+                }
+            }
+        }
+    }
+
+    pub fn to_taffy_auto(&self) -> LengthPercentageAuto {
+        match self {
+            DimensionValue::Px(v) => LengthPercentageAuto::length(*v),
+            DimensionValue::Str(s) => {
+                let trimmed = s.trim();
+                if trimmed == "auto" {
+                    LengthPercentageAuto::auto()
+                } else if let Some(pct) = trimmed.strip_suffix('%') {
+                    pct.parse::<f32>()
+                        .map(|v| LengthPercentageAuto::percent(v / 100.0))
+                        .unwrap_or(LengthPercentageAuto::auto())
+                } else if let Some(px) = trimmed.strip_suffix("px") {
+                    px.parse::<f32>()
+                        .map(LengthPercentageAuto::length)
+                        .unwrap_or(LengthPercentageAuto::auto())
+                } else {
+                    trimmed
+                        .parse::<f32>()
+                        .map(LengthPercentageAuto::length)
+                        .unwrap_or(LengthPercentageAuto::auto())
                 }
             }
         }
@@ -244,20 +269,20 @@ impl NodeStyle {
                 _ => FlexWrap::NoWrap,
             },
             align_items: match self.align_items.as_deref() {
-                Some("start") | Some("flex-start") => Some(AlignItems::FlexStart),
-                Some("center") => Some(AlignItems::Center),
-                Some("end") | Some("flex-end") => Some(AlignItems::FlexEnd),
-                Some("stretch") => Some(AlignItems::Stretch),
-                _ => None,
+                Some("start") | Some("flex-start") => AlignItems::FLEX_START,
+                Some("center") => AlignItems::CENTER,
+                Some("end") | Some("flex-end") => AlignItems::FLEX_END,
+                Some("stretch") => AlignItems::STRETCH,
+                _ => AlignItems::default(),
             },
             justify_content: match self.justify_content.as_deref() {
-                Some("start") | Some("flex-start") => Some(JustifyContent::FlexStart),
-                Some("center") => Some(JustifyContent::Center),
-                Some("end") | Some("flex-end") => Some(JustifyContent::FlexEnd),
-                Some("space-between") => Some(JustifyContent::SpaceBetween),
-                Some("space-around") => Some(JustifyContent::SpaceAround),
-                Some("space-evenly") => Some(JustifyContent::SpaceEvenly),
-                _ => None,
+                Some("start") | Some("flex-start") => JustifyContent::FLEX_START,
+                Some("center") => JustifyContent::CENTER,
+                Some("end") | Some("flex-end") => JustifyContent::FLEX_END,
+                Some("space-between") => JustifyContent::SPACE_BETWEEN,
+                Some("space-around") => JustifyContent::SPACE_AROUND,
+                Some("space-evenly") => JustifyContent::SPACE_EVENLY,
+                _ => JustifyContent::default(),
             },
             flex_grow: self.flex_grow.unwrap_or(0.0),
             flex_shrink: self.flex_shrink.unwrap_or(1.0),
@@ -266,27 +291,27 @@ impl NodeStyle {
 
         if let Some(gap) = self.gap {
             style.gap = Size {
-                width: LengthPercentage::Length(gap),
-                height: LengthPercentage::Length(gap),
+                width: LengthPercentage::length(gap),
+                height: LengthPercentage::length(gap),
             };
         }
 
         let px = self.padding_x.or(self.padding).unwrap_or(0.0);
         let py = self.padding_y.or(self.padding).unwrap_or(0.0);
         style.padding = Rect {
-            left: LengthPercentage::Length(px),
-            right: LengthPercentage::Length(px),
-            top: LengthPercentage::Length(py),
-            bottom: LengthPercentage::Length(py),
+            left: LengthPercentage::length(px),
+            right: LengthPercentage::length(px),
+            top: LengthPercentage::length(py),
+            bottom: LengthPercentage::length(py),
         };
 
         let mx = self.margin_x.or(self.margin).unwrap_or(0.0);
         let my = self.margin_y.or(self.margin).unwrap_or(0.0);
         style.margin = Rect {
-            left: LengthPercentageAuto::Length(mx),
-            right: LengthPercentageAuto::Length(mx),
-            top: LengthPercentageAuto::Length(my),
-            bottom: LengthPercentageAuto::Length(my),
+            left: LengthPercentageAuto::length(mx),
+            right: LengthPercentageAuto::length(mx),
+            top: LengthPercentageAuto::length(my),
+            bottom: LengthPercentageAuto::length(my),
         };
 
         if let Some(w) = &self.width {
@@ -296,16 +321,16 @@ impl NodeStyle {
             style.size.height = h.to_taffy();
         }
         if let Some(mw) = &self.min_width {
-            style.min_size.width = mw.to_taffy();
+            style.min_size.width = mw.to_taffy_auto();
         }
         if let Some(mh) = &self.min_height {
-            style.min_size.height = mh.to_taffy();
+            style.min_size.height = mh.to_taffy_auto();
         }
         if let Some(mw) = &self.max_width {
-            style.max_size.width = mw.to_taffy();
+            style.max_size.width = mw.to_taffy_auto();
         }
         if let Some(mh) = &self.max_height {
-            style.max_size.height = mh.to_taffy();
+            style.max_size.height = mh.to_taffy_auto();
         }
 
         style
