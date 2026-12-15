@@ -1,0 +1,83 @@
+name: Release Prism Runtime
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.artifact }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: target/x86_64-pc-windows-msvc/release/prism.exe
+            artifact: prism-win-x64.exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: target/aarch64-apple-darwin/release/prism
+            artifact: prism-macos-arm64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            bin: target/x86_64-apple-darwin/release/prism
+            artifact: prism-macos-x64
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: target/x86_64-unknown-linux-gnu/release/prism
+            artifact: prism-linux-x64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev pkg-config
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build release runtime binary
+        run: cargo build --release --locked -p prism-cli --target ${{ matrix.target }}
+
+      - name: Stage release artifact
+        shell: bash
+        run: |
+          mkdir -p release-artifacts
+          cp "${{ matrix.bin }}" "release-artifacts/${{ matrix.artifact }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: release-artifacts/${{ matrix.artifact }}
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: dist/*

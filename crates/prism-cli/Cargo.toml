@@ -9,4 +9,6 @@ name = "prism"
 path = "src/main.rs"
 
 [dependencies]
+prism-core.workspace = true
 prism-runtime.workspace = true
+serde_json.workspace = true
