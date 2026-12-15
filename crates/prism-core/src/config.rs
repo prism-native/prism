@@ -1,4 +1,16 @@
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
+
+/// Converts an app name into a lowercase, dash-separated slug (e.g. `"My App!"` -> `"my-app"`).
+pub fn slugify(name: &str, fallback: &str) -> String {
+    let slug: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .collect();
+    let trimmed = slug.trim_matches('-');
+    if trimmed.is_empty() { fallback.to_string() } else { trimmed.to_string() }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +51,19 @@ fn default_version() -> String {
 
 fn default_entry() -> String {
     "app.ts".to_string()
+}
+
+impl PrismConfig {
+    /// Loads `prism.config.json` from `dir`, falling back to defaults when the file is absent.
+    pub fn load_from_dir(dir: &Path) -> Result<Self, String> {
+        let path = dir.join("prism.config.json");
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let raw = std::fs::read_to_string(&path)
+            .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+        serde_json::from_str(&raw).map_err(|e| format!("Invalid {}: {e}", path.display()))
+    }
 }
 
 impl Default for PrismConfig {

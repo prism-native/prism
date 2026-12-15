@@ -33,16 +33,7 @@ pub struct PrismAppConfig {
 impl PrismAppConfig {
     pub fn from_directory(dir: impl Into<PathBuf>, hot_reload: bool) -> Result<Self, String> {
         let dir = dir.into();
-        let config_path = dir.join("prism.config.json");
-        let config: PrismConfig = if config_path.exists() {
-            let raw = std::fs::read_to_string(&config_path)
-                .map_err(|e| format!("Failed to read {}: {e}", config_path.display()))?;
-            serde_json::from_str(&raw)
-                .map_err(|e| format!("Invalid {}: {e}", config_path.display()))?
-        } else {
-            PrismConfig::default()
-        };
-
+        let config = PrismConfig::load_from_dir(&dir)?;
         let entry_path = dir.join(&config.entry);
         let entry_script = load_entry_script(&entry_path)?;
 
@@ -78,10 +69,12 @@ struct PrismApp {
 
 impl PrismApp {
     fn new(app_config: PrismAppConfig, waker: WakeCallback) -> Result<Self, String> {
-        let mut initial_state = SharedState::default();
-        initial_state.app_name = app_config.config.name.clone();
-        initial_state.app_version = app_config.config.version.clone();
-        initial_state.permissions = app_config.config.permissions.clone();
+        let initial_state = SharedState {
+            app_name: app_config.config.name.clone(),
+            app_version: app_config.config.version.clone(),
+            permissions: app_config.config.permissions.clone(),
+            ..SharedState::default()
+        };
         initial_state.async_queue.lock().unwrap().set_waker(waker);
         let state = Arc::new(Mutex::new(initial_state));
 
@@ -113,7 +106,7 @@ impl PrismApp {
                     .entry_path
                     .as_ref()
                     .map(|p| p.display().to_string())
-                    .unwrap_or_else(|| "app.js".to_string());
+                    .unwrap_or_else(|| app_config.config.entry.clone());
                 eprintln!("[Prism] Startup error: {err}");
                 show_error_overlay(&mut state.lock().unwrap().tree, &label, &err);
             } else {
@@ -195,10 +188,9 @@ impl PrismApp {
     }
 
     fn sync_window_actions(&mut self, event_loop: &ActiveEventLoop) {
-        let (title, actions, tray_actions, hotkey_actions, should_quit, to_spawn, to_close) = {
+        let (actions, tray_actions, hotkey_actions, should_quit, to_spawn, to_close) = {
             let mut guard = self.state.lock().unwrap();
             (
-                guard.pending_title.take(),
                 std::mem::take(&mut guard.pending_window_actions),
                 std::mem::take(&mut guard.pending_tray_actions),
                 std::mem::take(&mut guard.pending_global_shortcuts),
@@ -224,9 +216,6 @@ impl PrismApp {
         }
 
         if let Some(main_win) = self.windows.values().find(|w| w.is_main) {
-            if let Some(new_title) = title {
-                main_win.window.set_title(&new_title);
-            }
             for act in actions {
                 match act {
                     WindowAction::SetTitle(t) => main_win.window.set_title(&t),

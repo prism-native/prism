@@ -3,35 +3,21 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use rquickjs::{Ctx, Function};
+use rquickjs::Ctx;
 
+use super::fs::app_data_dir;
 use crate::async_state::HttpResult;
 use crate::SharedState;
 
 fn storage_file_path(app_name: &str) -> PathBuf {
-    let slug: String = app_name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
-        .collect();
-    let slug = slug.trim_matches('-');
-    let slug = if slug.is_empty() { "default" } else { slug };
+    app_data_dir()
+        .join("Prism")
+        .join(prism_core::slugify(app_name, "default"))
+        .join("storage.json")
+}
 
-    let base = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."))
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join("Library/Application Support"))
-            .unwrap_or_else(|| PathBuf::from("."))
-    } else {
-        std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-            .unwrap_or_else(|| PathBuf::from("."))
-    };
-
-    base.join("Prism").join(slug).join("storage.json")
+fn http_error(id: u64, msg: String) -> HttpResult {
+    HttpResult { id, status: 0, body: String::new(), error: Some(msg) }
 }
 
 fn load_kv(path: &PathBuf) -> HashMap<String, String> {
@@ -73,19 +59,11 @@ fn is_url_allowed(url: &str, allowlist: &[String]) -> bool {
 }
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-    let globals = ctx.globals();
-
-    macro_rules! bind {
-        ($name:expr, $closure:expr) => {
-            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
-            globals.set($name, f).map_err(|e| e.to_string())?;
-        };
-    }
 
     // Timers
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_schedule_timer",
             move |id: f64, delay_ms: f64, repeat: bool| {
                 s.lock()
@@ -100,7 +78,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_cancel_timer", move |id: f64| {
+        bind!(ctx, "__prism_cancel_timer", move |id: f64| {
             s.lock()
                 .unwrap()
                 .async_queue
@@ -113,7 +91,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     // Non-blocking HTTP fetch
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_http_request",
             move |req_id: f64, url: String, method: String, headers_json: String, body: String| {
                 let id = req_id as u64;
@@ -127,83 +105,50 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 };
 
                 if !allowed {
-                    async_q.lock().unwrap().push_http_result(HttpResult {
+                    async_q.lock().unwrap().push_http_result(http_error(
                         id,
-                        status: 0,
-                        body: String::new(),
-                        error: Some(
-                            "Permission denied: enable permissions.http in prism.config.json"
-                                .to_string(),
-                        ),
-                    });
+                        "Permission denied: enable permissions.http in prism.config.json".into(),
+                    ));
                     return;
                 }
 
                 if !is_url_allowed(&url, &allowlist) {
-                    async_q.lock().unwrap().push_http_result(HttpResult {
+                    async_q.lock().unwrap().push_http_result(http_error(
                         id,
-                        status: 0,
-                        body: String::new(),
-                        error: Some(format!(
-                            "Blocked by permissions.httpAllowlist: {url}"
-                        )),
-                    });
+                        format!("Blocked by permissions.httpAllowlist: {url}"),
+                    ));
                     return;
                 }
 
                 std::thread::spawn(move || {
                     let headers: HashMap<String, String> =
                         serde_json::from_str(&headers_json).unwrap_or_default();
-                    let upper = method.to_ascii_uppercase();
 
-                    let res = match upper.as_str() {
-                        "POST" => {
-                            let mut req = ureq::post(&url);
+                    macro_rules! with_headers {
+                        ($req:expr) => {{
+                            let mut r = $req;
                             for (k, v) in &headers {
-                                req = req.header(k, v);
+                                r = r.header(k, v);
                             }
-                            req.send(body.as_bytes())
-                        }
-                        "PUT" => {
-                            let mut req = ureq::put(&url);
-                            for (k, v) in &headers {
-                                req = req.header(k, v);
-                            }
-                            req.send(body.as_bytes())
-                        }
-                        "DELETE" => {
-                            let mut req = ureq::delete(&url);
-                            for (k, v) in &headers {
-                                req = req.header(k, v);
-                            }
-                            req.call()
-                        }
-                        _ => {
-                            let mut req = ureq::get(&url);
-                            for (k, v) in &headers {
-                                req = req.header(k, v);
-                            }
-                            req.call()
-                        }
+                            r
+                        }};
+                    }
+
+                    let res = match method.to_ascii_uppercase().as_str() {
+                        "POST" => with_headers!(ureq::post(&url)).send(body.as_bytes()),
+                        "PUT" => with_headers!(ureq::put(&url)).send(body.as_bytes()),
+                        "DELETE" => with_headers!(ureq::delete(&url)).call(),
+                        _ => with_headers!(ureq::get(&url)).call(),
                     };
 
                     let result = match res {
-                        Ok(mut resp) => {
-                            let status = resp.status().as_u16();
-                            let text = resp.body_mut().read_to_string().unwrap_or_default();
-                            HttpResult {
-                                id,
-                                status,
-                                body: text,
-                                error: None,
-                            }
-                        }
-                        Err(e) => HttpResult {
+                        Ok(mut resp) => HttpResult {
                             id,
-                            status: 0,
-                            body: String::new(),
-                            error: Some(e.to_string()),
+                            status: resp.status().as_u16(),
+                            body: resp.body_mut().read_to_string().unwrap_or_default(),
+                            error: None,
                         },
+                        Err(e) => http_error(id, e.to_string()),
                     };
 
                     async_q.lock().unwrap().push_http_result(result);
@@ -215,7 +160,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     // Persistent Local Storage
     {
         let s = Arc::clone(state);
-        bind!("__prism_storage_get", move |key: String| -> String {
+        bind!(ctx, "__prism_storage_get", move |key: String| -> String {
             let path = storage_file_path(&s.lock().unwrap().app_name);
             let kv = load_kv(&path);
             kv.get(&key)
@@ -226,7 +171,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_storage_set", move |key: String, value: String| {
+        bind!(ctx, "__prism_storage_set", move |key: String, value: String| {
             let path = storage_file_path(&s.lock().unwrap().app_name);
             let mut kv = load_kv(&path);
             kv.insert(key, value);
@@ -236,7 +181,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_storage_remove", move |key: String| {
+        bind!(ctx, "__prism_storage_remove", move |key: String| {
             let path = storage_file_path(&s.lock().unwrap().app_name);
             let mut kv = load_kv(&path);
             kv.remove(&key);
@@ -246,7 +191,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_storage_clear", move || {
+        bind!(ctx, "__prism_storage_clear", move || {
             let path = storage_file_path(&s.lock().unwrap().app_name);
             save_kv(&path, &HashMap::new());
         });
@@ -254,7 +199,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_storage_keys", move || -> String {
+        bind!(ctx, "__prism_storage_keys", move || -> String {
             let path = storage_file_path(&s.lock().unwrap().app_name);
             let keys: Vec<String> = load_kv(&path).into_keys().collect();
             serde_json::to_string(&keys).unwrap_or_else(|_| "[]".to_string())
@@ -264,7 +209,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     // Permission-gated Process Execution
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_process_run",
             move |cmd: String, args_json: String| -> String {
                 if !s.lock().unwrap().permissions.process {

@@ -2,24 +2,16 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use prism_core::ElementId;
-use rquickjs::{Ctx, Function};
+use rquickjs::Ctx;
 
 use crate::{SharedState, WindowAction, WindowSpawnRequest};
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-    let globals = ctx.globals();
-
-    macro_rules! bind {
-        ($name:expr, $closure:expr) => {
-            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
-            globals.set($name, f).map_err(|e| e.to_string())?;
-        };
-    }
 
     // Native OS Dialogs
     {
         let s = Arc::clone(state);
-        bind!("__prism_open_file_dialog", move |title: String| -> String {
+        bind!(ctx, "__prism_open_file_dialog", move |title: String| -> String {
             if !s.lock().unwrap().permissions.dialog {
                 return String::new();
             }
@@ -33,7 +25,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_save_file_dialog", move |title: String| -> String {
+        bind!(ctx, "__prism_save_file_dialog", move |title: String| -> String {
             if !s.lock().unwrap().permissions.dialog {
                 return String::new();
             }
@@ -47,7 +39,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_open_folder_dialog",
             move |title: String| -> String {
                 if !s.lock().unwrap().permissions.dialog {
@@ -64,7 +56,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_show_message", move |title: String, body: String| {
+        bind!(ctx, "__prism_show_message", move |title: String, body: String| {
             if !s.lock().unwrap().permissions.dialog {
                 return;
             }
@@ -77,24 +69,24 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     }
 
     // Environment, Clipboard, Window, App & Logging
-    bind!("__prism_env_os", move || -> String {
+    bind!(ctx, "__prism_env_os", move || -> String {
         std::env::consts::OS.to_string()
     });
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_app_version", move || -> String {
+        bind!(ctx, "__prism_app_version", move || -> String {
             s.lock().unwrap().app_version.clone()
         });
     }
 
-    bind!("__prism_clipboard_read", move || -> String {
+    bind!(ctx, "__prism_clipboard_read", move || -> String {
         arboard::Clipboard::new()
             .and_then(|mut cb| cb.get_text())
             .unwrap_or_default()
     });
 
-    bind!("__prism_clipboard_write", move |text: String| -> bool {
+    bind!(ctx, "__prism_clipboard_write", move |text: String| -> bool {
         arboard::Clipboard::new()
             .and_then(|mut cb| cb.set_text(text))
             .is_ok()
@@ -102,9 +94,8 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_window_title", move |title: String| {
+        bind!(ctx, "__prism_set_window_title", move |title: String| {
             let mut g = s.lock().unwrap();
-            g.pending_title = Some(title.clone());
             g.pending_window_actions.push(WindowAction::SetTitle(title));
             g.async_queue.lock().unwrap().wake();
         });
@@ -112,14 +103,14 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_theme_current", move || -> String {
+        bind!(ctx, "__prism_theme_current", move || -> String {
             s.lock().unwrap().theme.clone()
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_window_action",
             move |action: String, a: f64, b: f64| {
                 let act = match action.as_str() {
@@ -146,7 +137,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_menu_popup", move |items_json: String| {
+        bind!(ctx, "__prism_menu_popup", move |items_json: String| {
             #[derive(serde::Deserialize)]
             struct Item {
                 id: String,
@@ -163,7 +154,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_window_create",
             move |id: String, title: String, width: f64, height: f64, root_id: f64| {
                 let mut guard = s.lock().unwrap();
@@ -181,14 +172,14 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_window_close", move |id: String| {
+        bind!(ctx, "__prism_window_close", move |id: String| {
             let mut guard = s.lock().unwrap();
             guard.pending_close_windows.push(id);
             guard.async_queue.lock().unwrap().wake();
         });
     }
 
-    bind!("__prism_open_url", move |url: String| -> bool {
+    bind!(ctx, "__prism_open_url", move |url: String| -> bool {
         #[cfg(target_os = "windows")]
         let status = Command::new("cmd").args(["/C", "start", "", &url]).spawn();
         #[cfg(target_os = "macos")]
@@ -200,12 +191,12 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_quit", move || {
+        bind!(ctx, "__prism_quit", move || {
             s.lock().unwrap().should_quit = true;
         });
     }
 
-    bind!("__prism_log", move |msg: String| {
+    bind!(ctx, "__prism_log", move |msg: String| {
         println!("[JS] {msg}");
     });
 

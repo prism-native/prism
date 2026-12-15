@@ -1,23 +1,15 @@
 use std::sync::{Arc, Mutex};
 
 use prism_core::{ElementId, NodeKind, NodeStyle};
-use rquickjs::{Ctx, Function};
+use rquickjs::Ctx;
 
 use crate::SharedState;
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-    let globals = ctx.globals();
-
-    macro_rules! bind {
-        ($name:expr, $closure:expr) => {
-            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
-            globals.set($name, f).map_err(|e| e.to_string())?;
-        };
-    }
 
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_create_node",
             move |kind: String, style_json: String, text: String| -> f64 {
                 let node_kind = NodeKind::from_str_name(&kind);
@@ -34,14 +26,14 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_root", move |id: f64| {
+        bind!(ctx, "__prism_set_root", move |id: f64| {
             s.lock().unwrap().tree.set_root(id as ElementId);
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_append_child", move |parent: f64, child: f64| {
+        bind!(ctx, "__prism_append_child", move |parent: f64, child: f64| {
             s.lock()
                 .unwrap()
                 .tree
@@ -51,7 +43,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_remove_child", move |parent: f64, child: f64| {
+        bind!(ctx, "__prism_remove_child", move |parent: f64, child: f64| {
             s.lock()
                 .unwrap()
                 .tree
@@ -61,28 +53,28 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_clear_children", move |parent: f64| {
+        bind!(ctx, "__prism_clear_children", move |parent: f64| {
             s.lock().unwrap().tree.clear_children(parent as ElementId);
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_text", move |id: f64, text: String| {
+        bind!(ctx, "__prism_set_text", move |id: f64, text: String| {
             s.lock().unwrap().tree.set_text(id as ElementId, text);
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_get_text", move |id: f64| -> String {
+        bind!(ctx, "__prism_get_text", move |id: f64| -> String {
             s.lock().unwrap().tree.get_text(id as ElementId)
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_placeholder", move |id: f64, text: String| {
+        bind!(ctx, "__prism_set_placeholder", move |id: f64, text: String| {
             s.lock()
                 .unwrap()
                 .tree
@@ -92,14 +84,14 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_checked", move |id: f64, checked: bool| {
+        bind!(ctx, "__prism_set_checked", move |id: f64, checked: bool| {
             s.lock().unwrap().tree.set_checked(id as ElementId, checked);
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_value", move |id: f64, value: f64| {
+        bind!(ctx, "__prism_set_value", move |id: f64, value: f64| {
             s.lock()
                 .unwrap()
                 .tree
@@ -109,7 +101,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_set_range",
             move |id: f64, min: f64, max: f64, step: f64| {
                 s.lock().unwrap().tree.set_range(
@@ -124,21 +116,21 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_secure", move |id: f64, secure: bool| {
+        bind!(ctx, "__prism_set_secure", move |id: f64, secure: bool| {
             s.lock().unwrap().tree.set_secure(id as ElementId, secure);
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_image_src", move |id: f64, src: String| {
+        bind!(ctx, "__prism_set_image_src", move |id: f64, src: String| {
             s.lock().unwrap().tree.set_image_src(id as ElementId, src);
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_options", move |id: f64, options_json: String| {
+        bind!(ctx, "__prism_set_options", move |id: f64, options_json: String| {
             let options: Vec<String> = serde_json::from_str(&options_json).unwrap_or_default();
             s.lock().unwrap().tree.set_options(id as ElementId, options);
         });
@@ -146,7 +138,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_selected_index", move |id: f64, index: f64| {
+        bind!(ctx, "__prism_set_selected_index", move |id: f64, index: f64| {
             s.lock()
                 .unwrap()
                 .tree
@@ -156,7 +148,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_style", move |id: f64, style_json: String| {
+        bind!(ctx, "__prism_set_style", move |id: f64, style_json: String| {
             let style: NodeStyle = serde_json::from_str(&style_json).unwrap_or_default();
             s.lock().unwrap().tree.update_style(id as ElementId, style);
         });
@@ -164,7 +156,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_clickable", move |id: f64, clickable: bool| {
+        bind!(ctx, "__prism_set_clickable", move |id: f64, clickable: bool| {
             s.lock()
                 .unwrap()
                 .tree
@@ -174,21 +166,21 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_aria_label", move |id: f64, label: String| {
+        bind!(ctx, "__prism_set_aria_label", move |id: f64, label: String| {
             s.lock().unwrap().tree.set_aria_label(id as ElementId, label);
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_set_role", move |id: f64, role: String| {
+        bind!(ctx, "__prism_set_role", move |id: f64, role: String| {
             s.lock().unwrap().tree.set_role(id as ElementId, role);
         });
     }
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_animate", move |id: f64, spec_json: String| {
+        bind!(ctx, "__prism_animate", move |id: f64, spec_json: String| {
             #[derive(serde::Deserialize, Default)]
             #[serde(rename_all = "camelCase")]
             struct AnimSpec {

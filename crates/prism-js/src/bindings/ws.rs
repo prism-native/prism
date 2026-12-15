@@ -3,7 +3,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rquickjs::{Ctx, Function};
+use rquickjs::Ctx;
 use tungstenite::Message;
 
 use crate::async_state::{WsEvent, WsEventKind};
@@ -15,20 +15,13 @@ enum WsCmd {
 }
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-    let globals = ctx.globals();
     let sockets: Arc<Mutex<HashMap<u64, Sender<WsCmd>>>> = Arc::new(Mutex::new(HashMap::new()));
 
-    macro_rules! bind {
-        ($name:expr, $closure:expr) => {
-            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
-            globals.set($name, f).map_err(|e| e.to_string())?;
-        };
-    }
 
     {
         let s = Arc::clone(state);
         let sockets = Arc::clone(&sockets);
-        bind!("__prism_ws_connect", move |ws_id: f64, url: String| {
+        bind!(ctx, "__prism_ws_connect", move |ws_id: f64, url: String| {
             let id = ws_id as u64;
             let (allowed, async_q) = {
                 let g = s.lock().unwrap();
@@ -131,7 +124,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let sockets = Arc::clone(&sockets);
-        bind!("__prism_ws_send", move |ws_id: f64, msg: String| -> bool {
+        bind!(ctx, "__prism_ws_send", move |ws_id: f64, msg: String| -> bool {
             sockets
                 .lock()
                 .unwrap()
@@ -143,7 +136,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let sockets = Arc::clone(&sockets);
-        bind!("__prism_ws_close", move |ws_id: f64| {
+        bind!(ctx, "__prism_ws_close", move |ws_id: f64| {
             if let Some(tx) = sockets.lock().unwrap().get(&(ws_id as u64)) {
                 let _ = tx.send(WsCmd::Close);
             }

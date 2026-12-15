@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use rquickjs::{Ctx, Function};
+use rquickjs::Ctx;
 use rusqlite::{types::Value as SqlVal, types::ValueRef, Connection};
 use serde_json::{Map, Value as JsonVal};
 
@@ -34,21 +34,14 @@ fn sql_ref_to_json(v: ValueRef<'_>) -> JsonVal {
 }
 
 pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-    let globals = ctx.globals();
     let dbs: Arc<Mutex<HashMap<u64, Connection>>> = Arc::new(Mutex::new(HashMap::new()));
     let next_id: Arc<Mutex<u64>> = Arc::new(Mutex::new(1));
 
-    macro_rules! bind {
-        ($name:expr, $closure:expr) => {
-            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
-            globals.set($name, f).map_err(|e| e.to_string())?;
-        };
-    }
 
     {
         let dbs = Arc::clone(&dbs);
         let next_id = Arc::clone(&next_id);
-        bind!("__prism_db_open", move |path: String| -> String {
+        bind!(ctx, "__prism_db_open", move |path: String| -> String {
             let conn = if path == ":memory:" {
                 Connection::open_in_memory()
             } else {
@@ -69,7 +62,7 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
 
     {
         let dbs = Arc::clone(&dbs);
-        bind!(
+        bind!(ctx, 
             "__prism_db_execute",
             move |db_id: f64, sql: String, params_json: String| -> String {
                 let params: Vec<SqlVal> = serde_json::from_str::<Vec<JsonVal>>(&params_json)
@@ -91,7 +84,7 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
 
     {
         let dbs = Arc::clone(&dbs);
-        bind!(
+        bind!(ctx, 
             "__prism_db_query",
             move |db_id: f64, sql: String, params_json: String| -> String {
                 let params: Vec<SqlVal> = serde_json::from_str::<Vec<JsonVal>>(&params_json)
@@ -134,7 +127,7 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
 
     {
         let dbs = Arc::clone(&dbs);
-        bind!("__prism_db_close", move |db_id: f64| -> bool {
+        bind!(ctx, "__prism_db_close", move |db_id: f64| -> bool {
             dbs.lock().unwrap().remove(&(db_id as u64)).is_some()
         });
     }

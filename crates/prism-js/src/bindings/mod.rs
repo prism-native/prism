@@ -1,3 +1,12 @@
+/// Registers a Rust closure as a global QuickJS function: `bind!(ctx, "__prism_name", |..| ..)`.
+/// Defined before the `mod` declarations so every binding module can use it.
+macro_rules! bind {
+    ($ctx:expr, $name:expr, $closure:expr) => {{
+        let f = rquickjs::Function::new($ctx.clone(), $closure).map_err(|e| e.to_string())?;
+        $ctx.globals().set($name, f).map_err(|e| e.to_string())?;
+    }};
+}
+
 mod async_os;
 mod db;
 mod desktop;

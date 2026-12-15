@@ -2,24 +2,22 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rquickjs::{Ctx, Function};
+use rquickjs::Ctx;
 
 use crate::async_state::FsWatchEvent;
 use crate::SharedState;
 
+const FS_DENIED: &str = "Permission denied: enable permissions.fs in prism.config.json";
+
 fn home_dir() -> PathBuf {
-    if cfg!(windows) {
-        std::env::var_os("USERPROFILE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."))
-    } else {
-        std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."))
-    }
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn app_data_dir() -> PathBuf {
+/// OS-specific per-user application data directory (shared with `prism.storage`).
+pub(crate) fn app_data_dir() -> PathBuf {
     if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
@@ -31,6 +29,21 @@ fn app_data_dir() -> PathBuf {
             .map(PathBuf::from)
             .unwrap_or_else(|| home_dir().join(".local/share"))
     }
+}
+
+/// Runs `op` only when `permissions.fs` is enabled, encoding errors as `__ERR__:<msg>` for the JS SDK.
+fn guarded(
+    state: &Arc<Mutex<SharedState>>,
+    op: impl FnOnce() -> Result<String, String>,
+) -> String {
+    if !state.lock().unwrap().permissions.fs {
+        return format!("__ERR__:{FS_DENIED}");
+    }
+    op().unwrap_or_else(|e| format!("__ERR__:{e}"))
+}
+
+fn ok<E: ToString>(res: Result<impl Sized, E>) -> Result<String, String> {
+    res.map(|_| "OK".to_string()).map_err(|e| e.to_string())
 }
 
 fn b64_encode(bytes: &[u8]) -> String {
@@ -80,17 +93,8 @@ fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
 }
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-    let globals = ctx.globals();
-
-    macro_rules! bind {
-        ($name:expr, $closure:expr) => {
-            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
-            globals.set($name, f).map_err(|e| e.to_string())?;
-        };
-    }
-
     // Standard OS paths
-    bind!("__prism_path_get", move |kind: String| -> String {
+    bind!(ctx, "__prism_path_get", move |kind: String| -> String {
         let p = match kind.as_str() {
             "home" => home_dir(),
             "desktop" => home_dir().join("Desktop"),
@@ -103,202 +107,112 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         p.display().to_string()
     });
 
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_read_text", move |path: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match std::fs::read_to_string(&path) {
-                Ok(content) => content,
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_read_text", move |path: String| -> String {
+        guarded(&s, || std::fs::read_to_string(&path).map_err(|e| e.to_string()))
+    });
 
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_write_text", move |path: String, content: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match std::fs::write(&path, content) {
-                Ok(()) => "OK".into(),
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_write_text", move |path: String, content: String| -> String {
+        guarded(&s, || ok(std::fs::write(&path, content)))
+    });
 
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_read_bytes", move |path: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match std::fs::read(&path) {
-                Ok(bytes) => b64_encode(&bytes),
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_read_bytes", move |path: String| -> String {
+        guarded(&s, || std::fs::read(&path).map(|b| b64_encode(&b)).map_err(|e| e.to_string()))
+    });
 
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_write_bytes", move |path: String, b64: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match b64_decode(&b64).and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string())) {
-                Ok(()) => "OK".into(),
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_write_bytes", move |path: String, b64: String| -> String {
+        guarded(&s, || ok(std::fs::write(&path, b64_decode(&b64)?)))
+    });
 
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_exists", move |path: String| -> bool {
-            if !s.lock().unwrap().permissions.fs {
-                return false;
-            }
-            Path::new(&path).exists()
-        });
-    }
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_exists", move |path: String| -> bool {
+        s.lock().unwrap().permissions.fs && Path::new(&path).exists()
+    });
 
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_mkdir", move |path: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match std::fs::create_dir_all(&path) {
-                Ok(()) => "OK".into(),
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_mkdir", move |path: String| -> String {
+        guarded(&s, || ok(std::fs::create_dir_all(&path)))
+    });
 
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_remove", move |path: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_remove", move |path: String| -> String {
+        guarded(&s, || {
             let p = Path::new(&path);
-            let res = if p.is_dir() {
-                std::fs::remove_dir_all(p)
-            } else {
-                std::fs::remove_file(p)
+            ok(if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) })
+        })
+    });
+
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_rename", move |from: String, to: String| -> String {
+        guarded(&s, || ok(std::fs::rename(&from, &to)))
+    });
+
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_copy", move |from: String, to: String| -> String {
+        guarded(&s, || ok(std::fs::copy(&from, &to)))
+    });
+
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_stat", move |path: String| -> String {
+        guarded(&s, || {
+            let m = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+            let modified_ms = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            Ok(serde_json::json!({
+                "size": m.len(),
+                "isDir": m.is_dir(),
+                "isFile": m.is_file(),
+                "modifiedMs": modified_ms,
+            })
+            .to_string())
+        })
+    });
+
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_read_dir", move |path: String| -> String {
+        guarded(&s, || {
+            let names: Vec<String> = std::fs::read_dir(&path)
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .collect();
+            serde_json::to_string(&names).map_err(|e| e.to_string())
+        })
+    });
+
+    let s = Arc::clone(state);
+    bind!(ctx, "__prism_fs_watch", move |watch_id: f64, path: String| -> bool {
+        let (allowed, async_q) = {
+            let g = s.lock().unwrap();
+            (g.permissions.fs, Arc::clone(&g.async_queue))
+        };
+        if !allowed {
+            return false;
+        }
+        let id = watch_id as u64;
+        std::thread::spawn(move || {
+            let modified = |p: &str| -> Option<SystemTime> {
+                std::fs::metadata(p).ok().and_then(|m| m.modified().ok())
             };
-            match res {
-                Ok(()) => "OK".into(),
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
-
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_rename", move |from: String, to: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match std::fs::rename(&from, &to) {
-                Ok(()) => "OK".into(),
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
-
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_copy", move |from: String, to: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match std::fs::copy(&from, &to) {
-                Ok(_) => "OK".into(),
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
-
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_stat", move |path: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match std::fs::metadata(&path) {
-                Ok(m) => {
-                    let modified_ms = m
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                        .map(|d| d.as_millis() as u64)
-                        .unwrap_or(0);
-                    serde_json::json!({
-                        "size": m.len(),
-                        "isDir": m.is_dir(),
-                        "isFile": m.is_file(),
-                        "modifiedMs": modified_ms,
-                    })
-                    .to_string()
+            let mut last = modified(&path);
+            loop {
+                std::thread::sleep(Duration::from_millis(500));
+                let curr = modified(&path);
+                if curr.is_some() && curr != last {
+                    last = curr;
+                    async_q.lock().unwrap().push_fs_event(FsWatchEvent { id, path: path.clone() });
                 }
-                Err(e) => format!("__ERR__:{e}"),
             }
         });
-    }
-
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_read_dir", move |path: String| -> String {
-            if !s.lock().unwrap().permissions.fs {
-                return "__ERR__:Permission denied: enable permissions.fs in prism.config.json".into();
-            }
-            match std::fs::read_dir(&path) {
-                Ok(entries) => {
-                    let names: Vec<String> = entries
-                        .flatten()
-                        .filter_map(|e| e.file_name().into_string().ok())
-                        .collect();
-                    serde_json::to_string(&names).unwrap_or_else(|_| "[]".into())
-                }
-                Err(e) => format!("__ERR__:{e}"),
-            }
-        });
-    }
-
-    {
-        let s = Arc::clone(state);
-        bind!("__prism_fs_watch", move |watch_id: f64, path: String| -> bool {
-            let (allowed, async_q) = {
-                let g = s.lock().unwrap();
-                (g.permissions.fs, Arc::clone(&g.async_queue))
-            };
-            if !allowed {
-                return false;
-            }
-            let id = watch_id as u64;
-            std::thread::spawn(move || {
-                let mut last: Option<SystemTime> = std::fs::metadata(&path)
-                    .ok()
-                    .and_then(|m| m.modified().ok());
-                loop {
-                    std::thread::sleep(Duration::from_millis(500));
-                    let curr = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
-                    if curr.is_some() && curr != last {
-                        last = curr;
-                        async_q.lock().unwrap().push_fs_event(FsWatchEvent {
-                            id,
-                            path: path.clone(),
-                        });
-                    }
-                }
-            });
-            true
-        });
-    }
+        true
+    });
 
     Ok(())
 }

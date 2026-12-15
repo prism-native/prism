@@ -1,7 +1,7 @@
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use rquickjs::{Ctx, Function};
+use rquickjs::Ctx;
 
 use crate::SharedState;
 
@@ -11,17 +11,9 @@ extern "system" {
 }
 
 pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-    let globals = ctx.globals();
-
-    macro_rules! bind {
-        ($name:expr, $closure:expr) => {
-            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
-            globals.set($name, f).map_err(|e| e.to_string())?;
-        };
-    }
 
     // Autostart on OS login
-    bind!("__prism_autostart_set", move |name: String, enable: bool| -> bool {
+    bind!(ctx, "__prism_autostart_set", move |name: String, enable: bool| -> bool {
         let Ok(exe) = std::env::current_exe() else {
             return false;
         };
@@ -76,7 +68,7 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
         }
     });
 
-    bind!("__prism_autostart_is_enabled", move |name: String| -> bool {
+    bind!(ctx, "__prism_autostart_is_enabled", move |name: String| -> bool {
         #[cfg(target_os = "windows")]
         {
             Command::new("reg")
@@ -100,7 +92,7 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
     });
 
     // Deep Link URL scheme registration
-    bind!("__prism_deeplink_register", move |scheme: String| -> bool {
+    bind!(ctx, "__prism_deeplink_register", move |scheme: String| -> bool {
         let Ok(exe) = std::env::current_exe() else {
             return false;
         };
@@ -134,7 +126,7 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
     });
 
     // Power / Prevent Sleep
-    bind!("__prism_power_prevent_sleep", move |prevent: bool| -> bool {
+    bind!(ctx, "__prism_power_prevent_sleep", move |prevent: bool| -> bool {
         #[cfg(target_os = "windows")]
         {
             const ES_CONTINUOUS: u32 = 0x80000000;

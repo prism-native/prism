@@ -1,21 +1,13 @@
 use std::sync::{Arc, Mutex};
 
-use rquickjs::{Ctx, Function};
+use rquickjs::Ctx;
 
 use crate::{GlobalShortcutAction, SharedState, TrayAction};
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-    let globals = ctx.globals();
-
-    macro_rules! bind {
-        ($name:expr, $closure:expr) => {
-            let f = Function::new(ctx.clone(), $closure).map_err(|e| e.to_string())?;
-            globals.set($name, f).map_err(|e| e.to_string())?;
-        };
-    }
 
     // Native OS Notifications
-    bind!(
+    bind!(ctx, 
         "__prism_notify",
         move |title: String, body: String| -> bool {
             notify_rust::Notification::new()
@@ -27,7 +19,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     );
 
     // OS Keychain / Secrets
-    bind!(
+    bind!(ctx, 
         "__prism_secret_set",
         move |service: String, key: String, secret: String| -> String {
             match keyring::Entry::new(&service, &key).and_then(|e| e.set_password(&secret)) {
@@ -37,7 +29,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         }
     );
 
-    bind!(
+    bind!(ctx, 
         "__prism_secret_get",
         move |service: String, key: String| -> String {
             match keyring::Entry::new(&service, &key).and_then(|e| e.get_password()) {
@@ -47,7 +39,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         }
     );
 
-    bind!(
+    bind!(ctx, 
         "__prism_secret_delete",
         move |service: String, key: String| -> bool {
             keyring::Entry::new(&service, &key)
@@ -59,7 +51,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     // System Tray
     {
         let s = Arc::clone(state);
-        bind!(
+        bind!(ctx, 
             "__prism_tray_create",
             move |tooltip: String, items_json: String| {
                 #[derive(serde::Deserialize)]
@@ -81,7 +73,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_tray_set_tooltip", move |tooltip: String| {
+        bind!(ctx, "__prism_tray_set_tooltip", move |tooltip: String| {
             let mut g = s.lock().unwrap();
             g.pending_tray_actions.push(TrayAction::SetTooltip(tooltip));
             g.async_queue.lock().unwrap().wake();
@@ -90,7 +82,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_tray_destroy", move || {
+        bind!(ctx, "__prism_tray_destroy", move || {
             let mut g = s.lock().unwrap();
             g.pending_tray_actions.push(TrayAction::Destroy);
             g.async_queue.lock().unwrap().wake();
@@ -100,7 +92,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     // OS-Wide Global Shortcuts
     {
         let s = Arc::clone(state);
-        bind!("__prism_global_shortcut_register", move |combo: String| {
+        bind!(ctx, "__prism_global_shortcut_register", move |combo: String| {
             let mut g = s.lock().unwrap();
             g.pending_global_shortcuts
                 .push(GlobalShortcutAction::Register(combo));
@@ -110,7 +102,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!("__prism_global_shortcut_clear", move || {
+        bind!(ctx, "__prism_global_shortcut_clear", move || {
             let mut g = s.lock().unwrap();
             g.pending_global_shortcuts
                 .push(GlobalShortcutAction::UnregisterAll);
