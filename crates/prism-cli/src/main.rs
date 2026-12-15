@@ -12,6 +12,7 @@ USAGE:
   prism dev [dir]                    Run with live hot-reload when the entry TS/JS file changes
   prism init <dir>                   Scaffold a new standalone Prism TypeScript app
   prism build [dir] [options]        Package a standalone distributable app bundle
+  prism clean [dir]                  Remove generated build, package, and docs outputs
   prism test [dir|file]              Run headless UI layout & interaction tests
   prism --help                       Show this help message
 
@@ -52,6 +53,7 @@ fn main() {
             commands::init::execute(&target)
         }
         Some("build") => commands::build::execute(&args[1..]),
+        Some("clean") => commands::clean::execute(args.get(1).map(PathBuf::from)),
         Some("test") => commands::test::execute(args.get(1).map(PathBuf::from)),
         Some("dev") => commands::run::execute(args.get(1).map(PathBuf::from), true),
         Some("run") => commands::run::execute(args.get(1).map(PathBuf::from), false),

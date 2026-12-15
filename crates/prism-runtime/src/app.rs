@@ -208,12 +208,11 @@ impl PrismApp {
         let plugin_root = self.app_config.app_dir.clone().or_else(|| base_dir.clone());
         let (app_name, app_version, permissions, waker) = {
             let guard = self.state.lock().unwrap();
-            (
-                guard.app_name.clone(),
-                guard.app_version.clone(),
-                guard.permissions.clone(),
-                guard.async_queue.lock().unwrap().waker(),
-            )
+            let app_name = guard.app_name.clone();
+            let app_version = guard.app_version.clone();
+            let permissions = guard.permissions.clone();
+            let waker = guard.async_queue.lock().unwrap().waker();
+            (app_name, app_version, permissions, waker)
         };
         let staged_state = Arc::new(Mutex::new(SharedState {
             app_name,

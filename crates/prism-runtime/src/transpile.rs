@@ -14,5 +14,6 @@ pub fn load_entry_script(entry_path: &Path) -> Result<String, String> {
     let compiled = match ext.as_str() {
         "ts" | "tsx" | "jsx" => prism_js::transpile_ts(&entry_path.to_string_lossy(), &source)?,
         _ => source,
-    }
+    };
+    Ok(compiled)
 }

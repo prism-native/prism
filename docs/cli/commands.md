@@ -28,6 +28,14 @@ Executes all `*.test.ts`, `*.test.tsx`, `*.test.js`, or `test.js` files headless
 prism test examples/signals-app
 ```
 
+## `prism clean [dir]`
+
+Removes generated `target/`, `dist/`, and `release-artifacts/` directories recursively, plus VitePress cache/output under `docs/.vitepress`. Source files, lockfiles, `.git`, `node_modules`, and configuration files are preserved.
+
+```bash
+prism clean
+```
+
 ## `prism build [dir] [options]`
 Packages your app for distribution.
 
