@@ -72,6 +72,11 @@ export default withMermaid(
     ],
     cleanUrls: true,
     ignoreDeadLinks: false,
+    vite: {
+      esbuild: {
+        target: 'es2022',
+      },
+    },
 
     themeConfig: {
       logo: '/favicon.svg',
