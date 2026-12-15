@@ -8,6 +8,11 @@
     "jsx": "react",
     "jsxFactory": "prism.h",
     "jsxFragmentFactory": "prism.Fragment",
+    "baseUrl": ".",
+    "paths": {
+      "@prism-native/plugins": ["./packages/plugins/src/index.ts"],
+      "@prism-native/plugins/*": ["./packages/plugins/src/*.ts"]
+    },
     "strict": false,
     "noEmit": true,
     "skipLibCheck": true,
@@ -15,7 +20,7 @@
   },
   "include": [
     "prism.d.ts",
-    "plugins/**/*.ts",
+    "packages/plugins/src/**/*.ts",
     "examples/**/*.ts",
     "examples/**/*.tsx",
     "crates/prism-cli/src/templates/**/*.ts"

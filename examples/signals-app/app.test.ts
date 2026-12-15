@@ -1,5 +1,5 @@
 import { formatGreeting } from "./helper";
-import "../../plugins";
+import "@prism-native/plugins";
 
 const { signal, computed, h, ui, test } = prism;
 

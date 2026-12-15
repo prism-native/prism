@@ -236,6 +236,25 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         let mut modules = HashMap::new();
         collect_virtual_modules(&app_dir, VIRTUAL_APP_ROOT, &app_dir, &mut modules)?;
 
+        // Embed any installed or workspace `@prism-native/*` packages referenced by the app
+        let canon_app = std::fs::canonicalize(&app_dir).unwrap_or_else(|_| app_dir.clone());
+        let mut cur: Option<&Path> = Some(&canon_app);
+        while let Some(dir) = cur {
+            for root in [dir.join("node_modules/@prism-native"), dir.join("packages")] {
+                if let Ok(entries) = std::fs::read_dir(&root) {
+                    for entry in entries.flatten() {
+                        let pkg_name = entry.file_name().to_string_lossy().into_owned();
+                        let src_dir = entry.path().join("src");
+                        if src_dir.is_dir() {
+                            let vbase = format!("/__prism__/packages/{pkg_name}/src");
+                            let _ = collect_virtual_modules(&src_dir, &vbase, &src_dir, &mut modules);
+                        }
+                    }
+                }
+            }
+            cur = dir.parent();
+        }
+
         let mut preload_modules = Vec::new();
         for decl in &config.plugins {
             if !decl.enabled {

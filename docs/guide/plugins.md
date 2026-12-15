@@ -14,16 +14,26 @@ Every Prism runtime ships with two native Rust plugins out of the box:
 - `prism.plugins.invoke("crypto", "uuid")` → RFC 4122 v4 UUID string
 - `prism.plugins.invoke("crypto", "hash", "hello")` → 16-character FNV-1a 64-bit hex digest
 
-## Official TypeScript Plugins (`plugins/`)
+## Official Plugins Package (`@prism-native/plugins`)
 
-The repository also includes 6 ready-to-use TypeScript plugins in `plugins/`:
+Install or import the official plugin suite (`packages/plugins`):
 
-- **`logger`** (`plugins/logger.ts`) — structured ring-buffer & file logger (`debug`, `info`, `warn`, `error`, `history`, `format`, `saveToFile`, `clear`)
-- **`store`** (`plugins/store.ts`) — JSON settings/document store over `prism.storage` (`get`, `set`, `patch`, `has`, `delete`, `all`, `clear`)
-- **`cache`** (`plugins/cache.ts`) — TTL key-value cache with metrics (`set`, `get`, `has`, `invalidate`, `prune`, `clear`, `stats`)
-- **`i18n`** (`plugins/i18n.ts`) — multi-locale translations with `{param}` interpolation (`load`, `setLocale`, `getLocale`, `locales`, `t`)
-- **`markdown`** (`plugins/markdown.ts`) — Markdown AST parser & native GPU `prism.ui` renderer (`parse`, `strip`, `render`)
-- **`commands`** (`plugins/commands.ts`) — command palette registry with fuzzy search & shortcuts (`register`, `unregister`, `list`, `search`, `run`)
+```bash
+npm install @prism-native/plugins
+```
+
+```ts
+import { loggerPlugin, markdownPlugin } from "@prism-native/plugins";
+// Or import individual subpath modules:
+// import "@prism-native/plugins/logger";
+```
+
+- **`logger`** (`@prism-native/plugins/logger`) — structured ring-buffer & file logger (`debug`, `info`, `warn`, `error`, `history`, `format`, `saveToFile`, `clear`)
+- **`store`** (`@prism-native/plugins/store`) — JSON settings/document store over `prism.storage` (`get`, `set`, `patch`, `has`, `delete`, `all`, `clear`)
+- **`cache`** (`@prism-native/plugins/cache`) — TTL key-value cache with metrics (`set`, `get`, `has`, `invalidate`, `prune`, `clear`, `stats`)
+- **`i18n`** (`@prism-native/plugins/i18n`) — multi-locale translations with `{param}` interpolation (`load`, `setLocale`, `getLocale`, `locales`, `t`)
+- **`markdown`** (`@prism-native/plugins/markdown`) — Markdown AST parser & native GPU `prism.ui` renderer (`parse`, `strip`, `render`)
+- **`commands`** (`@prism-native/plugins/commands`) — command palette registry with fuzzy search & shortcuts (`register`, `unregister`, `list`, `search`, `run`)
 
 ## Listing & Invoking Plugins
 

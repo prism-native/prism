@@ -33,11 +33,11 @@
     "processAllowlist": ["where", "where.exe"]
   },
   "plugins": [
-    { "name": "logger", "path": "../../plugins/logger.ts", "enabled": true },
-    { "name": "store", "path": "../../plugins/store.ts", "enabled": true },
-    { "name": "cache", "path": "../../plugins/cache.ts", "enabled": true },
-    { "name": "i18n", "path": "../../plugins/i18n.ts", "enabled": true },
-    { "name": "markdown", "path": "../../plugins/markdown.ts", "enabled": true },
-    { "name": "commands", "path": "../../plugins/commands.ts", "enabled": true }
+    { "name": "logger", "path": "../../packages/plugins/src/logger.ts", "enabled": true },
+    { "name": "store", "path": "../../packages/plugins/src/store.ts", "enabled": true },
+    { "name": "cache", "path": "../../packages/plugins/src/cache.ts", "enabled": true },
+    { "name": "i18n", "path": "../../packages/plugins/src/i18n.ts", "enabled": true },
+    { "name": "markdown", "path": "../../packages/plugins/src/markdown.ts", "enabled": true },
+    { "name": "commands", "path": "../../packages/plugins/src/commands.ts", "enabled": true }
   ]
 }
