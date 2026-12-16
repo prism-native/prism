@@ -1,0 +1,15 @@
+{
+  "name": "Prism Lossless Video Compressor",
+  "entry": "app.ts",
+  "window": {
+    "title": "Prism — Lossless Video Compressor",
+    "width": 760,
+    "height": 620
+  },
+  "permissions": {
+    "dialog": true,
+    "process": true,
+    "processAllowlist": ["ffmpeg"],
+    "shell": true
+  }
+}
