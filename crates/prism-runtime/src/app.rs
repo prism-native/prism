@@ -529,6 +529,8 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 .or_else(|| self.webview_url().ok())
                 .unwrap_or_else(|| "about:blank".to_string());
             let mut builder = WebViewBuilder::new();
+            let disable_context_menu = r#"document.addEventListener('contextmenu', (event) => event.preventDefault());"#;
+            builder = builder.with_initialization_script(disable_context_menu);
             let storage = webview_storage_snapshot(&self.state);
             let storage_script = format!(
                 r#"(() => {{

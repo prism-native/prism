@@ -10,6 +10,6 @@
     "mode": "webview",
     "devUrl": "http://localhost:5173",
     "buildDir": "dist",
-    "devtools": true
+    "devtools": false
   }
 }
