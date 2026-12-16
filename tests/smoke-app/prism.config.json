@@ -1,0 +1,12 @@
+{
+  "name": "Prism Smoke App",
+  "entry": "app.ts",
+  "window": {
+    "title": "Prism Smoke App",
+    "width": 420,
+    "height": 260
+  },
+  "permissions": {
+    "fs": true
+  }
+}

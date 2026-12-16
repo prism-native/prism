@@ -73,7 +73,10 @@ Status: partial — stable notification identity and fallback/configurable icons
 
 ### 3. Platform smoke-test harness
 
-Status: not started
+Status: implemented
+
+The GitHub Actions smoke workflow builds and launches a packaged smoke app on Windows,
+macOS, and Linux. It waits for the app-ready marker and fails on startup timeout.
 
 - Add packaged-app smoke tests for Windows, macOS, and Linux.
 - Test startup, window creation, storage, notification, shutdown, and WebView loading.
@@ -288,7 +291,7 @@ Do not equate an active network interface with internet connectivity.
 
 ### 18. Updater hardening
 
-Status: partial — signed Ed25519 manifest verification, SHA-256 release manifests, and signature-required release publishing are implemented. Staged installation, rollback, progress reporting, restart/relaunch, and update channels remain.
+Status: partial — signed Ed25519 manifest verification, SHA-256 release manifests, staged installation, health-marker rollback, restart/relaunch, and signature-required release publishing are implemented. Download progress reporting and platform-specific update channels remain.
 
 - signed manifest verification
 - artifact checksum verification

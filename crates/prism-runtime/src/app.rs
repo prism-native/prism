@@ -658,6 +658,9 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         if !self.ready_emitted {
             self.ready_emitted = true;
             self.dispatch_runtime_event("app-ready", &serde_json::json!({}));
+            if let Ok(marker) = std::env::var("PRISM_UPDATE_HEALTH_MARKER") {
+                let _ = std::fs::remove_file(marker);
+            }
         }
     }
 

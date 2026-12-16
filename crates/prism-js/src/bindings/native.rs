@@ -46,12 +46,14 @@ fn schedule_update_replacement(staged: &std::path::Path) -> Result<(), String> {
         .join("Prism")
         .join("update-replace");
     fs::create_dir_all(&script_path).map_err(|e| e.to_string())?;
+    let marker = script_path.join(format!("healthy-{}", std::process::id()));
+    fs::write(&marker, b"pending").map_err(|e| e.to_string())?;
     #[cfg(target_os = "windows")]
     {
         let script = script_path.join(format!("replace-{}.cmd", std::process::id()));
         let body = format!(
-            "@echo off\r\ntimeout /t 2 /nobreak >nul\r\ncopy /y \"{}\" \"{}\" >nul\r\nmove /y \"{}\" \"{}\" >nul\r\nstart \"\" \"{}\"\r\ndel /f /q \"%~f0\" >nul 2>&1\r\n",
-            current.display(), backup.display(), staged.display(), current.display(), current.display()
+            "@echo off\r\ntimeout /t 2 /nobreak >nul\r\ncopy /y \"{}\" \"{}\" >nul\r\nmove /y \"{}\" \"{}\" >nul\r\nset PRISM_UPDATE_HEALTH_MARKER={}\r\nstart \"\" \"{}\"\r\ntimeout /t 15 /nobreak >nul\r\nif exist \"{}\" (\r\n  copy /y \"{}\" \"{}\" >nul\r\n  del /f /q \"{}\" >nul 2>&1\r\n  start \"\" \"{}\"\r\n) else (\r\n  del /f /q \"{}\" >nul 2>&1\r\n)\r\ndel /f /q \"%~f0\" >nul 2>&1\r\n",
+            current.display(), backup.display(), staged.display(), current.display(), marker.display(), current.display(), marker.display(), backup.display(), current.display(), marker.display(), current.display(), marker.display()
         );
         fs::write(&script, body).map_err(|e| e.to_string())?;
         Command::new("cmd")
@@ -65,8 +67,8 @@ fn schedule_update_replacement(staged: &std::path::Path) -> Result<(), String> {
         use std::os::unix::fs::PermissionsExt;
         let script = script_path.join(format!("replace-{}", std::process::id()));
         let body = format!(
-            "#!/bin/sh\nsleep 2\ncp \"{}\" \"{}\"\ncp \"{}\" \"{}\"\nchmod --reference=\"{}\" \"{}\" 2>/dev/null || true\n\"{}\"\nrm -f \"$0\"\n",
-            current.display(), backup.display(), staged.display(), current.display(), backup.display(), current.display(), current.display()
+            "#!/bin/sh\nsleep 2\ncp \"{}\" \"{}\"\ncp \"{}\" \"{}\"\nchmod --reference=\"{}\" \"{}\" 2>/dev/null || true\nPRISM_UPDATE_HEALTH_MARKER=\"{}\" \"{}\" &\nsleep 15\nif [ -f \"{}\" ]; then cp \"{}\" \"{}\"; rm -f \"{}\"; \"{}\" & else rm -f \"{}\"; fi\nrm -f \"$0\"\n",
+            current.display(), backup.display(), staged.display(), current.display(), backup.display(), current.display(), marker.display(), current.display(), marker.display(), backup.display(), current.display(), marker.display(), current.display()
         );
         fs::write(&script, body).map_err(|e| e.to_string())?;
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700))
