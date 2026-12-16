@@ -39,6 +39,15 @@ prism.window.onResize((size) => log("window.onResize → " + size.width + "×" +
 prism.window.onFileDrop((path) => log("file dropped → " + path, "mint"));
 prism.app.onShortcut("Ctrl+Shift+L", () => log("app.onShortcut Ctrl+Shift+L", "cyan"));
 
+const runtimeEvents = [
+  "app-ready", "app-activate", "app-suspend", "app-resume", "app-quit",
+  "second-instance", "deep-link", "display-changed", "network-status",
+  "process-exit", "window-focus", "window-blur", "window-close-requested",
+];
+runtimeEvents.forEach((eventName) => {
+  prism.events.on(eventName, (payload) => log("events." + eventName + " -> " + JSON.stringify(payload), "cyan"));
+});
+
 prism.ui.mount(prism.ui.box({ width: "100%", height: "100%", flexDirection: "column", padding: 24, gap: 16, backgroundColor: appTheme.bg }, [
   prism.ui.box({ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, [
     prism.ui.box({ flexDirection: "column", gap: 4 }, [
@@ -57,4 +66,4 @@ prism.ui.mount(prism.ui.box({ width: "100%", height: "100%", flexDirection: "col
 ]));
 
 showPanel("ui");
-log("Prism API Showcase mounted.", "mint");
+log("Prism API Showcase mounted; capabilities -> " + JSON.stringify(prism.permissions.get()), "mint");

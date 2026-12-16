@@ -1,6 +1,9 @@
 {
   "name": "Prism API Showcase",
   "version": "0.3.0",
+  "singleInstance": true,
+  "protocols": [{ "scheme": "prismshowcase" }],
+  "fileAssociations": [{ "extensions": [".prismdemo"], "mimeType": "application/x-prismdemo" }],
   "entry": "src/app.ts",
   "window": {
     "title": "Prism API Showcase — Native Desktop Control Room",
@@ -30,7 +33,12 @@
     "http": true,
     "httpAllowlist": ["api.github.com", "example.com"],
     "process": true,
-    "processAllowlist": ["where", "where.exe"]
+    "processAllowlist": ["where", "where.exe"],
+    "shell": true,
+    "clipboard": true,
+    "notifications": true,
+    "env": true,
+    "secrets": true
   },
   "plugins": [
     { "name": "logger", "path": "../../packages/plugins/src/logger.ts", "enabled": true },
