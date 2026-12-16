@@ -28,6 +28,10 @@
     "fs": true,
     "process": false,
     "shell": false,
+    "clipboard": true,
+    "notifications": true,
+    "env": true,
+    "secrets": false,
     "processAllowlist": []
   },
   "frontend": {

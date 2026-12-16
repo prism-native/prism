@@ -321,6 +321,11 @@
         }
       },
     },
+    permissions: {
+      get() {
+        return JSON.parse(__prism_permissions());
+      },
+    },
     updater: {
       async check(manifestUrl) {
         const current = __prism_app_version();

@@ -21,42 +21,66 @@ fn notification_app_id(app_name: &str) -> String {
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     // Native OS Notifications
     let notification_app_id = notification_app_id(&state.lock().unwrap().app_name);
-    bind!(ctx, "__prism_notify", move |title: String,
-                                       body: String|
-          -> bool {
-        let mut notification = notify_rust::Notification::new();
-        #[cfg(target_os = "windows")]
-        notification.app_id(&notification_app_id);
-        notification.summary(&title).body(&body).show().is_ok()
-    });
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_notify", move |title: String,
+                                           body: String|
+              -> bool {
+            if !s.lock().unwrap().permissions.notifications {
+                return false;
+            }
+            let mut notification = notify_rust::Notification::new();
+            #[cfg(target_os = "windows")]
+            notification.app_id(&notification_app_id);
+            notification.summary(&title).body(&body).show().is_ok()
+        });
+    }
 
     // OS Keychain / Secrets
-    bind!(ctx, "__prism_secret_set", move |service: String,
-                                           key: String,
-                                           secret: String|
-          -> String {
-        match keyring::Entry::new(&service, &key).and_then(|e| e.set_password(&secret)) {
-            Ok(()) => "OK".into(),
-            Err(e) => format!("__ERR__:{e}"),
-        }
-    });
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_secret_set", move |service: String,
+                                               key: String,
+                                               secret: String|
+              -> String {
+            if !s.lock().unwrap().permissions.secrets {
+                return "__ERR__:Permission denied".into();
+            }
+            match keyring::Entry::new(&service, &key).and_then(|e| e.set_password(&secret)) {
+                Ok(()) => "OK".into(),
+                Err(e) => format!("__ERR__:{e}"),
+            }
+        });
+    }
 
-    bind!(ctx, "__prism_secret_get", move |service: String,
-                                           key: String|
-          -> String {
-        match keyring::Entry::new(&service, &key).and_then(|e| e.get_password()) {
-            Ok(pw) => format!("__VAL__:{pw}"),
-            Err(_) => String::new(),
-        }
-    });
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_secret_get", move |service: String,
+                                               key: String|
+              -> String {
+            if !s.lock().unwrap().permissions.secrets {
+                return "__ERR__:Permission denied".into();
+            }
+            match keyring::Entry::new(&service, &key).and_then(|e| e.get_password()) {
+                Ok(pw) => format!("__VAL__:{pw}"),
+                Err(_) => String::new(),
+            }
+        });
+    }
 
-    bind!(ctx, "__prism_secret_delete", move |service: String,
-                                              key: String|
-          -> bool {
-        keyring::Entry::new(&service, &key)
-            .and_then(|e| e.delete_credential())
-            .is_ok()
-    });
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_secret_delete", move |service: String,
+                                                  key: String|
+              -> bool {
+            if !s.lock().unwrap().permissions.secrets {
+                return false;
+            }
+            keyring::Entry::new(&service, &key)
+                .and_then(|e| e.delete_credential())
+                .is_ok()
+        });
+    }
 
     // System Tray
     {

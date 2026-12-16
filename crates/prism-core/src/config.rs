@@ -244,6 +244,14 @@ pub struct PermissionsConfig {
     pub process: bool,
     #[serde(default)]
     pub shell: bool,
+    #[serde(default = "default_true")]
+    pub clipboard: bool,
+    #[serde(default = "default_true")]
+    pub notifications: bool,
+    #[serde(default = "default_true")]
+    pub env: bool,
+    #[serde(default)]
+    pub secrets: bool,
     /// Optional executable allowlist. An empty list preserves the legacy "any executable" behavior.
     #[serde(default)]
     pub process_allowlist: Vec<String>,
@@ -262,6 +270,10 @@ impl Default for PermissionsConfig {
             http_allowlist: Vec::new(),
             process: false,
             shell: false,
+            clipboard: true,
+            notifications: true,
+            env: true,
+            secrets: false,
             process_allowlist: Vec::new(),
         }
     }

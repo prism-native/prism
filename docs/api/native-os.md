@@ -2,6 +2,12 @@
 
 All sensitive OS APIs are gated by `permissions` in `prism.config.json`.
 
+Applications can inspect the effective capability set at runtime:
+
+```ts
+const capabilities = prism.permissions.get();
+```
+
 ## Dialogs (`prism.dialog`) — requires `permissions.dialog: true`
 
 ```ts

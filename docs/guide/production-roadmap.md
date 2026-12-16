@@ -13,9 +13,27 @@ throughout the roadmap.
 - Require Windows, macOS, and Linux validation for every platform-facing feature.
 - Do not mark a feature complete until it has API docs, TypeScript declarations, examples, and tests.
 
+## Completed in the current release line
+
+The following roadmap work is already implemented and documented:
+
+- Opt-in WebView frontend mode with React/Vue adapters, Vite integration, production asset embedding, and `devtools: false` by default.
+- Native dialogs with confirmation, multi-file selection, and file filters.
+- Text and image clipboard APIs, persistent storage, file watching with `fs.unwatch()`, notifications, environment inspection, and safe shell helpers.
+- Typed lifecycle events across native and WebView apps, including app, window, display, network-route, process, deep-link, and second-instance events.
+- Initial single-instance support with argument forwarding and main-window focus.
+- Generated fallback app/window/tray icons plus configurable app icons.
+- Stable notification application identity derived from the app name.
+- Cargo-controlled versioning with `npm run version:bump`, package metadata synchronization, public npm configuration, and GitHub Pages documentation deployment.
+- Vite React complete todo example backed by Prism storage and flattened API documentation navigation.
+
+Items marked `partial` below have a working foundation but still need the listed production hardening or platform coverage.
+
 ## Phase 1 — Native/WebView foundation
 
 ### 1. Complete WebView native bridge
+
+Status: partial — frontend loading, storage, event delivery, and opt-in devtools policy are implemented; the complete permissioned native API bridge remains open.
 
 Expose a safe, structured IPC bridge for selected APIs:
 
@@ -45,6 +63,8 @@ Acceptance criteria:
 
 ### 2. Windows notification identity
 
+Status: partial — stable notification identity and fallback/configurable icons are implemented; packaging registration, actions, activation callbacks, and smoke tests remain.
+
 - Derive a stable AppUserModelID from app configuration.
 - Register the identity and icon for packaged apps and development runs where possible.
 - Support a configured notification icon.
@@ -52,6 +72,8 @@ Acceptance criteria:
 - Verify that Windows no longer displays the PowerShell icon for packaged Prism apps.
 
 ### 3. Platform smoke-test harness
+
+Status: not started
 
 - Add packaged-app smoke tests for Windows, macOS, and Linux.
 - Test startup, window creation, storage, notification, shutdown, and WebView loading.
@@ -61,6 +83,8 @@ Acceptance criteria:
 ## Phase 2 — Desktop lifecycle and process control
 
 ### 4. Streaming processes
+
+Status: not started — the current `prism.process.run()` API is synchronous.
 
 Add:
 
@@ -129,6 +153,8 @@ The remaining lifecycle work is covered by the platform smoke-test phase.
 
 ### 7. Display and monitor APIs
 
+Status: not started — lifecycle display-change events exist, but monitor enumeration and placement APIs do not.
+
 Add:
 
 - `prism.screen.displays()`
@@ -140,6 +166,8 @@ Display data should include bounds, work area, scale factor, name, ID, and prima
 
 ### 8. Window management
 
+Status: partial — window actions, focus/blur events, resize, positioning, and child windows exist; bounds/state queries, constraints, monitor placement, and taskbar/dock controls remain.
+
 Add:
 
 - current bounds and state
@@ -150,6 +178,8 @@ Add:
 - focus, blur, and close-request events
 
 ### 9. Environment and shell APIs
+
+Status: partial — `openPath()`, `showInFolder()`, and environment inspection are implemented. `trash()`, application lookup, and richer path helpers remain.
 
 Add:
 
@@ -200,6 +230,8 @@ Add a retained `prism.ui.canvas` primitive rather than exposing raw GPU commands
 
 ### 14. Permission system
 
+Status: partial — dialog, filesystem, HTTP, process, shell, clipboard, notifications, environment, secrets, and WebView frontend configuration gates exist, with `prism.permissions.get()` for capability inspection. Runtime permission request APIs, audit logging, and platform prompt integration remain.
+
 Expand permissions to cover:
 
 - shell
@@ -241,6 +273,8 @@ Add ZIP creation and extraction with:
 
 ### 17. Network status
 
+Status: partial — route-change events are implemented. Interface enumeration and explicit internet connectivity checks remain.
+
 Add:
 
 - online/offline status
@@ -279,6 +313,8 @@ Do not equate an active network interface with internet connectivity.
 - reproducible release artifacts
 
 ### 21. Release automation
+
+Status: partial — Cargo-driven version bumping, npm metadata synchronization, release workflow, tag/version enforcement, and documentation deployment are implemented. Platform smoke tests and publish automation remain.
 
 - Bump versions through `npm run version:bump -- patch|minor|major`.
 - Verify Cargo, npm, packaging, and generated metadata agree.

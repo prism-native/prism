@@ -108,6 +108,7 @@ declare function __prism_window_create(
 ): void;
 declare function __prism_window_close(id: string): void;
 declare function __prism_app_version(): string;
+declare function __prism_permissions(): string;
 declare function __prism_quit(): void;
 declare function __prism_plugin_list(): string;
 declare function __prism_plugin_invoke(

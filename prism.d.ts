@@ -377,6 +377,19 @@ declare const prism: {
     openPath(path: string): boolean;
     showInFolder(path: string): boolean;
   };
+  permissions: {
+    get(): {
+      dialog: boolean;
+      fs: boolean;
+      http: boolean;
+      process: boolean;
+      shell: boolean;
+      clipboard: boolean;
+      notifications: boolean;
+      env: boolean;
+      secrets: boolean;
+    };
+  };
   events: {
     on<K extends keyof PrismEventMap>(name: K, handler: (payload: PrismEventMap[K]) => void): () => void;
     on(name: string, handler: (payload: any) => void): () => void;

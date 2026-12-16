@@ -38,7 +38,11 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
     "http": true,
     "httpAllowlist": ["api.github.com"],
     "process": false,
-    "shell": false
+    "shell": false,
+    "clipboard": true,
+    "notifications": true,
+    "env": true,
+    "secrets": false
   },
   "plugins": [
     { "name": "custom-tools", "path": "./plugins/tools.ts", "enabled": true }
@@ -65,4 +69,8 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
 | `permissions.httpAllowlist` | `string[]` | `[]` | If non-empty, restricts `fetch()` to matching hostnames/subdomains. |
 | `permissions.process` | `boolean` | `false` | Enables `prism.process.run()`. |
 | `permissions.shell` | `boolean` | `false` | Enables safe OS shell helpers such as `prism.shell.openPath()` and `showInFolder()`. |
+| `permissions.clipboard` | `boolean` | `true` | Enables text and image clipboard access. |
+| `permissions.notifications` | `boolean` | `true` | Enables native notifications. |
+| `permissions.env` | `boolean` | `true` | Enables environment and process metadata inspection. |
+| `permissions.secrets` | `boolean` | `false` | Enables OS keychain/secret storage APIs. |
 | `plugins` | `PluginDeclaration[]` | `[]` | Local JS/TS plugin scripts loaded automatically before `entry`. |
