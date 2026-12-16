@@ -42,7 +42,7 @@ prism.app.onShortcut("Ctrl+Shift+L", () => log("app.onShortcut Ctrl+Shift+L", "c
 const runtimeEvents = [
   "app-ready", "app-activate", "app-suspend", "app-resume", "app-quit",
   "second-instance", "deep-link", "display-changed", "network-status",
-  "process-exit", "window-focus", "window-blur", "window-close-requested",
+  "process-exit", "notification-click", "window-focus", "window-blur", "window-close-requested",
 ];
 runtimeEvents.forEach((eventName) => {
   prism.events.on(eventName, (payload) => log("events." + eventName + " -> " + JSON.stringify(payload), "cyan"));

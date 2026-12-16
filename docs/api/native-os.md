@@ -92,6 +92,11 @@ prism.menu.popup([
 
 prism.notifications.show({ title: "Build Finished", body: "Ready in 1.2s" });
 
+// Clicking a notification emits notification-click and focuses the main window.
+prism.events.on("notification-click", ({ title, action }) => {
+  console.log("Notification opened:", title, action);
+});
+
 prism.globalShortcut.register("Ctrl+Shift+Space", () => {
   prism.window.show();
   prism.window.focus();

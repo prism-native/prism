@@ -467,7 +467,7 @@ impl PrismApp {
     }
 
     fn pump_async_events(&mut self, event_loop: &ActiveEventLoop) {
-        let (due_timers, http_results, fs_events, ws_events) = {
+        let (due_timers, http_results, fs_events, ws_events, notification_events) = {
             let guard = self.state.lock().unwrap();
             let mut q = guard.async_queue.lock().unwrap();
             (
@@ -475,6 +475,7 @@ impl PrismApp {
                 q.take_http_results(),
                 q.take_fs_events(),
                 q.take_ws_events(),
+                q.take_notification_events(),
             )
         };
 
@@ -493,6 +494,24 @@ impl PrismApp {
         }
         for ev in ws_events {
             self.js.dispatch_ws_event(&ev);
+            ran_any = true;
+        }
+        for ev in notification_events {
+            self.dispatch_runtime_event(
+                "notification-click",
+                &serde_json::json!({
+                    "title": ev.title,
+                    "body": ev.body,
+                    "action": ev.action,
+                }),
+            );
+            for managed in self.windows.values() {
+                if managed.is_main {
+                    managed.window.focus_window();
+                    break;
+                }
+            }
+            self.dispatch_runtime_event("app-activate", &serde_json::json!({}));
             ran_any = true;
         }
 

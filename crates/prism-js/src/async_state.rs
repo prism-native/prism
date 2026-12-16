@@ -26,6 +26,13 @@ pub struct FsWatchEvent {
 }
 
 #[derive(Debug, Clone)]
+pub struct NotificationEvent {
+    pub title: String,
+    pub body: String,
+    pub action: String,
+}
+
+#[derive(Debug, Clone)]
 pub enum WsEventKind {
     Open,
     Message(String),
@@ -45,6 +52,7 @@ pub struct AsyncQueue {
     http_results: Vec<HttpResult>,
     fs_events: Vec<FsWatchEvent>,
     ws_events: Vec<WsEvent>,
+    notification_events: Vec<NotificationEvent>,
     waker: Option<WakeCallback>,
 }
 
@@ -79,6 +87,7 @@ impl AsyncQueue {
         self.http_results.clear();
         self.fs_events.clear();
         self.ws_events.clear();
+        self.notification_events.clear();
     }
 
     pub fn schedule_timer(&mut self, id: u64, delay_ms: u64, repeat: bool) {
@@ -145,5 +154,14 @@ impl AsyncQueue {
 
     pub fn take_ws_events(&mut self) -> Vec<WsEvent> {
         std::mem::take(&mut self.ws_events)
+    }
+
+    pub fn push_notification_event(&mut self, ev: NotificationEvent) {
+        Self::push_bounded(&mut self.notification_events, ev);
+        self.wake();
+    }
+
+    pub fn take_notification_events(&mut self) -> Vec<NotificationEvent> {
+        std::mem::take(&mut self.notification_events)
     }
 }

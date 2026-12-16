@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use rquickjs::Ctx;
 
-use crate::{GlobalShortcutAction, SharedState, TrayAction};
+use crate::{GlobalShortcutAction, NotificationEvent, SharedState, TrayAction};
 
 fn notification_app_id(app_name: &str) -> String {
     let slug: String = app_name
@@ -32,7 +32,27 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             let mut notification = notify_rust::Notification::new();
             #[cfg(target_os = "windows")]
             notification.app_id(&notification_app_id);
-            notification.summary(&title).body(&body).show().is_ok()
+            let queue = Arc::clone(&s.lock().unwrap().async_queue);
+            match notification
+                .summary(&title)
+                .body(&body)
+                .action("default", "Open")
+                .show()
+            {
+                Ok(handle) => {
+                    std::thread::spawn(move || {
+                        handle.wait_for_action(|action| {
+                            queue.lock().unwrap().push_notification_event(NotificationEvent {
+                                title,
+                                body,
+                                action: action.to_string(),
+                            });
+                        });
+                    });
+                    true
+                }
+                Err(_) => false,
+            }
         });
     }
 
