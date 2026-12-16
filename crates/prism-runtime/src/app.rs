@@ -623,6 +623,13 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 self.sync_window_actions(event_loop);
                 self.pump_async_events(event_loop);
             }
+            PrismEvent::SecondInstance(args) => {
+                self.js.dispatch_event("second-instance", &args);
+                if let Some(window) = self.windows.values().find(|window| window.is_main) {
+                    window.window.focus_window();
+                    window.window.request_redraw();
+                }
+            }
         }
     }
 
@@ -879,6 +886,17 @@ pub fn run(app_config: PrismAppConfig) -> Result<(), String> {
     event_loop.set_control_flow(ControlFlow::Wait);
 
     let proxy = event_loop.create_proxy();
+    if app_config.config.single_instance {
+        let app_dir = app_config
+            .app_dir
+            .clone()
+            .or_else(|| std::env::current_exe().ok())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let args = std::env::args().skip(1).collect();
+        if !crate::instance::acquire(&app_config.config.name, &app_dir, args, proxy.clone())? {
+            return Ok(());
+        }
+    }
     if app_config.hot_reload {
         if let Some(path) = app_config.entry_path.clone() {
             spawn_hot_reload_watcher(path, proxy.clone());

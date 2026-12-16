@@ -88,11 +88,16 @@ Required work:
 
 ### 5. Single-instance applications
 
-- Add `prism.app.singleInstance.acquire()`.
-- Use platform-native locks and IPC.
-- Forward command-line arguments and deep links to the first instance.
-- Focus the existing window when a second instance starts.
-- Add `second-instance` events and release cleanup.
+Status: implemented (initial)
+
+- Enable with `singleInstance: true` in `prism.config.json`.
+- Use loopback IPC without adding a new crate.
+- Forward command-line arguments from later launches to the first instance.
+- Focus the existing main window when a second instance starts.
+- Emit the typed `second-instance` event through `prism.events`.
+
+Remaining hardening includes platform-native lock integration, authenticated IPC,
+collision diagnostics, and packaged cross-platform smoke tests.
 
 ### 6. Application lifecycle and events
 

@@ -327,6 +327,14 @@ impl JsEngine {
         self.eval_and_log(&format!("prism._dispatchDeepLink({escaped});"));
     }
 
+    pub fn dispatch_event<T: serde::Serialize>(&self, name: &str, payload: &T) {
+        let name = serde_json::to_string(name).unwrap_or_else(|_| "\"\"".to_string());
+        let payload = serde_json::to_string(payload).unwrap_or_else(|_| "null".to_string());
+        self.eval_and_log(&format!(
+            "globalThis.prism?.events?.emit({name}, {payload})"
+        ));
+    }
+
     pub fn dispatch_shortcut(&self, combo: &str) -> bool {
         let escaped = serde_json::to_string(combo).unwrap_or_else(|_| "\"\"".to_string());
         let script = format!("prism._dispatchShortcut({escaped})");

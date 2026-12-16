@@ -7,6 +7,7 @@ use winit::event_loop::EventLoopProxy;
 pub enum PrismEvent {
     ReloadScript,
     WakeAsync,
+    SecondInstance(Vec<String>),
 }
 
 fn is_watched_ext(path: &Path) -> bool {

@@ -42,6 +42,8 @@ pub struct PrismConfig {
     pub permissions: PermissionsConfig,
     #[serde(default)]
     pub plugins: Vec<PluginDeclaration>,
+    #[serde(default)]
+    pub single_instance: bool,
     /// Optional compatibility adapters for frontend framework-shaped code.
     #[serde(default)]
     pub frontend: FrontendConfig,
@@ -140,6 +142,7 @@ impl Default for PrismConfig {
             menu: default_menu(),
             permissions: PermissionsConfig::default(),
             plugins: Vec::new(),
+            single_instance: false,
             frontend: FrontendConfig::default(),
         }
     }

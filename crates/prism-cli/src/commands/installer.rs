@@ -124,6 +124,7 @@ pub fn generate_windows_installer(
             ..PermissionsConfig::default()
         },
         plugins: Vec::new(),
+        single_instance: false,
         frontend: Default::default(),
     };
 

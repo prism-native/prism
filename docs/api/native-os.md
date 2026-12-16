@@ -147,6 +147,27 @@ console.log(res.status, res.stdout, res.stderr);
 
 ## Window, App & Environment
 
+### Single-instance applications
+
+Set `singleInstance` to `true` in `prism.config.json` to keep one running instance.
+A later launch forwards its command-line arguments to the first instance, emits
+`second-instance`, and focuses the main window.
+
+```json
+{
+  "singleInstance": true
+}
+```
+
+```ts
+const off = prism.events.on("second-instance", (args: string[]) => {
+  console.log("Second launch arguments:", args);
+});
+```
+
+The initial implementation uses loopback IPC and does not require an additional crate.
+For packaged production releases, keep the app identity and app directory stable.
+
 ```ts
 prism.env.os();                   // "windows" | "macos" | "linux"
 prism.env.get("PATH");            // string | null
