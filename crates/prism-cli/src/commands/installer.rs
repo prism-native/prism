@@ -89,9 +89,22 @@ pub fn generate_windows_installer(
     config: &PrismConfig,
     slug: &str,
 ) -> Result<(), String> {
+    if cfg!(debug_assertions) {
+        return Err(
+            "Distributable installers must use a release Prism runtime. Run `cargo run --release -p prism-cli -- build <app> --installer`."
+                .to_string(),
+        );
+    }
     let installer_host = ensure_standalone_installer_host()?;
     let mut payload_bundle = app_bundle.clone();
-    payload_bundle.installer_runtime_bytes = Some(extract_clean_runtime_bytes(runtime_src)?);
+    let patched_app = [
+        bundle_dir.join(format!("{slug}.exe")),
+        out_root.join(format!("{slug}.exe")),
+    ]
+    .into_iter()
+    .find(|path| path.is_file())
+    .unwrap_or_else(|| runtime_src.to_path_buf());
+    payload_bundle.installer_runtime_bytes = Some(extract_clean_runtime_bytes(&patched_app)?);
     let loader = [
         bundle_dir.join("WebView2Loader.dll"),
         out_root.join("WebView2Loader.dll"),
@@ -196,9 +209,6 @@ fn ensure_standalone_installer_host() -> Result<PathBuf, String> {
         } else {
             "prism-installer"
         });
-    if executable.is_file() {
-        return Ok(executable);
-    }
     let mut command = Command::new("cargo");
     command.current_dir(&workspace).args(["build", "-p", "prism-installer"]);
     if !cfg!(debug_assertions) {

@@ -492,6 +492,13 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         i += 1;
     }
 
+    if with_installer && cfg!(debug_assertions) {
+        return Err(
+            "Distributable installers must use a release Prism runtime. Run `cargo run --release -p prism-cli -- build <app> --installer`."
+                .to_string(),
+        );
+    }
+
     let app_dir = app_dir.unwrap_or_else(resolve_default_dir);
     if !app_dir.is_dir() {
         return Err(format!(

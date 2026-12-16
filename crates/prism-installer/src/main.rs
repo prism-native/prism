@@ -54,49 +54,18 @@ fn launch(_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
 fn show_window(message: String) {
-    use winit::application::ApplicationHandler;
-    use winit::dpi::LogicalSize;
-    use winit::event::WindowEvent;
-    use winit::event_loop::{ActiveEventLoop, EventLoop};
-    use winit::window::{Window, WindowId};
-
-    struct InstallerWindow {
-        message: String,
-        window: Option<Window>,
-    }
-
-    impl ApplicationHandler for InstallerWindow {
-        fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-            if self.window.is_none() {
-                let attributes = Window::default_attributes()
-                    .with_title(format!("Prism Installer - {}", self.message))
-                    .with_inner_size(LogicalSize::new(360.0, 180.0));
-                self.window = event_loop.create_window(attributes).ok();
-            }
-        }
-
-        fn window_event(
-            &mut self,
-            event_loop: &ActiveEventLoop,
-            _window_id: WindowId,
-            event: WindowEvent,
-        ) {
-            if matches!(event, WindowEvent::CloseRequested) {
-                event_loop.exit();
-            }
-        }
-    }
-
-    let Ok(event_loop) = EventLoop::new() else { return };
-    let mut app = InstallerWindow { message, window: None };
-    let _ = event_loop.run_app(&mut app);
-}
-
-#[cfg(not(windows))]
-fn show_window(message: String) {
-    eprintln!("{message}");
+    let level = if message.starts_with("Installation failed") {
+        rfd::MessageLevel::Error
+    } else {
+        rfd::MessageLevel::Info
+    };
+    let _ = rfd::MessageDialog::new()
+        .set_title("Prism Installer")
+        .set_description(message.as_str())
+        .set_level(level)
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
 }
 
 fn main() {
@@ -107,8 +76,14 @@ fn main() {
         .ok_or_else(|| "Installer payload could not be read".to_string())
         .and_then(|bundle| {
             let app = install(&bundle)?;
-            launch(&app)?;
-            Ok(format!("Prism was installed to {}", app.display()))
+            Ok(app)
         });
-    show_window(result.unwrap_or_else(|error| format!("Installation failed: {error}")));
+    let launch_path = result.as_ref().ok().cloned();
+    show_window(match &result {
+        Ok(path) => format!("Installed to {}", path.display()),
+        Err(error) => format!("Installation failed: {error}"),
+    });
+    if let Some(path) = launch_path {
+        let _ = launch(&path);
+    }
 }
