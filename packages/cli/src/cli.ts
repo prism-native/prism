@@ -26,7 +26,6 @@ const pkg: PrismPackageJson = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 
 const ARTIFACT_MAP: Record<string, string> = {
   "win32-x64": "prism-win-x64.exe",
-  "win32-arm64": "prism-win-x64.exe",
   "darwin-arm64": "prism-macos-arm64",
   "darwin-x64": "prism-macos-x64",
   "linux-x64": "prism-linux-x64",
@@ -98,29 +97,45 @@ async function ensureBinary(): Promise<string> {
     process.exit(1);
   }
 
-  const versionUrl = `https://github.com/${repo}/releases/download/v${version}/${artifact}`;
-  const latestUrl = `https://github.com/${repo}/releases/latest/download/${artifact}`;
   console.log(`[prism] Downloading ${artifact} (v${version})...`);
 
+  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+  await downloadAsset(repo, version, artifact, cachePath);
+
+  if (process.platform === "win32") {
+    const loaderPath = path.join(path.dirname(cachePath), "WebView2Loader.dll");
+    if (!fs.existsSync(loaderPath)) {
+      await downloadAsset(repo, version, "WebView2Loader.dll", loaderPath);
+    }
+  }
+
+  return cachePath;
+}
+
+async function downloadAsset(
+  repo: string,
+  version: string,
+  artifact: string,
+  destination: string
+): Promise<void> {
+  const versionUrl = `https://github.com/${repo}/releases/download/v${version}/${artifact}`;
+  const latestUrl = `https://github.com/${repo}/releases/latest/download/${artifact}`;
   let res = await fetch(versionUrl, { redirect: "follow" });
   if (res.status === 404) {
     res = await fetch(latestUrl, { redirect: "follow" });
   }
   if (!res.ok) {
-    console.error(`[prism] Failed to download ${versionUrl} (HTTP ${res.status})`);
+    console.error(`[prism] Failed to download ${artifact} (HTTP ${res.status})`);
     process.exit(1);
   }
 
   const bytes = Buffer.from(await res.arrayBuffer());
-  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-  const tmpPath = `${cachePath}.tmp-${process.pid}`;
+  const tmpPath = `${destination}.tmp-${process.pid}`;
   fs.writeFileSync(tmpPath, bytes);
   if (process.platform !== "win32") {
     fs.chmodSync(tmpPath, 0o755);
   }
-  fs.renameSync(tmpPath, cachePath);
-
-  return cachePath;
+  fs.renameSync(tmpPath, destination);
 }
 
 async function main(): Promise<void> {

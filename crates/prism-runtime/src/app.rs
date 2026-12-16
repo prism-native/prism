@@ -1,3 +1,5 @@
+#![allow(clippy::arc_with_non_send_sync)]
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -44,18 +46,22 @@ impl PrismAppConfig {
     pub fn from_directory(dir: impl Into<PathBuf>, hot_reload: bool) -> Result<Self, String> {
         let dir = dir.into();
         let config = PrismConfig::load_from_dir(&dir)?;
-        let entry_path = dir.join(&config.entry);
+        let entry_path = if config.frontend.mode == FrontendMode::Webview {
+            None
+        } else {
+            Some(dir.join(&config.entry))
+        };
         let entry_script = if config.frontend.mode == FrontendMode::Webview {
             String::new()
         } else {
-            load_entry_script(&entry_path)?
+            load_entry_script(entry_path.as_ref().expect("native entry path is present"))?
         };
 
         Ok(Self {
             config,
             app_dir: Some(dir),
             entry_script,
-            entry_path: Some(entry_path),
+            entry_path,
             entry_module: None,
             virtual_modules: HashMap::new(),
             preload_modules: Vec::new(),

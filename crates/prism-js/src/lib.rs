@@ -215,10 +215,10 @@ impl JsEngine {
                 format!("JS module error: {e}")
             };
 
-            let declared = Module::declare(ctx.clone(), name, source).map_err(&format_err)?;
-            let (_evaluated, promise) = declared.eval().map_err(&format_err)?;
+            let declared = Module::declare(ctx.clone(), name, source).map_err(format_err)?;
+            let (_evaluated, promise) = declared.eval().map_err(format_err)?;
             let _ = ctx.drain_jobs();
-            promise.finish::<()>().map_err(&format_err)
+            promise.finish::<()>().map_err(format_err)
         });
         self.run_pending_jobs();
         res

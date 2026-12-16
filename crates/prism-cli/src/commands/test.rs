@@ -1,3 +1,5 @@
+#![allow(clippy::arc_with_non_send_sync)]
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 

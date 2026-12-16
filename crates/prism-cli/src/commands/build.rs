@@ -56,9 +56,9 @@ fn collect_virtual_modules(
                 .unwrap_or(&path)
                 .to_string_lossy();
             let vpath = normalize_virtual_path(virtual_base, &rel);
-            if !out.contains_key(&vpath) {
+            if let std::collections::hash_map::Entry::Vacant(entry) = out.entry(vpath) {
                 let compiled = load_entry_script(&path)?;
-                out.insert(vpath, compiled);
+                entry.insert(compiled);
             }
         }
     }

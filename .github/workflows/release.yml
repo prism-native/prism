@@ -64,12 +64,15 @@ jobs:
         run: |
           mkdir -p release-artifacts
           cp "${{ matrix.bin }}" "release-artifacts/${{ matrix.artifact }}"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp "target/${{ matrix.target }}/release/WebView2Loader.dll" release-artifacts/WebView2Loader.dll
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
-          path: release-artifacts/${{ matrix.artifact }}
+          path: release-artifacts/*
 
   publish:
     name: Publish GitHub Release
