@@ -31,11 +31,7 @@ fn is_bundlable_script(path: &Path) -> bool {
     )
 }
 
-fn walk_files<F, S>(
-    cur_dir: &Path,
-    should_skip_dir: F,
-    visit_file: &mut S,
-) -> Result<(), String>
+fn walk_files<F, S>(cur_dir: &Path, should_skip_dir: F, visit_file: &mut S) -> Result<(), String>
 where
     F: Fn(&Path) -> bool + Copy,
     S: FnMut(&Path) -> Result<(), String>,
@@ -172,7 +168,8 @@ pub(crate) fn build_embedded_app_bundle(
         }
     }
 
-    let (entry_script, entry_module) = if config.frontend.mode == prism_core::FrontendMode::Webview {
+    let (entry_script, entry_module) = if config.frontend.mode == prism_core::FrontendMode::Webview
+    {
         (String::new(), None)
     } else {
         let entry_vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, &config.entry);
@@ -191,8 +188,12 @@ pub(crate) fn build_embedded_app_bundle(
         .icon
         .as_ref()
         .map(|path| {
-            std::fs::read(app_dir.join(path))
-                .map_err(|e| format!("Failed to read app icon {}: {e}", app_dir.join(path).display()))
+            std::fs::read(app_dir.join(path)).map_err(|e| {
+                format!(
+                    "Failed to read app icon {}: {e}",
+                    app_dir.join(path).display()
+                )
+            })
         })
         .transpose()?;
 

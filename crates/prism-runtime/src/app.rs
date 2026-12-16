@@ -240,18 +240,14 @@ impl PrismApp {
     }
 
     fn window_icon(&self) -> Icon {
-        let bytes = self
-            .app_config
-            .icon_bytes
-            .clone()
-            .or_else(|| {
-                self.app_config
-                    .config
-                    .icon
-                    .as_ref()
-                    .and_then(|path| self.app_config.app_dir.as_ref().map(|dir| dir.join(path)))
-                    .and_then(|path| std::fs::read(path).ok())
-            });
+        let bytes = self.app_config.icon_bytes.clone().or_else(|| {
+            self.app_config
+                .config
+                .icon
+                .as_ref()
+                .and_then(|path| self.app_config.app_dir.as_ref().map(|dir| dir.join(path)))
+                .and_then(|path| std::fs::read(path).ok())
+        });
 
         if let Some(bytes) = bytes {
             if let Ok(icon) = icon_from_bytes(&bytes) {
@@ -540,7 +536,8 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 .or_else(|| self.webview_url().ok())
                 .unwrap_or_else(|| "about:blank".to_string());
             let mut builder = WebViewBuilder::new();
-            let disable_context_menu = r#"document.addEventListener('contextmenu', (event) => event.preventDefault());"#;
+            let disable_context_menu =
+                r#"document.addEventListener('contextmenu', (event) => event.preventDefault());"#;
             builder = builder.with_initialization_script(disable_context_menu);
             let storage = webview_storage_snapshot(&self.state);
             let storage_script = format!(
