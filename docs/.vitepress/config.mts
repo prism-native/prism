@@ -1,6 +1,8 @@
 import { defineConfig, type DefaultTheme } from 'vitepress';
 import { withMermaid } from 'vitepress-plugin-mermaid';
 
+declare const process: { env: Record<string, string | undefined> };
+
 const guideSidebar: DefaultTheme.SidebarItem[] = [
   { text: 'Overview', link: '/guide/' },
   {
@@ -65,7 +67,7 @@ const cliSidebar: DefaultTheme.SidebarItem[] = [
 export default withMermaid(
   defineConfig({
     title: 'Prism',
-    base: '/',
+    base: process.env.BASE_PATH || '/',
     description:
       'Zero-WebView, GPU-rendered TypeScript desktop application runtime built in Rust (wgpu + Taffy + QuickJS + OXC).',
     head: [
