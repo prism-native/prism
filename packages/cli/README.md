@@ -28,3 +28,19 @@ When run inside the Prism monorepo, `src/cli.ts` automatically detects `target/r
 node packages/cli/bin/prism.mjs --help
 node packages/cli/bin/prism.mjs dev examples/demo-app
 ```
+
+## Versioning
+
+The workspace version in the root `Cargo.toml` is the release source of truth. Bump it and
+refresh the generated package metadata with:
+
+```bash
+cd packages/cli
+npm run version:bump -- patch   # or minor / major
+```
+
+Then publish normally:
+
+```bash
+npm publish --access public
+```

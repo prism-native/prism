@@ -35,7 +35,11 @@ declare module "node:child_process" {
   export function spawnSync(
     command: string,
     args?: readonly string[],
-    options?: { stdio?: "inherit" | "pipe" | "ignore" }
+    options?: {
+      stdio?: "inherit" | "pipe" | "ignore";
+      cwd?: string;
+      shell?: boolean;
+    }
   ): { status: number | null; error?: Error };
 }
 
@@ -60,9 +64,12 @@ declare const process: {
   readonly platform: string;
   readonly arch: string;
   readonly pid: number;
+  readonly execPath: string;
   readonly argv: string[];
   readonly env: Record<string, string | undefined>;
   exit(code?: number): never;
+  cwd(): string;
+  chdir(directory: string): void;
 };
 
 declare const Buffer: {

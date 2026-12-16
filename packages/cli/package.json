@@ -26,6 +26,7 @@
   ],
   "scripts": {
     "sync-version": "node scripts/sync-version.ts",
+    "version:bump": "node scripts/bump-version.ts",
     "build": "node scripts/sync-version.ts && node scripts/build.ts",
     "prepublishOnly": "node scripts/sync-version.ts",
     "prepack": "node scripts/sync-version.ts && node scripts/build.ts"
