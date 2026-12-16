@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use muda::{Menu, MenuEvent};
 use prism_core::{ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig};
 use prism_js::{
-    frontend_modules, GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback,
-    WindowAction,
+    apply_webview_storage_message, frontend_modules, webview_storage_snapshot,
+    GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback, WindowAction,
 };
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
@@ -529,6 +529,27 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 .or_else(|| self.webview_url().ok())
                 .unwrap_or_else(|| "about:blank".to_string());
             let mut builder = WebViewBuilder::new();
+            let storage = webview_storage_snapshot(&self.state);
+            let storage_script = format!(
+                r#"(() => {{
+                    const values = {storage};
+                    globalThis.__PRISM_STORAGE = values;
+                    globalThis.prism = globalThis.prism || {{}};
+                    globalThis.prism.storage = {{
+                      get: (key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null,
+                      set: (key, value) => {{ values[key] = String(value); window.ipc.postMessage(JSON.stringify({{ op: 'set', key, value: String(value) }})); }},
+                      remove: (key) => {{ delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'remove', key }})); }},
+                      clear: () => {{ for (const key of Object.keys(values)) delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'clear' }})); }},
+                      keys: () => Object.keys(values),
+                    }};
+                }})();"#
+            );
+            builder = builder
+                .with_initialization_script(&storage_script)
+                .with_ipc_handler({
+                    let state = Arc::clone(&self.state);
+                    move |request| apply_webview_storage_message(&state, request.body())
+                });
             if !self.app_config.frontend_assets.is_empty() {
                 let assets = self.app_config.frontend_assets.clone();
                 builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {

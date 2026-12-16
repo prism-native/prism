@@ -1,6 +1,6 @@
 # Vite + React WebView example
 
-This is a normal Vite React application. Prism only supplies the native desktop window and WebView host.
+This is a normal Vite React application. Prism supplies the native desktop window, WebView host, and a browser-side `prism.storage` bridge. Todos persist between launches in Prism's per-app storage.
 
 ## Development
 

@@ -41,6 +41,42 @@ fn save_kv(path: &PathBuf, map: &HashMap<String, String>) {
     }
 }
 
+/// Returns the app's persistent key/value store for the browser WebView bridge.
+pub fn webview_storage_snapshot(state: &Arc<Mutex<SharedState>>) -> String {
+    let path = storage_file_path(&state.lock().unwrap().app_name);
+    serde_json::to_string(&load_kv(&path)).unwrap_or_else(|_| "{}".to_string())
+}
+
+/// Applies a fire-and-forget storage operation received from a WebView.
+pub fn apply_webview_storage_message(state: &Arc<Mutex<SharedState>>, message: &str) {
+    #[derive(serde::Deserialize)]
+    struct StorageMessage {
+        op: String,
+        key: Option<String>,
+        value: Option<String>,
+    }
+    let Ok(message) = serde_json::from_str::<StorageMessage>(message) else {
+        return;
+    };
+    let path = storage_file_path(&state.lock().unwrap().app_name);
+    let mut kv = load_kv(&path);
+    match message.op.as_str() {
+        "set" => {
+            if let (Some(key), Some(value)) = (message.key, message.value) {
+                kv.insert(key, value);
+            }
+        }
+        "remove" => {
+            if let Some(key) = message.key {
+                kv.remove(&key);
+            }
+        }
+        "clear" => kv.clear(),
+        _ => return,
+    }
+    save_kv(&path, &kv);
+}
+
 fn is_url_allowed(url: &str, allowlist: &[String]) -> bool {
     if allowlist.is_empty() {
         return true;

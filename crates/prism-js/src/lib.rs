@@ -12,6 +12,7 @@ use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
 use rquickjs::{Context, Module, Runtime};
 
 pub use async_state::{AsyncQueue, FsWatchEvent, HttpResult, WakeCallback, WsEvent, WsEventKind};
+pub use bindings::{apply_webview_storage_message, webview_storage_snapshot};
 pub use module_loader::normalize_virtual_path;
 pub use ts::transpile_ts;
 

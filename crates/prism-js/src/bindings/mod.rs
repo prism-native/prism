@@ -18,6 +18,8 @@ mod test;
 mod ui;
 mod ws;
 
+pub use async_os::{apply_webview_storage_message, webview_storage_snapshot};
+
 use std::sync::{Arc, Mutex};
 
 use rquickjs::Ctx;
