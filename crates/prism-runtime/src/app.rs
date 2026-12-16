@@ -1,9 +1,10 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use muda::{Menu, MenuEvent};
-use prism_core::{ElementId, PaintItem, PluginDeclaration, PrismConfig};
+use prism_core::{ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig};
 use prism_js::{
     frontend_modules, GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback,
     WindowAction,
@@ -14,6 +15,8 @@ use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::window::{Fullscreen, Theme, Window, WindowId};
+use wry::http::Response;
+use wry::{WebView, WebViewBuilder};
 
 use crate::error_overlay::show_error_overlay;
 use crate::hotkeys::GlobalHotkeyManager;
@@ -32,6 +35,7 @@ pub struct PrismAppConfig {
     pub entry_module: Option<String>,
     pub virtual_modules: HashMap<String, String>,
     pub preload_modules: Vec<String>,
+    pub frontend_assets: HashMap<String, Vec<u8>>,
     pub hot_reload: bool,
 }
 
@@ -40,7 +44,11 @@ impl PrismAppConfig {
         let dir = dir.into();
         let config = PrismConfig::load_from_dir(&dir)?;
         let entry_path = dir.join(&config.entry);
-        let entry_script = load_entry_script(&entry_path)?;
+        let entry_script = if config.frontend.mode == FrontendMode::Webview {
+            String::new()
+        } else {
+            load_entry_script(&entry_path)?
+        };
 
         Ok(Self {
             config,
@@ -50,6 +58,7 @@ impl PrismAppConfig {
             entry_module: None,
             virtual_modules: HashMap::new(),
             preload_modules: Vec::new(),
+            frontend_assets: HashMap::new(),
             hot_reload,
         })
     }
@@ -84,7 +93,8 @@ struct ManagedWindow {
     is_main: bool,
     root_id: Option<ElementId>,
     window: Arc<Window>,
-    renderer: GpuRenderer,
+    renderer: Option<GpuRenderer>,
+    _webview: Option<WebView>,
     cursor_logical: (f32, f32),
     paint_items: Vec<PaintItem>,
     _menu: Option<Menu>,
@@ -122,11 +132,8 @@ impl PrismApp {
         ) {
             virtual_modules.entry(name).or_insert(source);
         }
-        let js = JsEngine::with_virtual_modules(
-            Arc::clone(&state),
-            base_dir.clone(),
-            virtual_modules,
-        )?;
+        let js =
+            JsEngine::with_virtual_modules(Arc::clone(&state), base_dir.clone(), virtual_modules)?;
 
         for vplug in &app_config.preload_modules {
             if let Some(code) = app_config.virtual_modules.get(vplug) {
@@ -136,15 +143,14 @@ impl PrismApp {
             }
         }
 
-        let plugin_root = app_config
-            .app_dir
-            .clone()
-            .or_else(|| base_dir.clone());
+        let plugin_root = app_config.app_dir.clone().or_else(|| base_dir.clone());
         if let Some(root) = &plugin_root {
             load_configured_plugins(&js, root, &app_config.config.plugins);
         }
 
-        let eval_res = if let Some(path) = &app_config.entry_path {
+        let eval_res = if app_config.config.frontend.mode == FrontendMode::Webview {
+            Ok(())
+        } else if let Some(path) = &app_config.entry_path {
             js.eval_module(&path.display().to_string(), &app_config.entry_script)
         } else if let Some(vmod) = &app_config.entry_module {
             js.eval_module(vmod, &app_config.entry_script)
@@ -186,6 +192,40 @@ impl PrismApp {
             .entry_path
             .as_ref()
             .and_then(|p| p.parent().map(PathBuf::from))
+    }
+
+    fn webview_url(&self) -> Result<String, String> {
+        let frontend = &self.app_config.config.frontend;
+        if self.app_config.hot_reload {
+            if let Some(url) = &frontend.dev_url {
+                return Ok(url.clone());
+            }
+        }
+        let root = self
+            .app_config
+            .app_dir
+            .as_ref()
+            .ok_or("WebView production mode requires an app directory")?;
+        let index = root.join(&frontend.build_dir).join("index.html");
+        if !index.is_file() {
+            return Err(format!(
+                "WebView frontend entry not found: {} (run your frontend build first)",
+                index.display()
+            ));
+        }
+        let path = index.to_string_lossy().replace('\\', "/");
+        Ok(if path.starts_with('/') {
+            format!("file://{path}")
+        } else {
+            format!("file:///{path}")
+        })
+    }
+
+    fn embedded_frontend_url(&self) -> Option<String> {
+        self.app_config
+            .frontend_assets
+            .contains_key("index.html")
+            .then(|| "prism://frontend/index.html".to_string())
     }
 
     fn request_redraw_all(&self) {
@@ -353,7 +393,8 @@ impl PrismApp {
                         is_main: false,
                         root_id: Some(req.root_id),
                         window: win,
-                        renderer,
+                        renderer: Some(renderer),
+                        _webview: None,
                         cursor_logical: (0.0, 0.0),
                         paint_items: Vec::new(),
                         _menu: None,
@@ -448,9 +489,54 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 .expect("Failed to create native window"),
         );
         let wid = window.id();
-        let menu = build_native_menu(&window, &self.app_config.config.menu);
-        let renderer = GpuRenderer::new(Arc::clone(&window), self.asset_base_dir());
-        window.request_redraw();
+        let is_webview = self.app_config.config.frontend.mode == FrontendMode::Webview;
+        let menu = if is_webview {
+            None
+        } else {
+            build_native_menu(&window, &self.app_config.config.menu)
+        };
+        let (renderer, webview) = if is_webview {
+            let frontend = &self.app_config.config.frontend;
+            let url = self
+                .embedded_frontend_url()
+                .or_else(|| self.webview_url().ok())
+                .unwrap_or_else(|| "about:blank".to_string());
+            let mut builder = WebViewBuilder::new();
+            if !self.app_config.frontend_assets.is_empty() {
+                let assets = self.app_config.frontend_assets.clone();
+                builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {
+                    let key = request.uri().path().trim_start_matches('/');
+                    let Some(bytes) = assets.get(key) else {
+                        return Response::builder()
+                            .status(404)
+                            .body(Cow::Owned(b"Not found".to_vec()))
+                            .unwrap();
+                    };
+                    Response::builder()
+                        .header("Content-Type", frontend_content_type(key))
+                        .body(Cow::Owned(bytes.clone()))
+                        .unwrap()
+                });
+            }
+            let built = builder
+                .with_url(&url)
+                .with_devtools(frontend.devtools)
+                .build(window.as_ref())
+                .map_err(|err| format!("Failed to create WebView: {err}"));
+            match built {
+                Ok(view) => (None, Some(view)),
+                Err(err) => {
+                    eprintln!("[Prism] {err}");
+                    (None, None)
+                }
+            }
+        } else {
+            window.request_redraw();
+            (
+                Some(GpuRenderer::new(Arc::clone(&window), self.asset_base_dir())),
+                None,
+            )
+        };
 
         self.windows.insert(
             wid,
@@ -460,6 +546,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 root_id: None,
                 window,
                 renderer,
+                _webview: webview,
                 cursor_logical: (0.0, 0.0),
                 paint_items: Vec::new(),
                 _menu: menu,
@@ -507,11 +594,16 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
             WindowEvent::Resized(new_size) => {
                 let mut resized_logical = None;
                 if let Some(mw) = self.windows.get_mut(&window_id) {
-                    mw.renderer.resize(new_size.width, new_size.height);
+                    if let Some(renderer) = &mut mw.renderer {
+                        renderer.resize(new_size.width, new_size.height);
+                    }
                     mw.window.request_redraw();
                     if mw.is_main {
                         let scale = mw.window.scale_factor() as f32;
-                        resized_logical = Some((new_size.width as f32 / scale, new_size.height as f32 / scale));
+                        resized_logical = Some((
+                            new_size.width as f32 / scale,
+                            new_size.height as f32 / scale,
+                        ));
                     }
                 }
                 self.state.lock().unwrap().tree.mark_dirty();
@@ -643,13 +735,29 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 };
 
                 mw.paint_items = items;
-                mw.renderer.render(&mw.paint_items, scale);
+                if let Some(renderer) = &mut mw.renderer {
+                    renderer.render(&mw.paint_items, scale);
+                }
                 if keep_animating {
                     mw.window.request_redraw();
                 }
             }
             _ => {}
         }
+    }
+}
+
+fn frontend_content_type(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or_default() {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "woff" | "woff2" => "font/woff2",
+        _ => "application/octet-stream",
     }
 }
 

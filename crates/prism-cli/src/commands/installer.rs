@@ -20,8 +20,16 @@ fn b64_encode(bytes: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 63) as usize] as char);
         out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -124,6 +132,7 @@ pub fn generate_windows_installer(
         entry_module: None,
         modules: HashMap::new(),
         preload_modules: Vec::new(),
+        frontend_assets: HashMap::new(),
     };
 
     let setup_exe = out_root.join(format!("{slug}-{}-setup.exe", config.version));
@@ -173,7 +182,10 @@ pub fn generate_macos_dmg_script(
     );
     std::fs::write(&script_path, script)
         .map_err(|e| format!("Failed to write {}: {e}", script_path.display()))?;
-    println!("Generated macOS DMG builder script: {}", script_path.display());
+    println!(
+        "Generated macOS DMG builder script: {}",
+        script_path.display()
+    );
     Ok(())
 }
 
@@ -204,8 +216,7 @@ pub fn generate_linux_packages(
     let apprun = format!(
         "#!/usr/bin/env bash\nHERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\nexec \"$HERE/{slug}\" \"$@\"\n"
     );
-    std::fs::write(&apprun_path, apprun)
-        .map_err(|e| format!("Failed to write AppRun: {e}"))?;
+    std::fs::write(&apprun_path, apprun).map_err(|e| format!("Failed to write AppRun: {e}"))?;
 
     #[cfg(unix)]
     {
@@ -220,8 +231,7 @@ pub fn generate_linux_packages(
     let usr_bin = deb_dir.join("usr/bin");
     let usr_apps = deb_dir.join("usr/share/applications");
     for d in [&debian_meta, &usr_bin, &usr_apps] {
-        std::fs::create_dir_all(d)
-            .map_err(|e| format!("Failed to create {}: {e}", d.display()))?;
+        std::fs::create_dir_all(d).map_err(|e| format!("Failed to create {}: {e}", d.display()))?;
     }
     if bin_src.exists() {
         let deb_bin = usr_bin.join(slug);

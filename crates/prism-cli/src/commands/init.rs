@@ -6,8 +6,7 @@ const STARTER_TSCONFIG: &str = include_str!("../templates/tsconfig.template.json
 const STARTER_PRISM_DTS: &str = include_str!("../../../../prism.d.ts");
 
 pub fn execute(dir: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dir)
-        .map_err(|e| format!("Failed to create {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("Failed to create {}: {e}", dir.display()))?;
 
     let files = [
         ("prism.config.json", STARTER_CONFIG),

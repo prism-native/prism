@@ -268,7 +268,12 @@ mod tests {
 
     #[test]
     fn easing_endpoints_are_exact() {
-        for easing in [Easing::Linear, Easing::EaseOut, Easing::EaseInOut, Easing::Spring] {
+        for easing in [
+            Easing::Linear,
+            Easing::EaseOut,
+            Easing::EaseInOut,
+            Easing::Spring,
+        ] {
             assert!((easing.eval(0.0) - 0.0).abs() < 0.001);
             assert!((easing.eval(1.0) - 1.0).abs() < 0.001);
         }
@@ -288,7 +293,13 @@ mod tests {
     #[test]
     fn layout_rect_tween_interpolates_and_completes() {
         let mut anim = Animator::default();
-        anim.animate_rect(2, [0.0, 0.0, 100.0, 40.0], [50.0, 20.0, 200.0, 40.0], 2.0, Easing::EaseOut);
+        anim.animate_rect(
+            2,
+            [0.0, 0.0, 100.0, 40.0],
+            [50.0, 20.0, 200.0, 40.0],
+            2.0,
+            Easing::EaseOut,
+        );
         assert!(anim.has_active());
         assert!(anim.values_for(2).rect.is_some());
         std::thread::sleep(Duration::from_millis(6));

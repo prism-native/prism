@@ -1,0 +1,15 @@
+{
+  "name": "Prism Vite React",
+  "version": "0.1.0",
+  "window": {
+    "title": "Prism + Vite React",
+    "width": 960,
+    "height": 680
+  },
+  "frontend": {
+    "mode": "webview",
+    "devUrl": "http://localhost:5173",
+    "buildDir": "dist",
+    "devtools": true
+  }
+}

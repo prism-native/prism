@@ -53,26 +53,50 @@ pub(super) fn emit_webview_card(
         0.0,
     );
 
-    let badge_buf = shape_text(font_system, "WEBVIEW ESCAPE HATCH", 10.5 * scale, 14.0 * scale, badge_w, badge_h);
+    let badge_buf = shape_text(
+        font_system,
+        "WEBVIEW ESCAPE HATCH",
+        10.5 * scale,
+        14.0 * scale,
+        badge_w,
+        badge_h,
+    );
     scene.texts.push(ShapedText {
         buffer: badge_buf,
         left: x + pad + 10.0 * scale,
         top: y + pad + 4.0 * scale,
         bounds: intersect_text_bounds(
-            TextBounds { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 },
+            TextBounds {
+                left: x as i32,
+                top: y as i32,
+                right: (x + w) as i32,
+                bottom: (y + h) as i32,
+            },
             scissor,
         ),
         color: GlyphonColor::rgba(147, 197, 253, 255),
     });
 
     let url = item.text.as_deref().unwrap_or("about:blank");
-    let url_buf = shape_text(font_system, url, 14.0 * scale, 20.0 * scale, w - pad * 2.0, 24.0 * scale);
+    let url_buf = shape_text(
+        font_system,
+        url,
+        14.0 * scale,
+        20.0 * scale,
+        w - pad * 2.0,
+        24.0 * scale,
+    );
     scene.texts.push(ShapedText {
         buffer: url_buf,
         left: x + pad,
         top: y + pad + badge_h + 10.0 * scale,
         bounds: intersect_text_bounds(
-            TextBounds { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 },
+            TextBounds {
+                left: x as i32,
+                top: y as i32,
+                right: (x + w) as i32,
+                bottom: (y + h) as i32,
+            },
             scissor,
         ),
         color: GlyphonColor::rgba(248, 250, 252, 255),
@@ -91,7 +115,12 @@ pub(super) fn emit_webview_card(
         left: x + pad,
         top: y + pad + badge_h + 34.0 * scale,
         bounds: intersect_text_bounds(
-            TextBounds { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 },
+            TextBounds {
+                left: x as i32,
+                top: y as i32,
+                right: (x + w) as i32,
+                bottom: (y + h) as i32,
+            },
             scissor,
         ),
         color: GlyphonColor::rgba(148, 163, 184, 255),

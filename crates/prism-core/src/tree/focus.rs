@@ -23,7 +23,11 @@ impl UiTree {
     }
 
     pub fn toggle_dropdown(&mut self, id: ElementId) {
-        let currently_open = self.nodes.get(&id).map(|n| n.dropdown_open).unwrap_or(false);
+        let currently_open = self
+            .nodes
+            .get(&id)
+            .map(|n| n.dropdown_open)
+            .unwrap_or(false);
         self.close_all_dropdowns();
         if let Some(node) = self.nodes.get_mut(&id) {
             node.dropdown_open = !currently_open;
@@ -122,8 +126,13 @@ impl UiTree {
                         if ms > 0.0 {
                             let from = node.style.resolved_background(prev == Some(changed_id));
                             let to = node.style.resolved_background(id == Some(changed_id));
-                            self.animator
-                                .animate_bg_color(changed_id, from, to, ms, Easing::EaseOut);
+                            self.animator.animate_bg_color(
+                                changed_id,
+                                from,
+                                to,
+                                ms,
+                                Easing::EaseOut,
+                            );
                         }
                     }
                 }

@@ -105,7 +105,9 @@ pub fn handle_keyboard(
         Key::Named(NamedKey::ArrowLeft) => {
             let focused = {
                 let g = state.lock().unwrap();
-                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+                g.tree
+                    .focused()
+                    .and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, NodeKind::Slider)) = focused {
                 let stepped = state.lock().unwrap().tree.step_slider(id, -1.0);
@@ -120,7 +122,9 @@ pub fn handle_keyboard(
         Key::Named(NamedKey::ArrowRight) => {
             let focused = {
                 let g = state.lock().unwrap();
-                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+                g.tree
+                    .focused()
+                    .and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, NodeKind::Slider)) = focused {
                 let stepped = state.lock().unwrap().tree.step_slider(id, 1.0);
@@ -135,7 +139,9 @@ pub fn handle_keyboard(
         Key::Named(NamedKey::ArrowUp) => {
             let focused = {
                 let g = state.lock().unwrap();
-                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+                g.tree
+                    .focused()
+                    .and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, NodeKind::Select)) = focused {
                 let stepped = state.lock().unwrap().tree.step_select(id, -1);
@@ -148,7 +154,9 @@ pub fn handle_keyboard(
         Key::Named(NamedKey::ArrowDown) => {
             let focused = {
                 let g = state.lock().unwrap();
-                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+                g.tree
+                    .focused()
+                    .and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             if let Some((id, NodeKind::Select)) = focused {
                 let stepped = state.lock().unwrap().tree.step_select(id, 1);
@@ -161,7 +169,9 @@ pub fn handle_keyboard(
         Key::Named(NamedKey::Space) => {
             let focused = {
                 let g = state.lock().unwrap();
-                g.tree.focused().and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
+                g.tree
+                    .focused()
+                    .and_then(|id| g.tree.node_kind(id).map(|k| (id, k)))
             };
             match focused {
                 Some((id, NodeKind::Button)) => {

@@ -43,7 +43,7 @@ fn collect_virtual_modules(
         let name = entry.file_name();
         if matches!(
             name.to_string_lossy().as_ref(),
-            "dist" | "target" | "node_modules" | ".git" | ".DS_Store"
+            "target" | "node_modules" | ".git" | ".DS_Store"
         ) {
             continue;
         }
@@ -65,15 +65,54 @@ fn collect_virtual_modules(
     Ok(())
 }
 
+fn collect_frontend_assets(
+    root_dir: &Path,
+    cur_dir: &Path,
+    out: &mut HashMap<String, Vec<u8>>,
+) -> Result<(), String> {
+    let entries = std::fs::read_dir(cur_dir)
+        .map_err(|e| format!("Failed to read {}: {e}", cur_dir.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_frontend_assets(root_dir, &path, out)?;
+        } else if path.is_file() {
+            let rel = path
+                .strip_prefix(root_dir)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.insert(
+                rel,
+                std::fs::read(&path).map_err(|e| {
+                    format!("Failed to read frontend asset {}: {e}", path.display())
+                })?,
+            );
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn build_embedded_app_bundle(
     app_dir: &Path,
     config: &PrismConfig,
 ) -> Result<EmbeddedAppBundle, String> {
     let mut modules = HashMap::new();
+    let mut frontend_assets = HashMap::new();
     for (name, source) in frontend_modules(&config.frontend.adapters, config.frontend.enabled) {
         modules.insert(name, source);
     }
     collect_virtual_modules(app_dir, VIRTUAL_APP_ROOT, app_dir, &mut modules)?;
+    if config.frontend.mode == prism_core::FrontendMode::Webview {
+        let frontend_dir = app_dir.join(&config.frontend.build_dir);
+        if !frontend_dir.is_dir() {
+            return Err(format!(
+                "WebView frontend build directory not found: {}",
+                frontend_dir.display()
+            ));
+        }
+        collect_frontend_assets(&frontend_dir, &frontend_dir, &mut frontend_assets)?;
+    }
 
     let canon_app = std::fs::canonicalize(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());
     let mut cur: Option<&Path> = Some(&canon_app);
@@ -119,23 +158,29 @@ pub(crate) fn build_embedded_app_bundle(
         }
     }
 
-    let entry_vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, &config.entry);
-    let entry_script = match modules.get(&entry_vpath) {
-        Some(code) => code.clone(),
-        None => {
-            let entry_path = app_dir.join(&config.entry);
-            let compiled = load_entry_script(&entry_path)?;
-            modules.insert(entry_vpath.clone(), compiled.clone());
-            compiled
-        }
+    let (entry_script, entry_module) = if config.frontend.mode == prism_core::FrontendMode::Webview {
+        (String::new(), None)
+    } else {
+        let entry_vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, &config.entry);
+        let entry_script = match modules.get(&entry_vpath) {
+            Some(code) => code.clone(),
+            None => {
+                let entry_path = app_dir.join(&config.entry);
+                let compiled = load_entry_script(&entry_path)?;
+                modules.insert(entry_vpath.clone(), compiled.clone());
+                compiled
+            }
+        };
+        (entry_script, Some(entry_vpath))
     };
 
     Ok(EmbeddedAppBundle {
         config: config.clone(),
         entry_script,
-        entry_module: Some(entry_vpath),
+        entry_module,
         modules,
         preload_modules,
+        frontend_assets,
     })
 }
 
@@ -208,7 +253,11 @@ fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
             copy_app_assets(&path, &target)?;
         } else if path.is_file() {
             std::fs::copy(&path, &target).map_err(|e| {
-                format!("Failed to copy {} -> {}: {e}", path.display(), target.display())
+                format!(
+                    "Failed to copy {} -> {}: {e}",
+                    path.display(),
+                    target.display()
+                )
             })?;
         }
     }
@@ -275,9 +324,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             }
             "--out" => {
                 i += 1;
-                out_dir = Some(PathBuf::from(
-                    args.get(i).ok_or("Missing value for --out")?,
-                ));
+                out_dir = Some(PathBuf::from(args.get(i).ok_or("Missing value for --out")?));
             }
             other if !other.starts_with("--") && app_dir.is_none() => {
                 app_dir = Some(PathBuf::from(other));
@@ -340,7 +387,10 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             let _ = std::fs::set_permissions(&out_exe, std::fs::Permissions::from_mode(0o755));
         }
 
-        println!("Built self-contained single-file executable: {}", out_exe.display());
+        println!(
+            "Built self-contained single-file executable: {}",
+            out_exe.display()
+        );
         return Ok(());
     }
 
@@ -386,8 +436,11 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                 let _ = std::fs::set_permissions(&bin_dst, std::fs::Permissions::from_mode(0o755));
             }
 
-            std::fs::write(contents.join("Info.plist"), render_macos_plist(&config.name, &slug))
-                .map_err(|e| format!("Failed to write Info.plist: {e}"))?;
+            std::fs::write(
+                contents.join("Info.plist"),
+                render_macos_plist(&config.name, &slug),
+            )
+            .map_err(|e| format!("Failed to write Info.plist: {e}"))?;
 
             println!("Built macOS .app bundle: {}", app_bundle.display());
             if with_installer {

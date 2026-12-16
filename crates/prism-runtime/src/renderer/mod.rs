@@ -5,7 +5,9 @@ mod widgets;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use glyphon::{Cache, FontSystem, Resolution, SwashCache, TextArea, TextAtlas, TextRenderer, Viewport};
+use glyphon::{
+    Cache, FontSystem, Resolution, SwashCache, TextArea, TextAtlas, TextRenderer, Viewport,
+};
 use prism_core::PaintItem;
 use winit::window::Window;
 
@@ -47,12 +49,10 @@ impl GpuRenderer {
         }))
         .expect("Failed to find a suitable GPU adapter");
 
-        let (device, queue) = pollster::block_on(adapter.request_device(
-            &wgpu::DeviceDescriptor {
-                label: Some("prism-device"),
-                ..Default::default()
-            },
-        ))
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("prism-device"),
+            ..Default::default()
+        }))
         .expect("Failed to create wgpu device");
 
         let surface_caps = surface.get_capabilities(&adapter);
@@ -112,7 +112,8 @@ impl GpuRenderer {
         self.config.width = width;
         self.config.height = height;
         self.surface.configure(&self.device, &self.config);
-        self.quad_pipeline.update_viewport(&self.queue, width, height);
+        self.quad_pipeline
+            .update_viewport(&self.queue, width, height);
         self.viewport
             .update(&self.queue, Resolution { width, height });
     }

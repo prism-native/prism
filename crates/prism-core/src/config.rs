@@ -6,10 +6,20 @@ use serde::{Deserialize, Serialize};
 pub fn slugify(name: &str, fallback: &str) -> String {
     let slug: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
         .collect();
     let trimmed = slug.trim_matches('-');
-    if trimmed.is_empty() { fallback.to_string() } else { trimmed.to_string() }
+    if trimmed.is_empty() {
+        fallback.to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,17 +47,52 @@ pub struct PrismConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrontendConfig {
+    /// `native` uses Prism's GPU renderer; `webview` hosts a normal browser app.
+    #[serde(default)]
+    pub mode: FrontendMode,
     /// Framework adapters are opt-in so the base SDK stays unchanged.
     #[serde(default)]
     pub enabled: bool,
     /// Supported values are `react` and `vue`.
     #[serde(default)]
     pub adapters: Vec<String>,
+    /// Vite/webpack development URL used by `prism dev` in webview mode.
+    #[serde(default)]
+    pub dev_url: Option<String>,
+    /// Directory containing the production frontend index.html.
+    #[serde(default = "default_frontend_build_dir")]
+    pub build_dir: String,
+    #[serde(default)]
+    pub devtools: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FrontendMode {
+    Native,
+    Webview,
+}
+
+impl Default for FrontendMode {
+    fn default() -> Self {
+        Self::Native
+    }
+}
+
+fn default_frontend_build_dir() -> String {
+    "dist".to_string()
 }
 
 impl Default for FrontendConfig {
     fn default() -> Self {
-        Self { enabled: false, adapters: Vec::new() }
+        Self {
+            mode: FrontendMode::Native,
+            enabled: false,
+            adapters: Vec::new(),
+            dev_url: None,
+            build_dir: default_frontend_build_dir(),
+            devtools: false,
+        }
     }
 }
 

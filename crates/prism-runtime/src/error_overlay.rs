@@ -80,7 +80,10 @@ pub fn show_error_overlay(tree: &mut UiTree, source_label: &str, error_message: 
             color: Some("#94a3b8".to_string()),
             ..Default::default()
         },
-        Some("Fix the error in your script and save — Prism dev will hot-reload automatically.".to_string()),
+        Some(
+            "Fix the error in your script and save — Prism dev will hot-reload automatically."
+                .to_string(),
+        ),
     );
 
     tree.append_child(root, badge);

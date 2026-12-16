@@ -48,7 +48,12 @@ impl PluginRegistry {
         out
     }
 
-    pub fn invoke(&self, plugin_name: &str, command: &str, payload: Value) -> Result<Value, String> {
+    pub fn invoke(
+        &self,
+        plugin_name: &str,
+        command: &str,
+        payload: Value,
+    ) -> Result<Value, String> {
         let plugin = self
             .plugins
             .get(plugin_name)

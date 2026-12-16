@@ -34,10 +34,7 @@ pub fn default_role_for_kind(kind: NodeKind) -> &'static str {
 }
 
 pub fn build_a11y_tree(tree: &UiTree) -> Vec<A11yNode> {
-    tree.paint_items()
-        .iter()
-        .map(paint_item_to_a11y)
-        .collect()
+    tree.paint_items().iter().map(paint_item_to_a11y).collect()
 }
 
 fn paint_item_to_a11y(item: &PaintItem) -> A11yNode {
@@ -48,7 +45,8 @@ fn paint_item_to_a11y(item: &PaintItem) -> A11yNode {
         .or_else(|| item.text.clone())
         .or_else(|| item.placeholder.clone());
 
-    let checked = matches!(item.kind, NodeKind::Checkbox | NodeKind::Switch).then_some(item.checked);
+    let checked =
+        matches!(item.kind, NodeKind::Checkbox | NodeKind::Switch).then_some(item.checked);
     let value = matches!(item.kind, NodeKind::Slider | NodeKind::Progress).then_some(item.value);
 
     A11yNode {

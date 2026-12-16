@@ -2,7 +2,9 @@ mod controls;
 mod media;
 mod text_input;
 
-use glyphon::{Attrs, Buffer, Color as GlyphonColor, Family, FontSystem, Metrics, Shaping, TextBounds};
+use glyphon::{
+    Attrs, Buffer, Color as GlyphonColor, Family, FontSystem, Metrics, Shaping, TextBounds,
+};
 use prism_core::{Color, NodeKind, PaintItem};
 
 use crate::renderer::image::ImageDraw;
@@ -95,23 +97,73 @@ pub fn build_scene(
         }
 
         match item.kind {
-            NodeKind::Checkbox => controls::emit_checkbox(item, x, y, w, h, scale, scissor, font_system, &mut scene),
-            NodeKind::Switch => controls::emit_switch(item, x, y, w, h, scale, scissor, font_system, &mut scene),
-            NodeKind::Slider => controls::emit_slider(item, x, y, w, h, scale, scissor, &mut scene.quads),
-            NodeKind::Progress => controls::emit_progress(item, x, y, w, h, scale, scissor, &mut scene.quads),
-            NodeKind::Select => controls::emit_select(item, x, y, w, h, scale, scissor, full_scissor, font_system, &mut scene),
-            NodeKind::Input | NodeKind::Textarea => text_input::emit_text_editor(item, x, y, w, h, scale, scissor, font_system, &mut scene),
-            NodeKind::Scroll => media::emit_scrollbar(item, x, y, w, h, scale, scissor, &mut scene.quads),
-            NodeKind::Image => media::emit_image(item, x, y, w, h, scale, scissor, &mut scene.images),
-            NodeKind::WebView => media::emit_webview_card(item, x, y, w, h, scale, scissor, font_system, &mut scene),
-            _ => text_input::emit_generic_text(item, x, y, w, h, scale, scissor, font_system, &mut scene.texts),
+            NodeKind::Checkbox => {
+                controls::emit_checkbox(item, x, y, w, h, scale, scissor, font_system, &mut scene)
+            }
+            NodeKind::Switch => {
+                controls::emit_switch(item, x, y, w, h, scale, scissor, font_system, &mut scene)
+            }
+            NodeKind::Slider => {
+                controls::emit_slider(item, x, y, w, h, scale, scissor, &mut scene.quads)
+            }
+            NodeKind::Progress => {
+                controls::emit_progress(item, x, y, w, h, scale, scissor, &mut scene.quads)
+            }
+            NodeKind::Select => controls::emit_select(
+                item,
+                x,
+                y,
+                w,
+                h,
+                scale,
+                scissor,
+                full_scissor,
+                font_system,
+                &mut scene,
+            ),
+            NodeKind::Input | NodeKind::Textarea => text_input::emit_text_editor(
+                item,
+                x,
+                y,
+                w,
+                h,
+                scale,
+                scissor,
+                font_system,
+                &mut scene,
+            ),
+            NodeKind::Scroll => {
+                media::emit_scrollbar(item, x, y, w, h, scale, scissor, &mut scene.quads)
+            }
+            NodeKind::Image => {
+                media::emit_image(item, x, y, w, h, scale, scissor, &mut scene.images)
+            }
+            NodeKind::WebView => {
+                media::emit_webview_card(item, x, y, w, h, scale, scissor, font_system, &mut scene)
+            }
+            _ => text_input::emit_generic_text(
+                item,
+                x,
+                y,
+                w,
+                h,
+                scale,
+                scissor,
+                font_system,
+                &mut scene.texts,
+            ),
         }
     }
 
     scene
 }
 
-pub(super) fn resolve_scissor(clip_rect: Option<[f32; 4]>, scale: f32, max_w: u32, max_h: u32) -> [u32; 4] {
+pub(super) fn resolve_scissor(
+    clip_rect: Option<[f32; 4]>,
+    scale: f32,
+    max_w: u32,
+    max_h: u32,
+) -> [u32; 4] {
     match clip_rect {
         None => [0, 0, max_w, max_h],
         Some(c) => {
@@ -142,7 +194,11 @@ pub(super) fn shape_text(
     height: f32,
 ) -> Buffer {
     let mut buffer = Buffer::new(font_system, Metrics::new(font_size, line_height));
-    buffer.set_size(font_system, Some(width.max(1.0)), Some(height.max(line_height)));
+    buffer.set_size(
+        font_system,
+        Some(width.max(1.0)),
+        Some(height.max(line_height)),
+    );
     buffer.set_text(
         font_system,
         text,
@@ -163,6 +219,13 @@ pub(super) fn measure_line_width(
     if text.is_empty() {
         return 0.0;
     }
-    let buf = shape_text(font_system, text, font_size, line_height, 10000.0, line_height);
+    let buf = shape_text(
+        font_system,
+        text,
+        font_size,
+        line_height,
+        10000.0,
+        line_height,
+    );
     buf.layout_runs().map(|r| r.line_w).fold(0.0_f32, f32::max)
 }

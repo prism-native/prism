@@ -283,13 +283,25 @@ impl UiTree {
         let easing = Easing::from_str_name(easing_name);
         if let Some(tx) = translate_x {
             let default_from = node.style.translate_x.unwrap_or(0.0);
-            self.animator
-                .animate_scalar(id, AnimProp::TranslateX, default_from, tx, duration_ms, easing);
+            self.animator.animate_scalar(
+                id,
+                AnimProp::TranslateX,
+                default_from,
+                tx,
+                duration_ms,
+                easing,
+            );
         }
         if let Some(ty) = translate_y {
             let default_from = node.style.translate_y.unwrap_or(0.0);
-            self.animator
-                .animate_scalar(id, AnimProp::TranslateY, default_from, ty, duration_ms, easing);
+            self.animator.animate_scalar(
+                id,
+                AnimProp::TranslateY,
+                default_from,
+                ty,
+                duration_ms,
+                easing,
+            );
         }
         if let Some(op) = opacity {
             let default_from = node.style.resolved_opacity();

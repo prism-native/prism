@@ -6,7 +6,6 @@ use serde_json::Value;
 use crate::SharedState;
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_plugin_list", move || -> String {
@@ -17,18 +16,17 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(ctx, 
-            "__prism_plugin_invoke",
-            move |plugin_name: String, command: String, payload_json: String| -> String {
-                let payload: Value =
-                    serde_json::from_str(&payload_json).unwrap_or(Value::Null);
-                let guard = s.lock().unwrap();
-                match guard.plugins.invoke(&plugin_name, &command, payload) {
-                    Ok(val) => serde_json::json!({ "ok": true, "value": val }).to_string(),
-                    Err(err) => serde_json::json!({ "ok": false, "error": err }).to_string(),
-                }
+        bind!(ctx, "__prism_plugin_invoke", move |plugin_name: String,
+                                                  command: String,
+                                                  payload_json: String|
+              -> String {
+            let payload: Value = serde_json::from_str(&payload_json).unwrap_or(Value::Null);
+            let guard = s.lock().unwrap();
+            match guard.plugins.invoke(&plugin_name, &command, payload) {
+                Ok(val) => serde_json::json!({ "ok": true, "value": val }).to_string(),
+                Err(err) => serde_json::json!({ "ok": false, "error": err }).to_string(),
             }
-        );
+        });
     }
 
     Ok(())

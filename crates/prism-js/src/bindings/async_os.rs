@@ -17,7 +17,12 @@ fn storage_file_path(app_name: &str) -> PathBuf {
 }
 
 fn http_error(id: u64, msg: String) -> HttpResult {
-    HttpResult { id, status: 0, body: String::new(), error: Some(msg) }
+    HttpResult {
+        id,
+        status: 0,
+        body: String::new(),
+        error: Some(msg),
+    }
 }
 
 fn load_kv(path: &PathBuf) -> HashMap<String, String> {
@@ -59,11 +64,11 @@ fn is_url_allowed(url: &str, allowlist: &[String]) -> bool {
 }
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-
     // Timers
     {
         let s = Arc::clone(state);
-        bind!(ctx, 
+        bind!(
+            ctx,
             "__prism_schedule_timer",
             move |id: f64, delay_ms: f64, repeat: bool| {
                 s.lock()
@@ -91,7 +96,8 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     // Non-blocking HTTP fetch
     {
         let s = Arc::clone(state);
-        bind!(ctx, 
+        bind!(
+            ctx,
             "__prism_http_request",
             move |req_id: f64, url: String, method: String, headers_json: String, body: String| {
                 let id = req_id as u64;
@@ -171,12 +177,16 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(ctx, "__prism_storage_set", move |key: String, value: String| {
-            let path = storage_file_path(&s.lock().unwrap().app_name);
-            let mut kv = load_kv(&path);
-            kv.insert(key, value);
-            save_kv(&path, &kv);
-        });
+        bind!(
+            ctx,
+            "__prism_storage_set",
+            move |key: String, value: String| {
+                let path = storage_file_path(&s.lock().unwrap().app_name);
+                let mut kv = load_kv(&path);
+                kv.insert(key, value);
+                save_kv(&path, &kv);
+            }
+        );
     }
 
     {
@@ -209,43 +219,45 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     // Permission-gated Process Execution
     {
         let s = Arc::clone(state);
-        bind!(ctx, 
-            "__prism_process_run",
-            move |cmd: String, args_json: String| -> String {
-                let policy = {
-                    let guard = s.lock().unwrap();
-                    (guard.permissions.process, guard.permissions.process_allowlist.clone())
+        bind!(ctx, "__prism_process_run", move |cmd: String,
+                                                args_json: String|
+              -> String {
+            let policy = {
+                let guard = s.lock().unwrap();
+                (
+                    guard.permissions.process,
+                    guard.permissions.process_allowlist.clone(),
+                )
+            };
+            let allowed =
+                policy.0 && (policy.1.is_empty() || policy.1.iter().any(|allowed| allowed == &cmd));
+            if !allowed {
+                let reason = if policy.0 {
+                    format!("executable '{cmd}' is not in permissions.processAllowlist")
+                } else {
+                    "enable permissions.process in prism.config.json".to_string()
                 };
-                let allowed = policy.0
-                    && (policy.1.is_empty() || policy.1.iter().any(|allowed| allowed == &cmd));
-                if !allowed {
-                    let reason = if policy.0 {
-                        format!("executable '{cmd}' is not in permissions.processAllowlist")
-                    } else {
-                        "enable permissions.process in prism.config.json".to_string()
-                    };
-                    return format!("__ERR__:Permission denied: {reason}");
-                }
-                let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
-                let mut command = Command::new(&cmd);
-                command.args(&args);
-                #[cfg(target_os = "windows")]
-                {
-                    use std::os::windows::process::CommandExt;
-                    const CREATE_NO_WINDOW: u32 = 0x08000000;
-                    command.creation_flags(CREATE_NO_WINDOW);
-                }
-                match command.output() {
-                    Ok(out) => serde_json::json!({
-                        "status": out.status.code().unwrap_or(-1),
-                        "stdout": String::from_utf8_lossy(&out.stdout),
-                        "stderr": String::from_utf8_lossy(&out.stderr),
-                    })
-                    .to_string(),
-                    Err(e) => format!("__ERR__:{e}"),
-                }
+                return format!("__ERR__:Permission denied: {reason}");
             }
-        );
+            let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
+            let mut command = Command::new(&cmd);
+            command.args(&args);
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x08000000;
+                command.creation_flags(CREATE_NO_WINDOW);
+            }
+            match command.output() {
+                Ok(out) => serde_json::json!({
+                    "status": out.status.code().unwrap_or(-1),
+                    "stdout": String::from_utf8_lossy(&out.stdout),
+                    "stderr": String::from_utf8_lossy(&out.stderr),
+                })
+                .to_string(),
+                Err(e) => format!("__ERR__:{e}"),
+            }
+        });
     }
 
     Ok(())

@@ -37,7 +37,6 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
     let dbs: Arc<Mutex<HashMap<u64, Connection>>> = Arc::new(Mutex::new(HashMap::new()));
     let next_id: Arc<Mutex<u64>> = Arc::new(Mutex::new(1));
 
-
     {
         let dbs = Arc::clone(&dbs);
         let next_id = Arc::clone(&next_id);
@@ -62,63 +61,63 @@ pub fn register(ctx: &Ctx<'_>, _state: &Arc<Mutex<SharedState>>) -> Result<(), S
 
     {
         let dbs = Arc::clone(&dbs);
-        bind!(ctx, 
-            "__prism_db_execute",
-            move |db_id: f64, sql: String, params_json: String| -> String {
-                let params: Vec<SqlVal> = serde_json::from_str::<Vec<JsonVal>>(&params_json)
-                    .unwrap_or_default()
-                    .iter()
-                    .map(json_to_sql)
-                    .collect();
-                let guard = dbs.lock().unwrap();
-                let Some(conn) = guard.get(&(db_id as u64)) else {
-                    return "__ERR__:Invalid database handle".into();
-                };
-                match conn.execute(&sql, rusqlite::params_from_iter(params)) {
-                    Ok(n) => n.to_string(),
-                    Err(e) => format!("__ERR__:{e}"),
-                }
+        bind!(ctx, "__prism_db_execute", move |db_id: f64,
+                                               sql: String,
+                                               params_json: String|
+              -> String {
+            let params: Vec<SqlVal> = serde_json::from_str::<Vec<JsonVal>>(&params_json)
+                .unwrap_or_default()
+                .iter()
+                .map(json_to_sql)
+                .collect();
+            let guard = dbs.lock().unwrap();
+            let Some(conn) = guard.get(&(db_id as u64)) else {
+                return "__ERR__:Invalid database handle".into();
+            };
+            match conn.execute(&sql, rusqlite::params_from_iter(params)) {
+                Ok(n) => n.to_string(),
+                Err(e) => format!("__ERR__:{e}"),
             }
-        );
+        });
     }
 
     {
         let dbs = Arc::clone(&dbs);
-        bind!(ctx, 
-            "__prism_db_query",
-            move |db_id: f64, sql: String, params_json: String| -> String {
-                let params: Vec<SqlVal> = serde_json::from_str::<Vec<JsonVal>>(&params_json)
-                    .unwrap_or_default()
-                    .iter()
-                    .map(json_to_sql)
-                    .collect();
-                let guard = dbs.lock().unwrap();
-                let Some(conn) = guard.get(&(db_id as u64)) else {
-                    return "__ERR__:Invalid database handle".into();
-                };
-                let mut stmt = match conn.prepare(&sql) {
-                    Ok(s) => s,
-                    Err(e) => return format!("__ERR__:{e}"),
-                };
-                let col_names: Vec<String> = stmt.column_names().map(String::from).collect();
-                let rows_iter = match stmt.query_map(rusqlite::params_from_iter(params), |row| {
-                    let mut obj = Map::new();
-                    for (idx, name) in col_names.iter().enumerate() {
-                        let val = row
-                            .get_ref(idx)
-                            .map(sql_ref_to_json)
-                            .unwrap_or(JsonVal::Null);
-                        obj.insert(name.clone(), val);
-                    }
-                    Ok(JsonVal::Object(obj))
-                }) {
-                    Ok(r) => r,
-                    Err(e) => return format!("__ERR__:{e}"),
-                };
-                let rows: Vec<JsonVal> = rows_iter.flatten().collect();
-                serde_json::to_string(&rows).unwrap_or_else(|_| "[]".into())
-            }
-        );
+        bind!(ctx, "__prism_db_query", move |db_id: f64,
+                                             sql: String,
+                                             params_json: String|
+              -> String {
+            let params: Vec<SqlVal> = serde_json::from_str::<Vec<JsonVal>>(&params_json)
+                .unwrap_or_default()
+                .iter()
+                .map(json_to_sql)
+                .collect();
+            let guard = dbs.lock().unwrap();
+            let Some(conn) = guard.get(&(db_id as u64)) else {
+                return "__ERR__:Invalid database handle".into();
+            };
+            let mut stmt = match conn.prepare(&sql) {
+                Ok(s) => s,
+                Err(e) => return format!("__ERR__:{e}"),
+            };
+            let col_names: Vec<String> = stmt.column_names().map(String::from).collect();
+            let rows_iter = match stmt.query_map(rusqlite::params_from_iter(params), |row| {
+                let mut obj = Map::new();
+                for (idx, name) in col_names.iter().enumerate() {
+                    let val = row
+                        .get_ref(idx)
+                        .map(sql_ref_to_json)
+                        .unwrap_or(JsonVal::Null);
+                    obj.insert(name.clone(), val);
+                }
+                Ok(JsonVal::Object(obj))
+            }) {
+                Ok(r) => r,
+                Err(e) => return format!("__ERR__:{e}"),
+            };
+            let rows: Vec<JsonVal> = rows_iter.flatten().collect();
+            serde_json::to_string(&rows).unwrap_or_else(|_| "[]".into())
+        });
     }
 
     {

@@ -42,10 +42,7 @@ impl PrismPlugin for SystemPlugin {
                 }))
             }
             "uptimeMs" => {
-                let ms = START_TIME
-                    .get_or_init(Instant::now)
-                    .elapsed()
-                    .as_millis() as u64;
+                let ms = START_TIME.get_or_init(Instant::now).elapsed().as_millis() as u64;
                 Ok(json!(ms))
             }
             _ => Err(format!("Unknown system plugin command: {command}")),

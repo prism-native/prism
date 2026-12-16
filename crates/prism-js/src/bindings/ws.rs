@@ -17,7 +17,6 @@ enum WsCmd {
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     let sockets: Arc<Mutex<HashMap<u64, Sender<WsCmd>>>> = Arc::new(Mutex::new(HashMap::new()));
 
-
     {
         let s = Arc::clone(state);
         let sockets = Arc::clone(&sockets);
@@ -124,7 +123,9 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let sockets = Arc::clone(&sockets);
-        bind!(ctx, "__prism_ws_send", move |ws_id: f64, msg: String| -> bool {
+        bind!(ctx, "__prism_ws_send", move |ws_id: f64,
+                                            msg: String|
+              -> bool {
             sockets
                 .lock()
                 .unwrap()

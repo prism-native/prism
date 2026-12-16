@@ -41,7 +41,11 @@ pub struct ImagePipeline {
 }
 
 impl ImagePipeline {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, base_dir: Option<PathBuf>) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        base_dir: Option<PathBuf>,
+    ) -> Self {
         let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("prism-img-uniform-layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -265,7 +269,12 @@ impl ImagePipeline {
         pass.set_pipeline(&self.pipeline);
         for item in prepared {
             if let Some(Some(tex)) = self.cache.get(&item.src) {
-                pass.set_scissor_rect(item.scissor[0], item.scissor[1], item.scissor[2], item.scissor[3]);
+                pass.set_scissor_rect(
+                    item.scissor[0],
+                    item.scissor[1],
+                    item.scissor[2],
+                    item.scissor[3],
+                );
                 pass.set_bind_group(0, &item.uniform_bind_group, &[]);
                 pass.set_bind_group(1, &tex.bind_group, &[]);
                 pass.draw(0..6, 0..1);

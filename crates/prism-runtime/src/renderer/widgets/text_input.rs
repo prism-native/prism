@@ -34,8 +34,16 @@ pub(super) fn emit_text_editor(
     let pad_x = item.padding_x * scale;
     let pad_y = item.padding_y * scale;
     let inner_w = (w - pad_x * 2.0).max(1.0);
-    let inner_h = if is_multiline { (h - pad_y * 2.0).max(line_height) } else { line_height };
-    let text_top = if is_multiline { y + pad_y } else { y + (h - line_height) * 0.5 };
+    let inner_h = if is_multiline {
+        (h - pad_y * 2.0).max(line_height)
+    } else {
+        line_height
+    };
+    let text_top = if is_multiline {
+        y + pad_y
+    } else {
+        y + (h - line_height) * 0.5
+    };
 
     if item.focused && !is_empty {
         if let Some((sel_start, sel_end)) = item.selection_range {
@@ -45,7 +53,8 @@ pub(super) fn emit_text_editor(
                 let selected: String = chars[sel_start.min(chars.len())..sel_end.min(chars.len())]
                     .iter()
                     .collect();
-                let x0 = x + pad_x + measure_line_width(font_system, &before, font_size, line_height);
+                let x0 =
+                    x + pad_x + measure_line_width(font_system, &before, font_size, line_height);
                 let sw = measure_line_width(font_system, &selected, font_size, line_height);
                 ClippedQuad::push_if_visible(
                     &mut scene.quads,
@@ -71,7 +80,11 @@ pub(super) fn emit_text_editor(
     }
 
     if item.focused {
-        let chars: Vec<char> = if is_empty { Vec::new() } else { display_text.chars().collect() };
+        let chars: Vec<char> = if is_empty {
+            Vec::new()
+        } else {
+            display_text.chars().collect()
+        };
         let clamped_caret = item.caret_pos.min(chars.len());
         let prefix: String = chars[..clamped_caret].iter().collect();
 
@@ -92,7 +105,12 @@ pub(super) fn emit_text_editor(
             ClippedQuad::push_if_visible(
                 &mut scene.quads,
                 scissor,
-                [caret_x, caret_y + (line_height - font_size * 1.1) * 0.5, 2.0 * scale, font_size * 1.1],
+                [
+                    caret_x,
+                    caret_y + (line_height - font_size * 1.1) * 0.5,
+                    2.0 * scale,
+                    font_size * 1.1,
+                ],
                 Color::from_hex("#38bdf8").unwrap(),
                 Color::TRANSPARENT,
                 1.0,
@@ -102,8 +120,19 @@ pub(super) fn emit_text_editor(
     }
 
     if !display_text.is_empty() {
-        let buffer = shape_text(font_system, &display_text, font_size, line_height, inner_w, inner_h);
-        let color = if is_empty { item.placeholder_color } else { item.text_color };
+        let buffer = shape_text(
+            font_system,
+            &display_text,
+            font_size,
+            line_height,
+            inner_w,
+            inner_h,
+        );
+        let color = if is_empty {
+            item.placeholder_color
+        } else {
+            item.text_color
+        };
         let [r, g, b, a] = color.to_rgba_u8();
         scene.texts.push(ShapedText {
             buffer,
@@ -142,11 +171,24 @@ pub(super) fn emit_generic_text(
     let line_height = font_size * 1.35;
     let pad_x = item.padding_x * scale;
     let pad_y = item.padding_y * scale;
-    let buffer = shape_text(font_system, text, font_size, line_height, w - pad_x * 2.0, h - pad_y * 2.0);
+    let buffer = shape_text(
+        font_system,
+        text,
+        font_size,
+        line_height,
+        w - pad_x * 2.0,
+        h - pad_y * 2.0,
+    );
 
     let (left, top) = if item.center_text {
-        let measured_w = buffer.layout_runs().map(|r| r.line_w).fold(0.0_f32, f32::max);
-        (x + ((w - measured_w) * 0.5).max(pad_x), y + ((h - line_height) * 0.5).max(0.0))
+        let measured_w = buffer
+            .layout_runs()
+            .map(|r| r.line_w)
+            .fold(0.0_f32, f32::max);
+        (
+            x + ((w - measured_w) * 0.5).max(pad_x),
+            y + ((h - line_height) * 0.5).max(0.0),
+        )
     } else {
         (x + pad_x, y + pad_y)
     };
@@ -157,7 +199,12 @@ pub(super) fn emit_generic_text(
         left,
         top,
         bounds: intersect_text_bounds(
-            TextBounds { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 },
+            TextBounds {
+                left: x as i32,
+                top: y as i32,
+                right: (x + w) as i32,
+                bottom: (y + h) as i32,
+            },
             scissor,
         ),
         color: GlyphonColor::rgba(r, g, b, a),

@@ -20,6 +20,8 @@ pub struct EmbeddedAppBundle {
     pub modules: HashMap<String, String>,
     #[serde(default)]
     pub preload_modules: Vec<String>,
+    #[serde(default)]
+    pub frontend_assets: HashMap<String, Vec<u8>>,
 }
 
 /// Reads an embedded Prism app bundle appended to the end of an executable, if present.
@@ -141,7 +143,8 @@ mod tests {
 
     #[test]
     fn round_trip_embedded_bundle() {
-        let tmp = std::env::temp_dir().join(format!("prism-bundle-test-{}.bin", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("prism-bundle-test-{}.bin", std::process::id()));
         let out = std::env::temp_dir().join(format!("prism-bundle-out-{}.bin", std::process::id()));
         std::fs::write(&tmp, b"FAKE_EXECUTABLE_HEADER_BYTES").unwrap();
 
@@ -154,6 +157,7 @@ mod tests {
                 "console.log('embedded!');".to_string(),
             )]),
             preload_modules: Vec::new(),
+            frontend_assets: HashMap::new(),
         };
 
         write_single_file_executable(&tmp, &out, &bundle).unwrap();

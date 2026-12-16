@@ -50,12 +50,7 @@ pub fn handle_cursor_moved(
     changed
 }
 
-pub fn handle_mouse_left_pressed(
-    state: &Arc<Mutex<SharedState>>,
-    js: &JsEngine,
-    lx: f32,
-    ly: f32,
-) {
+pub fn handle_mouse_left_pressed(state: &Arc<Mutex<SharedState>>, js: &JsEngine, lx: f32, ly: f32) {
     let dropdown_pick = {
         let mut guard = state.lock().unwrap();
         if let Some((id, idx, label)) = guard.tree.hit_test_dropdown_option(lx, ly) {

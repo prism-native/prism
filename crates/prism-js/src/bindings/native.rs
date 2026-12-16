@@ -7,39 +7,47 @@ use rquickjs::Ctx;
 use crate::{SharedState, WindowAction, WindowSpawnRequest};
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-
     // Native OS Dialogs
     {
         let s = Arc::clone(state);
-        bind!(ctx, "__prism_open_file_dialog", move |title: String| -> String {
-            if !s.lock().unwrap().permissions.dialog {
-                return String::new();
+        bind!(
+            ctx,
+            "__prism_open_file_dialog",
+            move |title: String| -> String {
+                if !s.lock().unwrap().permissions.dialog {
+                    return String::new();
+                }
+                rfd::FileDialog::new()
+                    .set_title(&title)
+                    .pick_file()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
             }
-            rfd::FileDialog::new()
-                .set_title(&title)
-                .pick_file()
-                .map(|p| p.display().to_string())
-                .unwrap_or_default()
-        });
+        );
     }
 
     {
         let s = Arc::clone(state);
-        bind!(ctx, "__prism_save_file_dialog", move |title: String| -> String {
-            if !s.lock().unwrap().permissions.dialog {
-                return String::new();
+        bind!(
+            ctx,
+            "__prism_save_file_dialog",
+            move |title: String| -> String {
+                if !s.lock().unwrap().permissions.dialog {
+                    return String::new();
+                }
+                rfd::FileDialog::new()
+                    .set_title(&title)
+                    .save_file()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
             }
-            rfd::FileDialog::new()
-                .set_title(&title)
-                .save_file()
-                .map(|p| p.display().to_string())
-                .unwrap_or_default()
-        });
+        );
     }
 
     {
         let s = Arc::clone(state);
-        bind!(ctx, 
+        bind!(
+            ctx,
             "__prism_open_folder_dialog",
             move |title: String| -> String {
                 if !s.lock().unwrap().permissions.dialog {
@@ -56,16 +64,20 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(ctx, "__prism_show_message", move |title: String, body: String| {
-            if !s.lock().unwrap().permissions.dialog {
-                return;
+        bind!(
+            ctx,
+            "__prism_show_message",
+            move |title: String, body: String| {
+                if !s.lock().unwrap().permissions.dialog {
+                    return;
+                }
+                rfd::MessageDialog::new()
+                    .set_title(&title)
+                    .set_description(&body)
+                    .set_buttons(rfd::MessageButtons::Ok)
+                    .show();
             }
-            rfd::MessageDialog::new()
-                .set_title(&title)
-                .set_description(&body)
-                .set_buttons(rfd::MessageButtons::Ok)
-                .show();
-        });
+        );
     }
 
     // Environment, Clipboard, Window, App & Logging
@@ -86,11 +98,15 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             .unwrap_or_default()
     });
 
-    bind!(ctx, "__prism_clipboard_write", move |text: String| -> bool {
-        arboard::Clipboard::new()
-            .and_then(|mut cb| cb.set_text(text))
-            .is_ok()
-    });
+    bind!(
+        ctx,
+        "__prism_clipboard_write",
+        move |text: String| -> bool {
+            arboard::Clipboard::new()
+                .and_then(|mut cb| cb.set_text(text))
+                .is_ok()
+        }
+    );
 
     {
         let s = Arc::clone(state);
@@ -110,7 +126,8 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(ctx, 
+        bind!(
+            ctx,
             "__prism_window_action",
             move |action: String, a: f64, b: f64| {
                 let act = match action.as_str() {
@@ -154,7 +171,8 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(ctx, 
+        bind!(
+            ctx,
             "__prism_window_create",
             move |id: String, title: String, width: f64, height: f64, root_id: f64| {
                 let mut guard = s.lock().unwrap();

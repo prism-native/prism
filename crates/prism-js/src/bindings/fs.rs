@@ -32,10 +32,7 @@ pub(crate) fn app_data_dir() -> PathBuf {
 }
 
 /// Runs `op` only when `permissions.fs` is enabled, encoding errors as `__ERR__:<msg>` for the JS SDK.
-fn guarded(
-    state: &Arc<Mutex<SharedState>>,
-    op: impl FnOnce() -> Result<String, String>,
-) -> String {
+fn guarded(state: &Arc<Mutex<SharedState>>, op: impl FnOnce() -> Result<String, String>) -> String {
     if !state.lock().unwrap().permissions.fs {
         return format!("__ERR__:{FS_DENIED}");
     }
@@ -56,8 +53,16 @@ fn b64_encode(bytes: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 63) as usize] as char);
         out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -109,21 +114,35 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     let s = Arc::clone(state);
     bind!(ctx, "__prism_fs_read_text", move |path: String| -> String {
-        guarded(&s, || std::fs::read_to_string(&path).map_err(|e| e.to_string()))
+        guarded(&s, || {
+            std::fs::read_to_string(&path).map_err(|e| e.to_string())
+        })
     });
 
     let s = Arc::clone(state);
-    bind!(ctx, "__prism_fs_write_text", move |path: String, content: String| -> String {
+    bind!(ctx, "__prism_fs_write_text", move |path: String,
+                                              content: String|
+          -> String {
         guarded(&s, || ok(std::fs::write(&path, content)))
     });
 
     let s = Arc::clone(state);
-    bind!(ctx, "__prism_fs_read_bytes", move |path: String| -> String {
-        guarded(&s, || std::fs::read(&path).map(|b| b64_encode(&b)).map_err(|e| e.to_string()))
-    });
+    bind!(
+        ctx,
+        "__prism_fs_read_bytes",
+        move |path: String| -> String {
+            guarded(&s, || {
+                std::fs::read(&path)
+                    .map(|b| b64_encode(&b))
+                    .map_err(|e| e.to_string())
+            })
+        }
+    );
 
     let s = Arc::clone(state);
-    bind!(ctx, "__prism_fs_write_bytes", move |path: String, b64: String| -> String {
+    bind!(ctx, "__prism_fs_write_bytes", move |path: String,
+                                               b64: String|
+          -> String {
         guarded(&s, || ok(std::fs::write(&path, b64_decode(&b64)?)))
     });
 
@@ -141,17 +160,25 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     bind!(ctx, "__prism_fs_remove", move |path: String| -> String {
         guarded(&s, || {
             let p = Path::new(&path);
-            ok(if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) })
+            ok(if p.is_dir() {
+                std::fs::remove_dir_all(p)
+            } else {
+                std::fs::remove_file(p)
+            })
         })
     });
 
     let s = Arc::clone(state);
-    bind!(ctx, "__prism_fs_rename", move |from: String, to: String| -> String {
+    bind!(ctx, "__prism_fs_rename", move |from: String,
+                                          to: String|
+          -> String {
         guarded(&s, || ok(std::fs::rename(&from, &to)))
     });
 
     let s = Arc::clone(state);
-    bind!(ctx, "__prism_fs_copy", move |from: String, to: String| -> String {
+    bind!(ctx, "__prism_fs_copy", move |from: String,
+                                        to: String|
+          -> String {
         guarded(&s, || ok(std::fs::copy(&from, &to)))
     });
 
@@ -188,10 +215,16 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     });
 
     let s = Arc::clone(state);
-    bind!(ctx, "__prism_fs_watch", move |watch_id: f64, path: String| -> bool {
+    bind!(ctx, "__prism_fs_watch", move |watch_id: f64,
+                                         path: String|
+          -> bool {
         let (allowed, async_q, watchers) = {
             let g = s.lock().unwrap();
-            (g.permissions.fs, Arc::clone(&g.async_queue), Arc::clone(&g.fs_watchers))
+            (
+                g.permissions.fs,
+                Arc::clone(&g.async_queue),
+                Arc::clone(&g.fs_watchers),
+            )
         };
         if !allowed {
             return false;
@@ -211,7 +244,10 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 let curr = modified(&path);
                 if curr.is_some() && curr != last {
                     last = curr;
-                    async_q.lock().unwrap().push_fs_event(FsWatchEvent { id, path: path.clone() });
+                    async_q.lock().unwrap().push_fs_event(FsWatchEvent {
+                        id,
+                        path: path.clone(),
+                    });
                 }
             }
             watchers.lock().unwrap().remove(&id);
@@ -221,7 +257,12 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     let s = Arc::clone(state);
     bind!(ctx, "__prism_fs_unwatch", move |watch_id: f64| -> bool {
-        s.lock().unwrap().fs_watchers.lock().unwrap().remove(&(watch_id as u64))
+        s.lock()
+            .unwrap()
+            .fs_watchers
+            .lock()
+            .unwrap()
+            .remove(&(watch_id as u64))
     });
 
     Ok(())

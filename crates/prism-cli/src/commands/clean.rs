@@ -7,8 +7,8 @@ fn is_generated_dir(name: &str) -> bool {
 }
 
 fn collect_generated_dirs(root: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
-    let entries = std::fs::read_dir(root)
-        .map_err(|e| format!("Failed to read {}: {e}", root.display()))?;
+    let entries =
+        std::fs::read_dir(root).map_err(|e| format!("Failed to read {}: {e}", root.display()))?;
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -45,8 +45,8 @@ fn add_if_directory(path: PathBuf, found: &mut Vec<PathBuf>) {
 }
 
 fn clean_directory_except(root: &Path, preserve: &Path) -> Result<(), String> {
-    let entries = std::fs::read_dir(root)
-        .map_err(|e| format!("Failed to read {}: {e}", root.display()))?;
+    let entries =
+        std::fs::read_dir(root).map_err(|e| format!("Failed to read {}: {e}", root.display()))?;
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -104,16 +104,16 @@ pub fn execute(root_arg: Option<PathBuf>) -> Result<(), String> {
         let canonical = std::fs::canonicalize(&path)
             .map_err(|e| format!("Failed to resolve generated path {}: {e}", path.display()))?;
         if canonical == root || !canonical.starts_with(&root) {
-            return Err(format!("Refusing to remove path outside clean root: {}", canonical.display()));
+            return Err(format!(
+                "Refusing to remove path outside clean root: {}",
+                canonical.display()
+            ));
         }
 
         if let Some(exe) = &running_exe {
             if exe == &canonical || exe.starts_with(&canonical) {
                 clean_directory_except(&canonical, exe)?;
-                println!(
-                    "Prism clean: preserved running runtime {}",
-                    exe.display()
-                );
+                println!("Prism clean: preserved running runtime {}", exe.display());
                 continue;
             }
         }

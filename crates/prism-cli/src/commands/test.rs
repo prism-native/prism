@@ -27,8 +27,8 @@ fn find_test_files(target: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 fn collect_test_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
-    let entries = std::fs::read_dir(dir)
-        .map_err(|e| format!("Failed to read {}: {e}", dir.display()))?;
+    let entries =
+        std::fs::read_dir(dir).map_err(|e| format!("Failed to read {}: {e}", dir.display()))?;
     for entry in entries.flatten() {
         let p = entry.path();
         if p.is_dir() {

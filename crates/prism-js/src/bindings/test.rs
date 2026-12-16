@@ -6,7 +6,6 @@ use rquickjs::Ctx;
 use crate::SharedState;
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
-
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_test_layout", move |w: f64, h: f64| {
@@ -62,7 +61,9 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(ctx, "__prism_test_type", move |id: f64, text: String| -> String {
+        bind!(ctx, "__prism_test_type", move |id: f64,
+                                              text: String|
+              -> String {
             let mut guard = s.lock().unwrap();
             guard.tree.set_focused(Some(id as ElementId));
             guard

@@ -16,11 +16,17 @@ pub fn transpile_ts(filename: &str, source: &str) -> Result<String, String> {
     let parsed = Parser::new(&allocator, source, source_type).parse();
     if !parsed.diagnostics.is_empty() {
         let msgs: Vec<String> = parsed.diagnostics.iter().map(|e| e.to_string()).collect();
-        return Err(format!("TypeScript parse error in {filename}:\n{}", msgs.join("\n")));
+        return Err(format!(
+            "TypeScript parse error in {filename}:\n{}",
+            msgs.join("\n")
+        ));
     }
 
     let mut program = parsed.program;
-    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+    let scoping = SemanticBuilder::new()
+        .build(&program)
+        .semantic
+        .into_scoping();
 
     let options = TransformOptions {
         typescript: TypeScriptOptions::default(),
@@ -33,11 +39,14 @@ pub fn transpile_ts(filename: &str, source: &str) -> Result<String, String> {
         ..Default::default()
     };
 
-    let ret = Transformer::new(&allocator, path, &options)
-        .build_with_scoping(scoping, &mut program);
+    let ret =
+        Transformer::new(&allocator, path, &options).build_with_scoping(scoping, &mut program);
     if !ret.diagnostics.is_empty() {
         let msgs: Vec<String> = ret.diagnostics.iter().map(|e| e.to_string()).collect();
-        return Err(format!("TypeScript transform error in {filename}:\n{}", msgs.join("\n")));
+        return Err(format!(
+            "TypeScript transform error in {filename}:\n{}",
+            msgs.join("\n")
+        ));
     }
 
     Ok(Codegen::new().build(&program).code)
