@@ -344,6 +344,7 @@ declare const prism: {
   };
   deepLink: {
     register(scheme: string): boolean;
+    unregister(scheme: string): boolean;
     onOpen(fn: (url: string) => void): void;
   };
   power: {
@@ -432,6 +433,8 @@ declare const prism: {
   };
   updater: {
     check(manifestUrl: string): Promise<PrismUpdateInfo & { sha256: string; signatureVerified: boolean }>;
+    stage(url: string, sha256: string): string;
+    relaunch(stagedPath: string): boolean;
   };
   plugins: {
     register(name: string, handlers: Record<string, (payload: any) => any>, version?: string): void;

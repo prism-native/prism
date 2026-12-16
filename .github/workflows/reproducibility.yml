@@ -1,0 +1,29 @@
+name: Reproducibility Check
+
+on:
+  workflow_dispatch:
+  release:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  compare-linux-builds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libayatana-appindicator3-dev libxdo-dev libdbus-1-dev pkg-config
+      - name: Build twice with fixed timestamp
+        env:
+          SOURCE_DATE_EPOCH: "0"
+        run: |
+          cargo build --release --locked -p prism-cli
+          sha256sum target/release/prism > first.sha256
+          cp target/release/prism /tmp/prism-first
+          cargo clean
+          cargo build --release --locked -p prism-cli
+          sha256sum target/release/prism > second.sha256
+          diff -u first.sha256 second.sha256

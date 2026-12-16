@@ -289,6 +289,13 @@ fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
 }
 
 fn render_macos_plist(config: &PrismConfig, slug: &str) -> String {
+    let icon_file = config
+        .icon
+        .as_deref()
+        .and_then(|path| Path::new(path).file_name())
+        .and_then(|name| name.to_str())
+        .map(|name| format!("  <key>CFBundleIconFile</key>\n  <string>{name}</string>\n"))
+        .unwrap_or_default();
     let url_types = if config.protocols.is_empty() {
         String::new()
     } else {
@@ -349,7 +356,7 @@ fn render_macos_plist(config: &PrismConfig, slug: &str) -> String {
   <string>{slug}</string>
   <key>NSHighResolutionCapable</key>
   <true/>
-{url_types}{document_types}
+{icon_file}{url_types}{document_types}
 </dict>
 </plist>
 "#,

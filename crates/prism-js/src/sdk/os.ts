@@ -147,6 +147,9 @@
       register(scheme) {
         return __prism_deeplink_register(String(scheme));
       },
+      unregister(scheme) {
+        return __prism_deeplink_unregister(String(scheme));
+      },
       onOpen(fn) {
         if (typeof fn === "function") internal.deepLinkHandlers.push(fn);
       },
@@ -356,6 +359,12 @@
           sha256: data.sha256 || "",
           signatureVerified: true,
         };
+      },
+      stage(url, sha256) {
+        return unwrap(__prism_updater_stage(String(url), String(sha256 || "")));
+      },
+      relaunch(stagedPath) {
+        return __prism_updater_relaunch(String(stagedPath));
       },
     },
     plugins: {

@@ -20,6 +20,7 @@ declare function __prism_spawn_detached(exePath: string): boolean;
   } = __PRISM_SETUP_PAYLOAD;
 
   const { box, text, button, input, checkbox, progress, badge, divider, mount } = prism.ui;
+  const appConfig: any = JSON.parse(APP_BUNDLE_JSON);
 
   const defaultDir = prism.path.appData().replace(/\//g, "\\") + "\\Programs\\" + SLUG;
   const installDir = prism.signal(defaultDir);
@@ -110,6 +111,7 @@ declare function __prism_spawn_detached(exePath: string): boolean;
         home + "\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\" + APP_NAME + ".lnk";
       const desktopLnk = prism.path.desktop().replace(/\//g, "\\") + "\\" + APP_NAME + ".lnk";
       const regKey = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + SLUG;
+      const appUserModelId = "com.prism." + SLUG;
       const uninstallerPath = dir + "\\uninstall.cmd";
 
       const uninstallCmd = [
@@ -117,6 +119,9 @@ declare function __prism_spawn_detached(exePath: string): boolean;
         'del /f /q "' + startMenuLnk + '" >nul 2>&1',
         'del /f /q "' + desktopLnk + '" >nul 2>&1',
         'reg delete "' + regKey + '" /f >nul 2>&1',
+        'reg delete "HKCU\\Software\\Classes\\AppUserModelId\\' + appUserModelId + '" /f >nul 2>&1',
+        ...(Array.isArray(appConfig.protocols) ? appConfig.protocols.map((p: any) => 'reg delete "HKCU\\Software\\Classes\\' + String(p.scheme) + '" /f >nul 2>&1') : []),
+        ...(Array.isArray(appConfig.fileAssociations) ? appConfig.fileAssociations.flatMap((a: any) => (a.extensions || []).flatMap((e: string) => { const ext = String(e).replace(/^\\./, ''); return ['reg delete "HKCU\\Software\\Classes\\.' + ext + '" /f >nul 2>&1', 'reg delete "HKCU\\Software\\Classes\\' + SLUG + '.' + ext + '" /f >nul 2>&1']; })) : []),
         'start "" /b cmd /c "ping 127.0.0.1 -n 2 >nul & rmdir /s /q ""' + dir + '"""',
       ].join("\r\n");
       prism.fs.writeText(uninstallerPath, uninstallCmd);
@@ -137,6 +142,26 @@ declare function __prism_spawn_detached(exePath: string): boolean;
         '"' + uninstallerPath + '"',
         "/f",
       ]);
+      prism.process.run("reg", ["add", "HKCU\\Software\\Classes\\AppUserModelId\\" + appUserModelId, "/v", "DisplayName", "/d", APP_NAME, "/f"]);
+
+      for (const protocol of Array.isArray(appConfig.protocols) ? appConfig.protocols : []) {
+        const scheme = String(protocol.scheme || "").replace(/[^a-zA-Z0-9+.-]/g, "");
+        if (!scheme) continue;
+        const base = "HKCU\\Software\\Classes\\" + scheme;
+        prism.process.run("reg", ["add", base, "/ve", "/d", "URL:" + scheme + " Protocol", "/f"]);
+        prism.process.run("reg", ["add", base, "/v", "URL Protocol", "/d", "", "/f"]);
+        prism.process.run("reg", ["add", base + "\\shell\\open\\command", "/ve", "/d", '"' + installedExePath + '" "%1"', "/f"]);
+      }
+      for (const association of Array.isArray(appConfig.fileAssociations) ? appConfig.fileAssociations : []) {
+        for (const rawExtension of association.extensions || []) {
+          const extension = String(rawExtension).replace(/^\./, "").replace(/[^a-zA-Z0-9_-]/g, "");
+          if (!extension) continue;
+          const extensionKey = "HKCU\\Software\\Classes\\." + extension;
+          const fileType = SLUG + "." + extension;
+          prism.process.run("reg", ["add", extensionKey, "/ve", "/d", fileType, "/f"]);
+          prism.process.run("reg", ["add", "HKCU\\Software\\Classes\\" + fileType + "\\shell\\open\\command", "/ve", "/d", '"' + installedExePath + '" "%1"', "/f"]);
+        }
+      }
       prism.process.run("reg", [
         "add",
         regKey,

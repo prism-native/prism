@@ -77,7 +77,7 @@ pub fn apply_webview_storage_message(state: &Arc<Mutex<SharedState>>, message: &
     save_kv(&path, &kv);
 }
 
-fn is_url_allowed(url: &str, allowlist: &[String]) -> bool {
+pub(crate) fn is_url_allowed(url: &str, allowlist: &[String]) -> bool {
     if allowlist.is_empty() {
         return true;
     }

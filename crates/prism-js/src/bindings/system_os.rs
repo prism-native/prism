@@ -168,8 +168,71 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             }
             #[cfg(not(target_os = "windows"))]
             {
-                let _ = (scheme, exe);
+                #[cfg(target_os = "macos")]
+                {
+                    let _ = (scheme, exe);
+                    false
+                }
+                #[cfg(all(unix, not(target_os = "macos")))]
+                {
+                    let Some(home) = std::env::var_os("HOME") else {
+                        return false;
+                    };
+                    let applications =
+                        std::path::PathBuf::from(home).join(".local/share/applications");
+                    if std::fs::create_dir_all(&applications).is_err() {
+                        return false;
+                    }
+                    let desktop = applications.join(format!("prism-{}.desktop", scheme));
+                    let body = format!(
+                        "[Desktop Entry]\nType=Application\nName=Prism {}\nExec=\"{}\" %u\nTerminal=false\nMimeType=x-scheme-handler/{};\n",
+                        scheme, exe.display(), scheme
+                    );
+                    if std::fs::write(&desktop, body).is_err() {
+                        return false;
+                    }
+                    Command::new("update-desktop-database")
+                        .arg(&applications)
+                        .status()
+                        .map(|status| status.success())
+                        .unwrap_or(true)
+                }
+            }
+        }
+    );
+
+    bind!(
+        ctx,
+        "__prism_deeplink_unregister",
+        move |scheme: String| -> bool {
+            #[cfg(target_os = "windows")]
+            {
+                no_window_cmd("reg")
+                    .args(["delete", &format!(r"HKCU\Software\Classes\{scheme}"), "/f"])
+                    .status()
+                    .map(|status| status.success())
+                    .unwrap_or(false)
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = scheme;
                 false
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                let Some(home) = std::env::var_os("HOME") else {
+                    return false;
+                };
+                let desktop = std::path::PathBuf::from(home)
+                    .join(format!(".local/share/applications/prism-{scheme}.desktop"));
+                let removed = std::fs::remove_file(desktop).is_ok();
+                let _ = Command::new("update-desktop-database")
+                    .arg(
+                        std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
+                            .join(".local/share/applications"),
+                    )
+                    .status();
+                removed
             }
         }
     );

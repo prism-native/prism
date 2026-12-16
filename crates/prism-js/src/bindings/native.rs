@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::{fs, path::PathBuf};
 
 use base64::Engine;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
@@ -37,6 +38,47 @@ fn configure_dialog(mut dialog: rfd::FileDialog, options_json: &str) -> rfd::Fil
     dialog
 }
 
+fn schedule_update_replacement(staged: &std::path::Path) -> Result<(), String> {
+    let current = std::env::current_exe().map_err(|e| e.to_string())?;
+    let current_dir = current.parent().ok_or("runtime has no parent directory")?;
+    let backup = current.with_extension("prism-backup");
+    let script_path = super::fs::app_data_dir()
+        .join("Prism")
+        .join("update-replace");
+    fs::create_dir_all(&script_path).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "windows")]
+    {
+        let script = script_path.join(format!("replace-{}.cmd", std::process::id()));
+        let body = format!(
+            "@echo off\r\ntimeout /t 2 /nobreak >nul\r\ncopy /y \"{}\" \"{}\" >nul\r\nmove /y \"{}\" \"{}\" >nul\r\nstart \"\" \"{}\"\r\ndel /f /q \"%~f0\" >nul 2>&1\r\n",
+            current.display(), backup.display(), staged.display(), current.display(), current.display()
+        );
+        fs::write(&script, body).map_err(|e| e.to_string())?;
+        Command::new("cmd")
+            .args(["/C", "start", "", "/b", &script.display().to_string()])
+            .current_dir(current_dir)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let script = script_path.join(format!("replace-{}", std::process::id()));
+        let body = format!(
+            "#!/bin/sh\nsleep 2\ncp \"{}\" \"{}\"\ncp \"{}\" \"{}\"\nchmod --reference=\"{}\" \"{}\" 2>/dev/null || true\n\"{}\"\nrm -f \"$0\"\n",
+            current.display(), backup.display(), staged.display(), current.display(), backup.display(), current.display(), current.display()
+        );
+        fs::write(&script, body).map_err(|e| e.to_string())?;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+        Command::new(&script)
+            .current_dir(current_dir)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     // Native OS Dialogs
     {
@@ -62,6 +104,73 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         hasher.update(value.as_bytes());
         format!("{:x}", hasher.finalize())
     });
+
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_updater_stage", move |url: String,
+                                                  expected: String|
+              -> String {
+            let allowed = {
+                let guard = s.lock().unwrap();
+                guard.permissions.http
+                    && super::async_os::is_url_allowed(&url, &guard.permissions.http_allowlist)
+            };
+            if !allowed {
+                return "__ERR__:Permission denied: enable permissions.http".to_string();
+            }
+            let root = super::fs::app_data_dir().join("Prism").join("updates");
+            if let Err(error) = fs::create_dir_all(&root) {
+                return format!("__ERR__:{error}");
+            }
+            let temp = root.join(format!("download-{}.part", std::process::id()));
+            let final_path = root.join(format!("update-{}.bin", std::process::id()));
+            let mut response = match ureq::get(&url).call() {
+                Ok(response) => response,
+                Err(error) => return format!("__ERR__:{error}"),
+            };
+            let bytes = match response.body_mut().read_to_vec() {
+                Ok(bytes) => bytes,
+                Err(error) => return format!("__ERR__:{error}"),
+            };
+            let mut hasher = Sha256::new();
+            hasher.update(&bytes);
+            let actual = format!("{:x}", hasher.finalize());
+            if !expected.trim().is_empty() && !actual.eq_ignore_ascii_case(expected.trim()) {
+                return format!(
+                    "__ERR__:checksum mismatch: expected {}, got {actual}",
+                    expected.trim()
+                );
+            }
+            if let Err(error) = fs::write(&temp, bytes).and_then(|_| fs::rename(&temp, &final_path))
+            {
+                let _ = fs::remove_file(&temp);
+                return format!("__ERR__:{error}");
+            }
+            final_path.display().to_string()
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
+            "__prism_updater_relaunch",
+            move |staged: String| -> bool {
+                let root = super::fs::app_data_dir().join("Prism").join("updates");
+                let Ok(staged_path) = std::fs::canonicalize(PathBuf::from(staged)) else {
+                    return false;
+                };
+                if !staged_path.starts_with(&root) {
+                    return false;
+                }
+                if schedule_update_replacement(&staged_path).is_err() {
+                    return false;
+                }
+                s.lock().unwrap().should_quit = true;
+                true
+            }
+        );
+    }
 
     bind!(
         ctx,

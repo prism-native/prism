@@ -65,9 +65,11 @@ Unsigned or invalid manifests are rejected before an update is reported.
 const update = await prism.updater.check("https://example.com/prism-update.json");
 
 if (update.available) {
-  prism.dialog.alert(
-    `Update v${update.latestVersion} available`,
-    `${update.notes}\nDownload: ${update.url}`
-  );
+  const staged = prism.updater.stage(update.url, update.sha256);
+  prism.updater.relaunch(staged);
 }
 ```
+
+`stage()` downloads into Prism's app-owned update directory and promotes the file only
+after SHA-256 verification. `relaunch()` schedules a platform helper that backs up the
+current executable, replaces it after shutdown, and starts the staged executable.

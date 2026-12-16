@@ -111,6 +111,8 @@ declare function __prism_app_version(): string;
 declare function __prism_permissions(): string;
 declare function __prism_sha256(value: string): string;
 declare function __prism_verify_update_signature(payload: string, signature: string, publicKey: string): boolean;
+declare function __prism_updater_stage(url: string, sha256: string): string;
+declare function __prism_updater_relaunch(stagedPath: string): boolean;
 declare function __prism_quit(): void;
 declare function __prism_plugin_list(): string;
 declare function __prism_plugin_invoke(
@@ -138,6 +140,7 @@ declare function __prism_db_close(id: number): boolean;
 declare function __prism_autostart_set(name: string, enable: boolean): boolean;
 declare function __prism_autostart_is_enabled(name: string): boolean;
 declare function __prism_deeplink_register(scheme: string): boolean;
+declare function __prism_deeplink_unregister(scheme: string): boolean;
 declare function __prism_power_prevent_sleep(prevent: boolean): boolean;
 
 // Headless Test Harness
