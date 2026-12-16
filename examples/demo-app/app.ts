@@ -382,7 +382,7 @@ prism.app.onMenu((menuId) => {
   if (menuId === "help.about") {
     prism.dialog.alert(
       "About Prism",
-      "Prism v0.2.0 — Standalone Zero-WebView JS Desktop Runtime\nRust + wgpu + Taffy + QuickJS"
+      "Prism v" + prism.app.version() + " — Standalone Zero-WebView JS Desktop Runtime\nRust + wgpu + Taffy + QuickJS"
     );
   }
 });

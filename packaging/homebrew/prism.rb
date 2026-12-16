@@ -1,19 +1,19 @@
 class Prism < Formula
   desc "Zero-WebView, GPU-rendered JavaScript desktop runtime"
-  homepage "https://github.com/georgechitechi/prism"
+  homepage "https://github.com/prism-native/prism"
   version "0.2.0"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/georgechitechi/prism/releases/download/v0.2.0/prism-macos-arm64"
+      url "https://github.com/prism-native/prism/releases/download/v0.2.0/prism-macos-arm64"
     else
-      url "https://github.com/georgechitechi/prism/releases/download/v0.2.0/prism-macos-x64"
+      url "https://github.com/prism-native/prism/releases/download/v0.2.0/prism-macos-x64"
     end
   end
 
   on_linux do
-    url "https://github.com/georgechitechi/prism/releases/download/v0.2.0/prism-linux-x64"
+    url "https://github.com/prism-native/prism/releases/download/v0.2.0/prism-linux-x64"
   end
 
   def install

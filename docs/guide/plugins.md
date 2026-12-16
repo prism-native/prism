@@ -39,7 +39,7 @@ import { loggerPlugin, markdownPlugin } from "@prism-native/plugins";
 
 ```ts
 const plugins = prism.plugins.list();
-// [{ name: "crypto", version: "0.2.0", kind: "native", commands: ["uuid", "hash"] }, ...]
+// [{ name: "crypto", version: "<Prism version>", kind: "native", commands: ["uuid", "hash"] }, ...]
 
 const id = prism.plugins.invoke<string>("crypto", "uuid");
 const info = prism.plugins.invoke("system", "info");

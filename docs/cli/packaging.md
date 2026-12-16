@@ -35,7 +35,7 @@ prism build my-app --target linux   --runtime ./prism-linux-x64   --installer
 
 ## Automated Multi-OS Releases (GitHub Actions)
 
-Tagging `v*` (e.g. `git tag v0.2.0 && git push --tags`) triggers `.github/workflows/release.yml`, which builds and publishes:
+Tagging the version from the workspace `Cargo.toml` (for example, `git tag v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')`) triggers `.github/workflows/release.yml`, which builds and publishes:
 - `prism-win-x64.exe`
 - `prism-macos-arm64`
 - `prism-macos-x64`

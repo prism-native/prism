@@ -1,6 +1,6 @@
 {
   "name": "@prism-native/cli",
-  "version": "0.2.1",
+  "version": "0.2.0",
   "description": "Zero-WebView, GPU-rendered TypeScript application runtime CLI",
   "author": "georgechitechi",
   "license": "MIT",
@@ -25,8 +25,10 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node scripts/build.ts",
-    "prepack": "node scripts/build.ts"
+    "sync-version": "node scripts/sync-version.ts",
+    "build": "node scripts/sync-version.ts && node scripts/build.ts",
+    "prepublishOnly": "node scripts/sync-version.ts",
+    "prepack": "node scripts/sync-version.ts && node scripts/build.ts"
   },
   "engines": {
     "node": ">=22.0.0"

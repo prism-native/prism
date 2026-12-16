@@ -21,7 +21,7 @@ impl PrismPlugin for SystemPlugin {
     }
 
     fn version(&self) -> &str {
-        "0.2.0"
+        env!("CARGO_PKG_VERSION")
     }
 
     fn commands(&self) -> Vec<&'static str> {
@@ -58,7 +58,7 @@ impl PrismPlugin for CryptoPlugin {
     }
 
     fn version(&self) -> &str {
-        "0.2.0"
+        env!("CARGO_PKG_VERSION")
     }
 
     fn commands(&self) -> Vec<&'static str> {

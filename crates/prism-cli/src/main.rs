@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 fn print_help() {
     println!(
-        r#"Prism Standalone Desktop Runtime (v0.2.0)
+        concat!("Prism Standalone Desktop Runtime (v", env!("CARGO_PKG_VERSION"), ")\n\n", r#"
 
 USAGE:
   prism                              Run the app in the current dir, beside binary, or macOS .app Resources
@@ -22,7 +22,7 @@ BUILD OPTIONS:
   --target <windows|macos|linux>     Target bundle format (defaults to current OS)
   --runtime <path>                   Prebuilt prism runtime binary to bundle (defaults to current exe)
   --out <dir>                        Output directory (defaults to <dir>/dist)
-"#
+"#)
     );
 }
 

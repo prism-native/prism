@@ -117,7 +117,7 @@ impl Default for SharedState {
         builtin_plugins::register_builtin_plugins(&mut plugins);
         Self {
             app_name: "prism-app".to_string(),
-            app_version: "0.1.0".to_string(),
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
             theme: "dark".to_string(),
             tree: UiTree::new(),
             pending_window_actions: Vec::new(),

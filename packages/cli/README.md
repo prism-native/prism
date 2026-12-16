@@ -13,7 +13,7 @@ npx @prism-native/cli build my-app
 ## Setup Before Publishing
 
 1. Update `"name"` and `"prism.repository"` (`"your-github-user/prism"`) in `package.json`.
-2. Push a matching Git tag (e.g. `git tag v0.2.0 && git push --tags`) so `.github/workflows/release.yml` builds and attaches `prism-win-x64.exe`, `prism-macos-arm64`, `prism-macos-x64`, and `prism-linux-x64` to the GitHub Release.
+2. Push a Git tag matching the workspace version in `Cargo.toml` so `.github/workflows/release.yml` builds and attaches `prism-win-x64.exe`, `prism-macos-arm64`, `prism-macos-x64`, and `prism-linux-x64` to the GitHub Release.
 3. Publish to npm:
    ```bash
    cd packages/cli

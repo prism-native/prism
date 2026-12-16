@@ -50,7 +50,7 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
 | :--- | :--- | :--- | :--- |
 | `name` | `string` | `"Prism App"` | App display name; also used for `prism.storage` directory slug and build output names. |
 | `icon` | `string` | generated placeholder | Optional PNG/JPEG/WebP path relative to the app directory. |
-| `version` | `string` | `"0.1.0"` | Semver string exposed via `prism.app.version()` and used by `prism.updater.check()`. |
+| `version` | `string` | current Prism version | Semver string exposed via `prism.app.version()` and used by `prism.updater.check()`. |
 | `entry` | `string` | `"app.ts"` | Entry script (`.ts`, `.tsx`, `.jsx`, or `.js`). Automatically transpiled by OXC if TypeScript/JSX. |
 | `window.title` | `string` | `"Prism App"` | Initial native window title. |
 | `window.width` | `number` | `960` | Initial logical width in pixels (HiDPI scaled automatically). |

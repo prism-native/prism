@@ -1,11 +1,11 @@
 {
   "version": "0.2.0",
   "description": "Zero-WebView, GPU-rendered JavaScript desktop runtime",
-  "homepage": "https://github.com/georgechitechi/prism",
+  "homepage": "https://github.com/prism-native/prism",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/georgechitechi/prism/releases/download/v0.2.0/prism-win-x64.exe#/prism.exe"
+      "url": "https://github.com/prism-native/prism/releases/download/v0.2.0/prism-win-x64.exe#/prism.exe"
     }
   },
   "bin": "prism.exe",
@@ -13,7 +13,7 @@
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": "https://github.com/georgechitechi/prism/releases/download/v$version/prism-win-x64.exe#/prism.exe"
+        "url": "https://github.com/georgechitechi/prism/releases/download/v0.2.0/prism-win-x64.exe#/prism.exe"
       }
     }
   }
