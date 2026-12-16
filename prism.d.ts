@@ -396,23 +396,3 @@ declare const prism: {
   };
 };
 
-/** Optional framework adapters. Enable them in prism.config.json before importing. */
-declare module "react" {
-  export const Fragment: symbol;
-  export const createElement: typeof prism.h;
-  export const jsx: typeof prism.h;
-  export const jsxs: typeof prism.h;
-  export function useState<T>(initial: T | (() => T)): [PrismSignal<T>, (next: T | ((previous: T) => T)) => T];
-  export function useEffect(effect: () => void | (() => void), deps?: unknown[]): () => void;
-  export function useMemo<T>(factory: () => T, deps?: unknown[]): T;
-  const React: { createElement: typeof prism.h; Fragment: symbol };
-  export default React;
-}
-
-declare module "vue" {
-  export function ref<T>(initial: T): { value: T };
-  export function computed<T>(getter: () => T): { value: T };
-  export function h(tag: any, props?: any, ...children: any[]): any;
-  export function defineComponent<T>(component: T): T;
-  export function createApp(component: any, props?: any): { mount(target?: any): any; unmount(): void };
-}
