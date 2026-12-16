@@ -28,7 +28,7 @@ use crate::menu::{build_native_menu, show_context_menu};
 use crate::renderer::GpuRenderer;
 use crate::transpile::load_entry_script;
 use crate::tray::TrayManager;
-use crate::watcher::{spawn_hot_reload_watcher, PrismEvent};
+use crate::watcher::{spawn_hot_reload_watcher, spawn_network_watcher, PrismEvent};
 
 pub struct PrismAppConfig {
     pub config: PrismConfig,
@@ -119,6 +119,8 @@ struct PrismApp {
     modifiers: ModifiersState,
     tray: TrayManager,
     hotkeys: GlobalHotkeyManager,
+    ready_emitted: bool,
+    quit_emitted: bool,
 }
 
 impl PrismApp {
@@ -195,6 +197,8 @@ impl PrismApp {
             modifiers: ModifiersState::empty(),
             tray: TrayManager::default(),
             hotkeys: GlobalHotkeyManager::default(),
+            ready_emitted: false,
+            quit_emitted: false,
         })
     }
 
@@ -203,6 +207,27 @@ impl PrismApp {
             .entry_path
             .as_ref()
             .and_then(|p| p.parent().map(PathBuf::from))
+    }
+
+    fn dispatch_runtime_event<T: serde::Serialize>(&self, name: &str, payload: &T) {
+        self.js.dispatch_event(name, payload);
+        let event_name = serde_json::to_string(name).unwrap_or_else(|_| "\"\"".to_string());
+        let event_payload = serde_json::to_string(payload).unwrap_or_else(|_| "null".to_string());
+        let script = format!("globalThis.prism?.events?.emit({event_name}, {event_payload});");
+        for window in self.windows.values() {
+            if let Some(webview) = &window._webview {
+                if let Err(error) = webview.evaluate_script(&script) {
+                    eprintln!("[Prism] lifecycle event dispatch failed: {error}");
+                }
+            }
+        }
+    }
+
+    fn dispatch_quit(&mut self) {
+        if !self.quit_emitted {
+            self.quit_emitted = true;
+            self.dispatch_runtime_event("app-quit", &serde_json::json!({}));
+        }
     }
 
     fn webview_url(&self) -> Result<String, String> {
@@ -507,6 +532,7 @@ impl PrismApp {
 
 impl ApplicationHandler<PrismEvent> for PrismApp {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.dispatch_runtime_event("app-resume", &serde_json::json!({}));
         if !self.windows.is_empty() {
             return;
         }
@@ -551,6 +577,21 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                       remove: (key) => {{ delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'remove', key }})); }},
                       clear: () => {{ for (const key of Object.keys(values)) delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'clear' }})); }},
                       keys: () => Object.keys(values),
+                    }};
+                    const eventHandlers = new Map();
+                    globalThis.prism.events = {{
+                      on(name, handler) {{
+                        if (typeof handler !== 'function') return () => {{}};
+                        const key = String(name);
+                        let handlers = eventHandlers.get(key);
+                        if (!handlers) {{ handlers = new Set(); eventHandlers.set(key, handlers); }}
+                        handlers.add(handler);
+                        return () => {{ handlers.delete(handler); }};
+                      }},
+                      off(name, handler) {{ eventHandlers.get(String(name))?.delete(handler); }},
+                      emit(name, payload = null) {{
+                        for (const handler of eventHandlers.get(String(name)) || []) handler(payload);
+                      }},
                     }};
                 }})();"#
             );
@@ -614,6 +655,14 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         );
 
         self.sync_window_actions(event_loop);
+        if !self.ready_emitted {
+            self.ready_emitted = true;
+            self.dispatch_runtime_event("app-ready", &serde_json::json!({}));
+        }
+    }
+
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        self.dispatch_runtime_event("app-suspend", &serde_json::json!({}));
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: PrismEvent) {
@@ -624,11 +673,17 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 self.pump_async_events(event_loop);
             }
             PrismEvent::SecondInstance(args) => {
-                self.js.dispatch_event("second-instance", &args);
+                self.dispatch_runtime_event("second-instance", &args);
                 if let Some(window) = self.windows.values().find(|window| window.is_main) {
                     window.window.focus_window();
                     window.window.request_redraw();
                 }
+            }
+            PrismEvent::NetworkStatus(online) => {
+                self.dispatch_runtime_event(
+                    "network-status",
+                    &serde_json::json!({ "online": online }),
+                );
             }
         }
     }
@@ -675,6 +730,11 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                     .unwrap_or(true);
                 self.windows.remove(&window_id);
                 if is_main || self.windows.is_empty() {
+                    self.dispatch_runtime_event(
+                        "window-close-requested",
+                        &serde_json::json!({ "isMain": is_main }),
+                    );
+                    self.dispatch_quit();
                     event_loop.exit();
                 }
             }
@@ -704,6 +764,36 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 self.state.lock().unwrap().theme = name.to_string();
                 self.js.dispatch_theme_change(name);
                 self.request_redraw_all();
+            }
+            WindowEvent::Focused(focused) => {
+                let is_main = self
+                    .windows
+                    .get(&window_id)
+                    .map(|window| window.is_main)
+                    .unwrap_or(false);
+                self.dispatch_runtime_event(
+                    if focused {
+                        "window-focus"
+                    } else {
+                        "window-blur"
+                    },
+                    &serde_json::json!({ "isMain": is_main }),
+                );
+                if focused {
+                    self.dispatch_runtime_event("app-activate", &serde_json::json!({}));
+                }
+            }
+            WindowEvent::Moved(position) => {
+                self.dispatch_runtime_event(
+                    "display-changed",
+                    &serde_json::json!({ "x": position.x, "y": position.y }),
+                );
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.dispatch_runtime_event(
+                    "display-changed",
+                    &serde_json::json!({ "scaleFactor": scale_factor }),
+                );
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let Some(mw) = self.windows.get_mut(&window_id) else {
@@ -902,6 +992,7 @@ pub fn run(app_config: PrismAppConfig) -> Result<(), String> {
             spawn_hot_reload_watcher(path, proxy.clone());
         }
     }
+    spawn_network_watcher(proxy.clone());
 
     let waker: WakeCallback = Arc::new(move || {
         let _ = proxy.send_event(PrismEvent::WakeAsync);

@@ -166,6 +166,22 @@ declare interface PrismFsStat {
   modifiedMs: number;
 }
 
+declare interface PrismEventMap {
+  "app-ready": Record<string, never>;
+  "app-activate": Record<string, never>;
+  "app-suspend": Record<string, never>;
+  "app-resume": Record<string, never>;
+  "app-quit": Record<string, never>;
+  "second-instance": string[];
+  "deep-link": { url: string };
+  "display-changed": { x?: number; y?: number; scaleFactor?: number };
+  "network-status": { online: boolean };
+  "process-exit": { command: string; args: string[]; status: number };
+  "window-focus": { isMain: boolean };
+  "window-blur": { isMain: boolean };
+  "window-close-requested": { isMain: boolean };
+}
+
 declare interface PrismDbHandle {
   readonly id: number;
   execute(sql: string, params?: Array<string | number | boolean | null>): number;
@@ -362,7 +378,9 @@ declare const prism: {
     showInFolder(path: string): boolean;
   };
   events: {
+    on<K extends keyof PrismEventMap>(name: K, handler: (payload: PrismEventMap[K]) => void): () => void;
     on(name: string, handler: (payload: any) => void): () => void;
+    off<K extends keyof PrismEventMap>(name: K, handler: (payload: PrismEventMap[K]) => void): void;
     off(name: string, handler: (payload: any) => void): void;
     emit(name: string, payload?: any): void;
   };

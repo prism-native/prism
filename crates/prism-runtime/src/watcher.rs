@@ -8,6 +8,34 @@ pub enum PrismEvent {
     ReloadScript,
     WakeAsync,
     SecondInstance(Vec<String>),
+    NetworkStatus(bool),
+}
+
+fn has_network_route() -> bool {
+    let Ok(socket) = std::net::UdpSocket::bind("0.0.0.0:0") else {
+        return false;
+    };
+    socket.connect("1.1.1.1:80").is_ok()
+}
+
+/// Polls the local routing table without sending network traffic and reports changes.
+pub fn spawn_network_watcher(proxy: EventLoopProxy<PrismEvent>) {
+    std::thread::spawn(move || {
+        let mut previous = None;
+        loop {
+            let current = has_network_route();
+            if previous != Some(current) {
+                previous = Some(current);
+                if proxy
+                    .send_event(PrismEvent::NetworkStatus(current))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    });
 }
 
 fn is_watched_ext(path: &Path) -> bool {

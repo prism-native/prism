@@ -183,6 +183,12 @@ const off = prism.events.on("app-ready", (payload) => console.log(payload));
 prism.events.emit("custom-event", { source: "app" });
 off();
 
+// Runtime events: app-ready, app-activate, app-suspend, app-resume, app-quit,
+// second-instance, deep-link, display-changed, network-status, process-exit,
+// window-focus, window-blur, and window-close-requested.
+prism.events.on("network-status", ({ online }) => console.log({ online }));
+prism.events.on("window-focus", ({ isMain }) => console.log("focused", isMain));
+
 prism.window.setTitle("New Title");
 prism.window.minimize();
 prism.window.maximize();

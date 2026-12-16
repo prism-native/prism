@@ -9,7 +9,7 @@
   Object.assign(globalThis.prism, {
     dialog: {
       openFile(title = "Select a file") {
-        const options = typeof title === "object" ? title : {};
+        const options: any = typeof title === "object" ? title : {};
         const label = typeof title === "string" ? title : String(options.title || "Select a file");
         const result = __prism_open_file_dialog_ex(label, JSON.stringify(options));
         return result.length > 0 ? result : null;
@@ -214,8 +214,17 @@
       },
     },
     process: {
-      run: (cmd, args = []) =>
-        JSON.parse(unwrap(__prism_process_run(String(cmd), JSON.stringify(args.map(String))))),
+      run: (cmd, args = []) => {
+        const result = JSON.parse(
+          unwrap(__prism_process_run(String(cmd), JSON.stringify(args.map(String))))
+        );
+        globalThis.prism.events.emit("process-exit", {
+          command: String(cmd),
+          args: args.map(String),
+          status: result.status,
+        });
+        return result;
+      },
     },
     openUrl(url) {
       return __prism_open_url(String(url));
@@ -460,6 +469,7 @@
     },
     _dispatchDeepLink(url) {
       for (const fn of internal.deepLinkHandlers) fn(url);
+      globalThis.prism.events.emit("deep-link", { url });
     },
   });
 })();

@@ -101,7 +101,10 @@ collision diagnostics, and packaged cross-platform smoke tests.
 
 ### 6. Application lifecycle and events
 
-Add consistent subscription APIs:
+Status: implemented
+
+All runtime lifecycle events use the same subscription API in native and WebView
+frontends:
 
 ```ts
 const off = prism.events.on("display-changed", handler);
@@ -117,6 +120,10 @@ Events should cover:
 - network status
 - process exit
 - window focus and blur
+
+The runtime now emits the events above, including typed payloads for second launches,
+deep links, display changes, network route changes, process exits, and window state.
+The remaining lifecycle work is covered by the platform smoke-test phase.
 
 ## Phase 3 — Window, display, and system APIs
 
