@@ -31,6 +31,9 @@ pub struct PrismConfig {
     pub version: String,
     #[serde(default = "default_entry")]
     pub entry: String,
+    /// Optional app icon path, relative to the app directory.
+    #[serde(default)]
+    pub icon: Option<String>,
     #[serde(default)]
     pub window: WindowConfig,
     #[serde(default = "default_menu")]
@@ -137,6 +140,7 @@ impl Default for PrismConfig {
             name: default_name(),
             version: default_version(),
             entry: default_entry(),
+            icon: None,
             window: WindowConfig::default(),
             menu: default_menu(),
             permissions: PermissionsConfig::default(),

@@ -56,14 +56,23 @@ function findLocalWorkspaceBinary(): string | null {
     return process.env.PRISM_BIN;
   }
   const exe = process.platform === "win32" ? "prism.exe" : "prism";
-  const repoRoot = path.resolve(__dirname, "..", "..", "..");
-  if (!fs.existsSync(path.join(repoRoot, "Cargo.toml"))) {
-    return null;
+  const roots: string[] = [];
+  let current = path.resolve();
+  while (true) {
+    roots.push(current);
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
   }
-  for (const profile of ["release", "debug"]) {
-    const candidate = path.join(repoRoot, "target", profile, exe);
-    if (fs.existsSync(candidate)) {
-      return candidate;
+  roots.push(path.resolve(__dirname, "..", "..", ".."));
+
+  for (const repoRoot of roots) {
+    if (!fs.existsSync(path.join(repoRoot, "Cargo.toml"))) continue;
+    for (const profile of ["release", "debug"]) {
+      const candidate = path.join(repoRoot, "target", profile, exe);
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
     }
   }
   return null;

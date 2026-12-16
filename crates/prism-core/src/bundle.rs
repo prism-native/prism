@@ -22,6 +22,8 @@ pub struct EmbeddedAppBundle {
     pub preload_modules: Vec<String>,
     #[serde(default)]
     pub frontend_assets: HashMap<String, Vec<u8>>,
+    #[serde(default)]
+    pub icon_bytes: Option<Vec<u8>>,
 }
 
 /// Reads an embedded Prism app bundle appended to the end of an executable, if present.
@@ -158,6 +160,7 @@ mod tests {
             )]),
             preload_modules: Vec::new(),
             frontend_assets: HashMap::new(),
+            icon_bytes: None,
         };
 
         write_single_file_executable(&tmp, &out, &bundle).unwrap();

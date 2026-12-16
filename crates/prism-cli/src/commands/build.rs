@@ -173,6 +173,14 @@ pub(crate) fn build_embedded_app_bundle(
         };
         (entry_script, Some(entry_vpath))
     };
+    let icon_bytes = config
+        .icon
+        .as_ref()
+        .map(|path| {
+            std::fs::read(app_dir.join(path))
+                .map_err(|e| format!("Failed to read app icon {}: {e}", app_dir.join(path).display()))
+        })
+        .transpose()?;
 
     Ok(EmbeddedAppBundle {
         config: config.clone(),
@@ -181,6 +189,7 @@ pub(crate) fn build_embedded_app_bundle(
         modules,
         preload_modules,
         frontend_assets,
+        icon_bytes,
     })
 }
 

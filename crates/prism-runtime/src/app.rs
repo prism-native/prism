@@ -14,7 +14,7 @@ use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
-use winit::window::{Fullscreen, Theme, Window, WindowId};
+use winit::window::{Fullscreen, Icon, Theme, Window, WindowId};
 use wry::http::Response;
 use wry::{WebView, WebViewBuilder};
 
@@ -36,6 +36,7 @@ pub struct PrismAppConfig {
     pub virtual_modules: HashMap<String, String>,
     pub preload_modules: Vec<String>,
     pub frontend_assets: HashMap<String, Vec<u8>>,
+    pub icon_bytes: Option<Vec<u8>>,
     pub hot_reload: bool,
 }
 
@@ -59,6 +60,7 @@ impl PrismAppConfig {
             virtual_modules: HashMap::new(),
             preload_modules: Vec::new(),
             frontend_assets: HashMap::new(),
+            icon_bytes: None,
             hot_reload,
         })
     }
@@ -228,6 +230,29 @@ impl PrismApp {
             .then(|| "prism://frontend/index.html".to_string())
     }
 
+    fn window_icon(&self) -> Icon {
+        let bytes = self
+            .app_config
+            .icon_bytes
+            .clone()
+            .or_else(|| {
+                self.app_config
+                    .config
+                    .icon
+                    .as_ref()
+                    .and_then(|path| self.app_config.app_dir.as_ref().map(|dir| dir.join(path)))
+                    .and_then(|path| std::fs::read(path).ok())
+            });
+
+        if let Some(bytes) = bytes {
+            if let Ok(icon) = icon_from_bytes(&bytes) {
+                return icon;
+            }
+            eprintln!("[Prism] Failed to decode configured app icon; using default icon");
+        }
+        default_window_icon()
+    }
+
     fn request_redraw_all(&self) {
         for mw in self.windows.values() {
             mw.window.request_redraw();
@@ -380,6 +405,7 @@ impl PrismApp {
         for req in to_spawn {
             let attrs = Window::default_attributes()
                 .with_title(&req.title)
+                .with_window_icon(Some(self.window_icon()))
                 .with_inner_size(LogicalSize::new(req.width, req.height));
             if let Ok(win) = event_loop.create_window(attrs) {
                 let win = Arc::new(win);
@@ -481,6 +507,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         let wcfg = &self.app_config.config.window;
         let attrs = Window::default_attributes()
             .with_title(&wcfg.title)
+            .with_window_icon(Some(self.window_icon()))
             .with_inner_size(LogicalSize::new(wcfg.width, wcfg.height));
 
         let window = Arc::new(
@@ -759,6 +786,34 @@ fn frontend_content_type(path: &str) -> &'static str {
         "woff" | "woff2" => "font/woff2",
         _ => "application/octet-stream",
     }
+}
+
+fn icon_from_bytes(bytes: &[u8]) -> Result<Icon, String> {
+    let image = image::load_from_memory(bytes)
+        .map_err(|err| format!("invalid icon image: {err}"))?
+        .into_rgba8();
+    let (width, height) = image.dimensions();
+    Icon::from_rgba(image.into_raw(), width, height).map_err(|err| err.to_string())
+}
+
+fn default_window_icon() -> Icon {
+    let size = 64u32;
+    let mut pixels = vec![0u8; (size * size * 4) as usize];
+    for y in 0..size {
+        for x in 0..size {
+            let dx = x as i32 - 32;
+            let dy = y as i32 - 32;
+            let inside = dx * dx + dy * dy <= 29 * 29;
+            let i = ((y * size + x) * 4) as usize;
+            if inside {
+                pixels[i..i + 4].copy_from_slice(&[37, 99, 235, 255]);
+                if (20..=44).contains(&x) && (18..=45).contains(&y) && (x + y) % 7 < 3 {
+                    pixels[i..i + 4].copy_from_slice(&[147, 197, 253, 255]);
+                }
+            }
+        }
+    }
+    Icon::from_rgba(pixels, size, size).expect("generated default icon is valid")
 }
 
 pub fn run(app_config: PrismAppConfig) -> Result<(), String> {

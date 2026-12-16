@@ -40,6 +40,7 @@ pub fn try_run_embedded() -> Option<Result<(), String>> {
         virtual_modules: bundle.modules,
         preload_modules: bundle.preload_modules,
         frontend_assets: bundle.frontend_assets,
+        icon_bytes: bundle.icon_bytes,
         hot_reload: false,
     };
     Some(run(app_config))

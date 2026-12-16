@@ -110,6 +110,7 @@ pub fn generate_windows_installer(
         name: format!("{} Setup", config.name),
         version: config.version.clone(),
         entry: "setup_wizard.ts".to_string(),
+        icon: None,
         window: WindowConfig {
             title: format!("{} v{} — Setup", config.name, config.version),
             width: 560.0,
@@ -133,6 +134,7 @@ pub fn generate_windows_installer(
         modules: HashMap::new(),
         preload_modules: Vec::new(),
         frontend_assets: HashMap::new(),
+        icon_bytes: None,
     };
 
     let setup_exe = out_root.join(format!("{slug}-{}-setup.exe", config.version));
