@@ -65,6 +65,7 @@ const cliSidebar: DefaultTheme.SidebarItem[] = [
 export default withMermaid(
   defineConfig({
     title: 'Prism',
+    base: '/',
     description:
       'Zero-WebView, GPU-rendered TypeScript desktop application runtime built in Rust (wgpu + Taffy + QuickJS + OXC).',
     head: [
