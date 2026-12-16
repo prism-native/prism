@@ -32,11 +32,12 @@ declare module "node:path" {
 }
 
 declare module "node:child_process" {
+  type StdioOption = "inherit" | "pipe" | "ignore";
   export function spawnSync(
     command: string,
     args?: readonly string[],
     options?: {
-      stdio?: "inherit" | "pipe" | "ignore";
+      stdio?: StdioOption | readonly StdioOption[];
       cwd?: string;
       shell?: boolean;
     }

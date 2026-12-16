@@ -35,8 +35,7 @@ fs.writeFileSync(cargoPath, updated);
 
 const metadata = spawnSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
   cwd: repoRoot,
-  stdio: "inherit",
-  shell: process.platform === "win32",
+  stdio: ["ignore", "ignore", "inherit"],
 });
 if (metadata.status !== 0) {
   throw new Error("Cargo metadata refresh failed; Cargo.toml was updated but Cargo.lock may need refreshing.");
@@ -44,7 +43,7 @@ if (metadata.status !== 0) {
 
 const sync = spawnSync(process.execPath, [path.join(scriptDir, "sync-version.ts")], {
   cwd: repoRoot,
-  stdio: "inherit",
+  stdio: ["ignore", "ignore", "inherit"],
 });
 if (sync.status !== 0) {
   throw new Error("Version metadata synchronization failed");
