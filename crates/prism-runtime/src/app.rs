@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use muda::{Menu, MenuEvent};
 use prism_core::{ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig};
@@ -104,6 +105,7 @@ struct ManagedWindow {
     renderer: Option<GpuRenderer>,
     _webview: Option<WebView>,
     pending_resize: Option<(u32, u32)>,
+    resize_deadline: Option<Instant>,
     cursor_logical: (f32, f32),
     paint_items: Vec<PaintItem>,
     _menu: Option<Menu>,
@@ -429,6 +431,7 @@ impl PrismApp {
                         renderer: Some(renderer),
                         _webview: None,
                         pending_resize: None,
+                        resize_deadline: None,
                         cursor_logical: (0.0, 0.0),
                         paint_items: Vec::new(),
                         _menu: None,
@@ -606,6 +609,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 renderer,
                 _webview: webview,
                 pending_resize: None,
+                resize_deadline: None,
                 cursor_logical: (0.0, 0.0),
                 paint_items: Vec::new(),
                 _menu: menu,
@@ -628,6 +632,26 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.poll_menu_events(event_loop);
         self.pump_async_events(event_loop);
+
+        let now = Instant::now();
+        let mut next_resize: Option<Instant> = None;
+        for window in self.windows.values_mut() {
+            let Some(deadline) = window.resize_deadline else {
+                continue;
+            };
+            if deadline <= now {
+                // Wait for the resize burst to settle before painting. This prevents a
+                // maximize/restore operation from presenting a sequence of intermediate
+                // surfaces while the compositor is still changing the window size.
+                window.resize_deadline = None;
+                window.window.request_redraw();
+            } else {
+                next_resize = Some(next_resize.map_or(deadline, |next| next.min(deadline)));
+            }
+        }
+        if let Some(deadline) = next_resize {
+            event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+        }
     }
 
     fn window_event(
@@ -654,7 +678,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 let mut resized_logical = None;
                 if let Some(mw) = self.windows.get_mut(&window_id) {
                     mw.pending_resize = Some((new_size.width, new_size.height));
-                    mw.window.request_redraw();
+                    mw.resize_deadline = Some(Instant::now() + Duration::from_millis(50));
                     if mw.is_main {
                         let scale = mw.window.scale_factor() as f32;
                         resized_logical = Some((
