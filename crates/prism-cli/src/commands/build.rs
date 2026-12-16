@@ -115,10 +115,10 @@ pub(crate) fn build_embedded_app_bundle(
     collect_virtual_modules(app_dir, VIRTUAL_APP_ROOT, app_dir, &mut modules)?;
     if config.frontend.mode == prism_core::FrontendMode::Webview {
         let frontend_dir = app_dir.join(&config.frontend.build_dir);
-        if !frontend_dir.is_dir() {
+        if !frontend_dir.join("index.html").is_file() {
             return Err(format!(
-                "WebView frontend build directory not found: {}",
-                frontend_dir.display()
+                "WebView frontend build output not found: {}. Run the frontend build first (for example: npm run build).",
+                frontend_dir.join("index.html").display()
             ));
         }
         collect_frontend_assets(&frontend_dir, &frontend_dir, &mut frontend_assets)?;
@@ -249,6 +249,29 @@ pub(crate) fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn copy_webview_loader(runtime_src: &Path, destination_dir: &Path) -> Result<(), String> {
+    let candidates = [
+        runtime_src
+            .parent()
+            .map(|dir| dir.join("WebView2Loader.dll")),
+        runtime_src
+            .parent()
+            .and_then(|dir| dir.parent())
+            .map(|dir| dir.join("WebView2Loader.dll")),
+    ];
+    let Some(loader) = candidates.into_iter().flatten().find(|path| path.is_file()) else {
+        return Err(format!(
+            "WebView frontend build requires WebView2Loader.dll beside the runtime or in its parent directory. Runtime: {}",
+            runtime_src.display()
+        ));
+    };
+    std::fs::create_dir_all(destination_dir)
+        .map_err(|e| format!("Failed to create {}: {e}", destination_dir.display()))?;
+    std::fs::copy(&loader, destination_dir.join("WebView2Loader.dll"))
+        .map_err(|e| format!("Failed to copy {}: {e}", loader.display()))?;
+    Ok(())
+}
+
 fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dst_dir)
         .map_err(|e| format!("Failed to create {}: {e}", dst_dir.display()))?;
@@ -277,6 +300,45 @@ fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
                     "Failed to copy {} -> {}: {e}",
                     path.display(),
                     target.display()
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_frontend_assets(
+    source_dir: &Path,
+    destination_dir: &Path,
+    excluded_dir: &Path,
+) -> Result<(), String> {
+    if source_dir == excluded_dir || source_dir.starts_with(excluded_dir) {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(source_dir)
+        .map_err(|e| format!("Failed to read {}: {e}", source_dir.display()))?
+    {
+        let entry = entry.map_err(|e| format!("Failed to read frontend asset entry: {e}"))?;
+        let source = entry.path();
+        if source == excluded_dir || source.starts_with(excluded_dir) {
+            continue;
+        }
+        let relative = source
+            .strip_prefix(source_dir)
+            .map_err(|e| format!("Failed to calculate frontend asset path: {e}"))?;
+        let destination = destination_dir.join(relative);
+        if source.is_dir() {
+            copy_frontend_assets(&source, &destination, excluded_dir)?;
+        } else if source.is_file() {
+            if let Some(parent) = destination.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
+            }
+            std::fs::copy(&source, &destination).map_err(|e| {
+                format!(
+                    "Failed to copy frontend asset {} -> {}: {e}",
+                    source.display(),
+                    destination.display()
                 )
             })?;
         }
@@ -404,7 +466,29 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     }
 
     let app_dir = app_dir.unwrap_or_else(resolve_default_dir);
+    if !app_dir.is_dir() {
+        return Err(format!(
+            "App directory does not exist: {}. Run `prism build .` from the app directory or provide a valid path from the current directory.",
+            app_dir.display()
+        ));
+    }
+    let config_path = app_dir.join("prism.config.json");
+    if !config_path.is_file() {
+        return Err(format!(
+            "No prism.config.json found in {}. The build path is resolved from the current directory; use `prism build .` when running inside the app folder.",
+            app_dir.display()
+        ));
+    }
     let config = PrismConfig::load_from_dir(&app_dir)?;
+    if config.frontend.mode == prism_core::FrontendMode::Webview {
+        let frontend_index = app_dir.join(&config.frontend.build_dir).join("index.html");
+        if !frontend_index.is_file() {
+            return Err(format!(
+                "WebView frontend build output not found: {}. Run the frontend build first (for example: npm run build).",
+                frontend_index.display()
+            ));
+        }
+    }
     let runtime_src = match runtime_bin {
         Some(p) => p,
         None => std::env::current_exe()
@@ -435,6 +519,10 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         };
 
         write_single_file_executable(&runtime_src, &out_exe, &bundle)?;
+
+        if config.frontend.mode == prism_core::FrontendMode::Webview {
+            copy_webview_loader(&runtime_src, &out_root)?;
+        }
 
         if matches!(target_os.as_str(), "windows" | "win") {
             patch_pe_subsystem_gui(&out_exe)?;
@@ -467,9 +555,20 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         "windows" | "win" => {
             let bundle_dir = out_root.join(format!("{slug}-windows"));
             copy_app_assets(&app_dir, &bundle_dir)?;
+            if config.frontend.mode == prism_core::FrontendMode::Webview {
+                let frontend_dir = app_dir.join(&config.frontend.build_dir);
+                copy_frontend_assets(
+                    &frontend_dir,
+                    &bundle_dir.join(&config.frontend.build_dir),
+                    &bundle_dir,
+                )?;
+            }
             let exe_dst = bundle_dir.join(format!("{slug}.exe"));
             std::fs::copy(&runtime_src, &exe_dst)
                 .map_err(|e| format!("Failed to copy runtime binary: {e}"))?;
+            if config.frontend.mode == prism_core::FrontendMode::Webview {
+                copy_webview_loader(&runtime_src, &bundle_dir)?;
+            }
             patch_pe_subsystem_gui(&exe_dst)?;
             println!("Built Windows bundle: {}", bundle_dir.display());
             println!("Executable: {}", exe_dst.display());

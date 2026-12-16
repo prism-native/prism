@@ -31,6 +31,10 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             }
             let mut notification = notify_rust::Notification::new();
             #[cfg(target_os = "windows")]
+            // TODO(windows-notifications): verify that the packaged Start Menu
+            // shortcut carries this AppUserModelID. Toasts can display while
+            // activation is still dropped by Windows when the AUMID is not
+            // registered against a shortcut.
             notification.app_id(&notification_app_id);
             let queue = Arc::clone(&s.lock().unwrap().async_queue);
             match notification

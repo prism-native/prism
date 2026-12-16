@@ -507,6 +507,8 @@ impl PrismApp {
             );
             for managed in self.windows.values() {
                 if managed.is_main {
+                    managed.window.set_visible(true);
+                    managed.window.set_minimized(false);
                     managed.window.focus_window();
                     break;
                 }
@@ -576,8 +578,19 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         };
         let (renderer, webview) = if is_webview {
             let frontend = &self.app_config.config.frontend;
+            let packaged_frontend_root = if !self.app_config.hot_reload
+                && self.app_config.frontend_assets.is_empty()
+            {
+                self.app_config
+                    .app_dir
+                    .as_ref()
+                    .map(|dir| dir.join(&frontend.build_dir))
+            } else {
+                None
+            };
             let url = self
                 .embedded_frontend_url()
+                .or_else(|| packaged_frontend_root.as_ref().map(|_| "prism://frontend/index.html".to_string()))
                 .or_else(|| self.webview_url().ok())
                 .unwrap_or_else(|| "about:blank".to_string());
             let mut builder = WebViewBuilder::new();
@@ -633,6 +646,27 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                     Response::builder()
                         .header("Content-Type", frontend_content_type(key))
                         .body(Cow::Owned(bytes.clone()))
+                        .unwrap()
+                });
+            } else if let Some(frontend_root) = packaged_frontend_root {
+                builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {
+                    let key = request.uri().path().trim_start_matches('/');
+                    if key.is_empty() || key.contains("..") {
+                        return Response::builder()
+                            .status(400)
+                            .body(Cow::Owned(b"Invalid frontend path".to_vec()))
+                            .unwrap();
+                    }
+                    let path = frontend_root.join(key);
+                    let Ok(bytes) = std::fs::read(&path) else {
+                        return Response::builder()
+                            .status(404)
+                            .body(Cow::Owned(b"Not found".to_vec()))
+                            .unwrap();
+                    };
+                    Response::builder()
+                        .header("Content-Type", frontend_content_type(key))
+                        .body(Cow::Owned(bytes))
                         .unwrap()
                 });
             }

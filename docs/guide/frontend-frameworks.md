@@ -15,6 +15,17 @@ Prism's native SDK is always available and remains the default. Existing React/V
 
 `prism dev` loads `devUrl`; packaged builds load `buildDir/index.html`. Production frontend assets are embedded for single-file builds and served through Prism's internal `prism://frontend` protocol.
 
+On Windows, `prism build` also places `WebView2Loader.dll` beside the generated executable. The target machine must have the Microsoft Edge WebView2 Runtime installed. If an older build reports that `WebView2Loader.dll` is missing, rebuild the Prism CLI and package the app again.
+
+Build the frontend before packaging it:
+
+```powershell
+npm run build
+prism build .
+```
+
+Prism validates that `frontend.buildDir/index.html` exists and copies that output into the generated desktop bundle.
+
 The native compatibility adapters remain available separately for applications that want React-shaped or Vue-shaped imports without a browser.
 
 ```json
