@@ -95,6 +95,8 @@ declare function __prism_storage_clear(): void;
 declare function __prism_storage_keys(): string;
 declare function __prism_process_run(cmd: string, argsJson: string): string;
 declare function __prism_open_url(url: string): boolean;
+declare function __prism_shell_open_path(path: string): boolean;
+declare function __prism_shell_show_in_folder(path: string): boolean;
 declare function __prism_set_window_title(title: string): void;
 declare function __prism_window_action(action: string, a: number, b: number): void;
 declare function __prism_window_create(

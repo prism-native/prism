@@ -12,6 +12,7 @@
     shortcutHandlers: new Map(),
     globalShortcutHandlers: new Map(),
     deepLinkHandlers: [],
+    eventHandlers: new Map(),
     wsInstances: new Map(),
     jsPlugins: new Map(),
     timerCallbacks: new Map(),

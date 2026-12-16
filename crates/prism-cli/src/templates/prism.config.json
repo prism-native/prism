@@ -26,6 +26,7 @@
     "dialog": true,
     "fs": true,
     "process": false,
+    "shell": false,
     "processAllowlist": []
   },
   "frontend": {

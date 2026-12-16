@@ -1,4 +1,6 @@
 use std::borrow::Cow;
+#[cfg(all(unix, not(target_os = "macos")))]
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -376,6 +378,52 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         let status = Command::new("xdg-open").arg(&url).spawn();
         status.is_ok()
     });
+
+    // Permission-gated native shell helpers. These invoke the platform shell directly;
+    // they never evaluate user input through a command interpreter.
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
+            "__prism_shell_open_path",
+            move |path: String| -> bool {
+                if !s.lock().unwrap().permissions.shell {
+                    return false;
+                }
+                #[cfg(target_os = "windows")]
+                let result = Command::new("explorer.exe").arg(&path).spawn();
+                #[cfg(target_os = "macos")]
+                let result = Command::new("open").arg(&path).spawn();
+                #[cfg(all(unix, not(target_os = "macos")))]
+                let result = Command::new("xdg-open").arg(&path).spawn();
+                result.is_ok()
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
+            "__prism_shell_show_in_folder",
+            move |path: String| -> bool {
+                if !s.lock().unwrap().permissions.shell {
+                    return false;
+                }
+                #[cfg(target_os = "windows")]
+                let result = Command::new("explorer.exe")
+                    .args(["/select,", &path])
+                    .spawn();
+                #[cfg(target_os = "macos")]
+                let result = Command::new("open").args(["-R", &path]).spawn();
+                #[cfg(all(unix, not(target_os = "macos")))]
+                let result = Command::new("xdg-open")
+                    .arg(Path::new(&path).parent().unwrap_or_else(|| Path::new(".")))
+                    .spawn();
+                result.is_ok()
+            }
+        );
+    }
 
     {
         let s = Arc::clone(state);

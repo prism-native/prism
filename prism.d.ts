@@ -357,6 +357,15 @@ declare const prism: {
     run(cmd: string, args?: string[]): { status: number; stdout: string; stderr: string };
   };
   openUrl(url: string): boolean;
+  shell: {
+    openPath(path: string): boolean;
+    showInFolder(path: string): boolean;
+  };
+  events: {
+    on(name: string, handler: (payload: any) => void): () => void;
+    off(name: string, handler: (payload: any) => void): void;
+    emit(name: string, payload?: any): void;
+  };
   window: {
     setTitle(title: string): void;
     minimize(): void;

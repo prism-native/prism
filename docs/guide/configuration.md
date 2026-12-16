@@ -36,7 +36,8 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
     "fs": true,
     "http": true,
     "httpAllowlist": ["api.github.com"],
-    "process": false
+    "process": false,
+    "shell": false
   },
   "plugins": [
     { "name": "custom-tools", "path": "./plugins/tools.ts", "enabled": true }
@@ -61,4 +62,5 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
 | `permissions.http` | `boolean` | `false` | Enables `fetch()` and `prism.updater.check()`. |
 | `permissions.httpAllowlist` | `string[]` | `[]` | If non-empty, restricts `fetch()` to matching hostnames/subdomains. |
 | `permissions.process` | `boolean` | `false` | Enables `prism.process.run()`. |
+| `permissions.shell` | `boolean` | `false` | Enables safe OS shell helpers such as `prism.shell.openPath()` and `showInFolder()`. |
 | `plugins` | `PluginDeclaration[]` | `[]` | Local JS/TS plugin scripts loaded automatically before `entry`. |

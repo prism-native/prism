@@ -220,6 +220,42 @@
     openUrl(url) {
       return __prism_open_url(String(url));
     },
+    shell: {
+      openPath(path) {
+        return __prism_shell_open_path(String(path));
+      },
+      showInFolder(path) {
+        return __prism_shell_show_in_folder(String(path));
+      },
+    },
+    events: {
+      on(name, handler) {
+        if (typeof handler !== "function") return () => {};
+        const key = String(name);
+        let handlers = internal.eventHandlers.get(key);
+        if (!handlers) {
+          handlers = new Set();
+          internal.eventHandlers.set(key, handlers);
+        }
+        handlers.add(handler);
+        return () => {
+          handlers.delete(handler);
+          if (handlers.size === 0) internal.eventHandlers.delete(key);
+        };
+      },
+      off(name, handler) {
+        const handlers = internal.eventHandlers.get(String(name));
+        if (!handlers) return;
+        handlers.delete(handler);
+        if (handlers.size === 0) internal.eventHandlers.delete(String(name));
+      },
+      emit(name, payload = null) {
+        const handlers = internal.eventHandlers.get(String(name));
+        if (handlers) {
+          for (const handler of [...handlers]) handler(payload);
+        }
+      },
+    },
     window: {
       setTitle(title) {
         __prism_set_window_title(String(title));

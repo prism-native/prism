@@ -155,6 +155,12 @@ prism.env.cwd();                   // current working directory
 prism.env.arch();                  // "x64", "arm64", ...
 prism.env.hostname();              // machine hostname
 prism.openUrl("https://...");     // launches system default browser
+prism.shell.openPath("/path/to/report.pdf");
+prism.shell.showInFolder("/path/to/report.pdf");
+
+const off = prism.events.on("app-ready", (payload) => console.log(payload));
+prism.events.emit("custom-event", { source: "app" });
+off();
 
 prism.window.setTitle("New Title");
 prism.window.minimize();
