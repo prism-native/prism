@@ -1,6 +1,6 @@
 {
   "name": "@prism-native/cli",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": "Zero-WebView, GPU-rendered TypeScript application runtime CLI",
   "author": "georgechitechi",
   "license": "MIT",
@@ -35,7 +35,7 @@
   },
   "prism": {
     "repository": "georgechitechi/prism",
-    "binaryVersion": "0.2.0"
+    "binaryVersion": "0.2.2"
   },
   "keywords": [
     "prism",

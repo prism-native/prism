@@ -114,11 +114,11 @@ async function ensureBinary()                  {
 }
 
 async function downloadAsset(
-  repo,
-  version,
-  artifact,
-  destination
-) {
+  repo        ,
+  version        ,
+  artifact        ,
+  destination        
+)                {
   const versionUrl = `https://github.com/${repo}/releases/download/v${version}/${artifact}`;
   const latestUrl = `https://github.com/${repo}/releases/latest/download/${artifact}`;
   let res = await fetch(versionUrl, { redirect: "follow" });

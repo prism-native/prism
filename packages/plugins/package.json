@@ -1,6 +1,6 @@
 {
   "name": "@prism-native/plugins",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": "Official TypeScript plugins for the Prism zero-WebView GPU application runtime (logger, store, cache, i18n, markdown, commands)",
   "author": "georgechitechi",
   "license": "MIT",
