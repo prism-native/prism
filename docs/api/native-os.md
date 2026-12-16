@@ -6,10 +6,22 @@ All sensitive OS APIs are gated by `permissions` in `prism.config.json`.
 
 ```ts
 const filePath: string | null = prism.dialog.openFile("Pick a file");
+const imagePath = prism.dialog.openFile({
+  title: "Pick an image",
+  filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg"] }],
+});
+const filePaths: string[] = prism.dialog.openFiles({
+  title: "Pick several files",
+  filters: [{ name: "Documents", extensions: ["pdf", "txt"] }],
+});
 const savePath: string | null = prism.dialog.saveFile("Save report");
 const folderPath: string | null = prism.dialog.openFolder("Choose workspace");
 prism.dialog.alert("Title", "Native OS message box");
+const accepted = prism.dialog.confirm("Delete file", "Move this file to the trash?");
 ```
+
+File filters use `{ name, extensions }`. `openFiles()` returns an empty array when cancelled.
+`confirm()` returns `false` when the user chooses No or dialog permission is disabled.
 
 ## Filesystem (`prism.fs`) — requires `permissions.fs: true`
 
@@ -26,6 +38,8 @@ prism.fs.remove("/path/to/c.txt");
 const info = prism.fs.stat("/path/to/file.txt"); // { isFile, isDir, size, modifiedMs }
 const entries: string[] = prism.fs.readDir("/path/to/dir");
 prism.fs.watch("/path/to/dir", (changedPath) => console.log("Changed:", changedPath));
+const watcherId = prism.fs.watch("/path/to/file.txt", () => console.log("Changed"));
+prism.fs.unwatch(watcherId);
 ```
 
 ## OS Paths (`prism.path`) & Theme (`prism.theme`)
@@ -78,6 +92,10 @@ prism.globalShortcut.register("Ctrl+Shift+Space", () => {
 });
 ```
 
+Notifications use the native OS notification service. Prism derives a stable Windows
+AppUserModelID from the configured app name so packaged applications can use their registered
+identity and icon. Development builds may still use Windows' fallback identity until packaged.
+
 ## OS Keychain (`prism.secrets`), Autostart, Deep Links & Power
 
 ```ts
@@ -100,7 +118,13 @@ prism.power.preventSleep(true); // keep display & system awake
 ```ts
 prism.clipboard.writeText("Copied from Prism");
 const text: string = prism.clipboard.readText();
+const png: string | null = prism.clipboard.readImage(); // base64-encoded PNG
+if (png) prism.clipboard.writeImage(png);
+prism.clipboard.clear();
 ```
+
+Image clipboard methods use PNG data encoded as base64. `readImage()` returns `null` when the
+clipboard does not contain an image or cannot be accessed.
 
 ## Persistent Storage (`prism.storage`)
 
@@ -125,6 +149,11 @@ console.log(res.status, res.stdout, res.stderr);
 
 ```ts
 prism.env.os();                   // "windows" | "macos" | "linux"
+prism.env.get("PATH");            // string | null
+prism.env.args();                  // process arguments
+prism.env.cwd();                   // current working directory
+prism.env.arch();                  // "x64", "arm64", ...
+prism.env.hostname();              // machine hostname
 prism.openUrl("https://...");     // launches system default browser
 
 prism.window.setTitle("New Title");

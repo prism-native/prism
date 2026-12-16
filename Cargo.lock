@@ -3765,6 +3765,7 @@ name = "prism-js"
 version = "0.2.0"
 dependencies = [
  "arboard",
+ "image",
  "keyring",
  "notify-rust",
  "oxc",

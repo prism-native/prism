@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -5,6 +6,31 @@ use prism_core::ElementId;
 use rquickjs::Ctx;
 
 use crate::{SharedState, WindowAction, WindowSpawnRequest};
+
+#[derive(serde::Deserialize, Default)]
+struct DialogOptions {
+    #[serde(default)]
+    default_path: Option<String>,
+    #[serde(default)]
+    filters: Vec<DialogFilter>,
+}
+
+#[derive(serde::Deserialize)]
+struct DialogFilter {
+    name: String,
+    extensions: Vec<String>,
+}
+
+fn configure_dialog(mut dialog: rfd::FileDialog, options_json: &str) -> rfd::FileDialog {
+    let options = serde_json::from_str::<DialogOptions>(options_json).unwrap_or_default();
+    if let Some(path) = options.default_path {
+        dialog = dialog.set_directory(path);
+    }
+    for filter in options.filters {
+        dialog = dialog.add_filter(filter.name, &filter.extensions);
+    }
+    dialog
+}
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     // Native OS Dialogs
@@ -30,6 +56,47 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         let s = Arc::clone(state);
         bind!(
             ctx,
+            "__prism_open_file_dialog_ex",
+            move |title: String, options_json: String| -> String {
+                if !s.lock().unwrap().permissions.dialog {
+                    return String::new();
+                }
+                configure_dialog(rfd::FileDialog::new().set_title(&title), &options_json)
+                    .pick_file()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
+            "__prism_open_files_dialog",
+            move |title: String, options_json: String| -> String {
+                if !s.lock().unwrap().permissions.dialog {
+                    return "[]".to_string();
+                }
+                let paths =
+                    configure_dialog(rfd::FileDialog::new().set_title(&title), &options_json)
+                        .pick_files()
+                        .unwrap_or_default();
+                serde_json::to_string(
+                    &paths
+                        .iter()
+                        .map(|path| path.display().to_string())
+                        .collect::<Vec<_>>(),
+                )
+                .unwrap_or_else(|_| "[]".to_string())
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
             "__prism_save_file_dialog",
             move |title: String| -> String {
                 if !s.lock().unwrap().permissions.dialog {
@@ -42,6 +109,25 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     .unwrap_or_default()
             }
         );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_confirm", move |title: String,
+                                            body: String|
+              -> bool {
+            if !s.lock().unwrap().permissions.dialog {
+                return false;
+            }
+            matches!(
+                rfd::MessageDialog::new()
+                    .set_title(&title)
+                    .set_description(&body)
+                    .set_buttons(rfd::MessageButtons::YesNo)
+                    .show(),
+                rfd::MessageDialogResult::Yes
+            )
+        });
     }
 
     {
@@ -85,6 +171,31 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         std::env::consts::OS.to_string()
     });
 
+    bind!(ctx, "__prism_env_get", move |name: String| -> String {
+        std::env::var(name).unwrap_or_default()
+    });
+
+    bind!(ctx, "__prism_env_args", move || -> String {
+        serde_json::to_string(&std::env::args().collect::<Vec<_>>())
+            .unwrap_or_else(|_| "[]".to_string())
+    });
+
+    bind!(ctx, "__prism_env_cwd", move || -> String {
+        std::env::current_dir()
+            .map(|path| path.display().to_string())
+            .unwrap_or_default()
+    });
+
+    bind!(ctx, "__prism_env_arch", move || -> String {
+        std::env::consts::ARCH.to_string()
+    });
+
+    bind!(ctx, "__prism_env_hostname", move || -> String {
+        std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .unwrap_or_default()
+    });
+
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_app_version", move || -> String {
@@ -104,6 +215,58 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         move |text: String| -> bool {
             arboard::Clipboard::new()
                 .and_then(|mut cb| cb.set_text(text))
+                .is_ok()
+        }
+    );
+
+    bind!(ctx, "__prism_clipboard_clear", move || -> bool {
+        arboard::Clipboard::new()
+            .and_then(|mut clipboard| clipboard.clear())
+            .is_ok()
+    });
+
+    bind!(ctx, "__prism_clipboard_read_image", move || -> String {
+        let Ok(mut clipboard) = arboard::Clipboard::new() else {
+            return String::new();
+        };
+        let Ok(image) = clipboard.get_image() else {
+            return String::new();
+        };
+        let mut png = Vec::new();
+        let encoder = image::codecs::png::PngEncoder::new(&mut png);
+        if image::ImageEncoder::write_image(
+            encoder,
+            &image.bytes,
+            image.width as u32,
+            image.height as u32,
+            image::ExtendedColorType::Rgba8,
+        )
+        .is_err()
+        {
+            return String::new();
+        }
+        super::fs::encode_bytes(&png)
+    });
+
+    bind!(
+        ctx,
+        "__prism_clipboard_write_image",
+        move |png_b64: String| -> bool {
+            let Ok(bytes) = super::fs::decode_bytes(&png_b64) else {
+                return false;
+            };
+            let Ok(decoded) = image::load_from_memory(&bytes) else {
+                return false;
+            };
+            let rgba = decoded.to_rgba8();
+            arboard::Clipboard::new()
+                .and_then(|mut clipboard| {
+                    clipboard.set_image(arboard::ImageData {
+                        width: rgba.width() as usize,
+                        height: rgba.height() as usize,
+                        bytes: Cow::Owned(rgba.into_raw()),
+                    })
+                })
                 .is_ok()
         }
     );

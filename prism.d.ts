@@ -3,6 +3,11 @@
 declare type PrismDimension = number | string;
 declare type MaybeReactive<T> = T | (() => T);
 
+declare interface PrismFileFilter {
+  name: string;
+  extensions: string[];
+}
+
 declare interface PrismStyle {
   display?: "flex" | "none";
   overflow?: "visible" | "hidden" | "scroll";
@@ -256,10 +261,12 @@ declare const prism: {
     mount(rootElement: PrismElement): void;
   };
   dialog: {
-    openFile(title?: string): string | null;
+    openFile(title?: string | { title?: string; defaultPath?: string; filters?: PrismFileFilter[] }): string | null;
+    openFiles(options?: { title?: string; defaultPath?: string; filters?: PrismFileFilter[] }): string[];
     saveFile(title?: string): string | null;
     openFolder(title?: string): string | null;
     alert(title?: string, message?: string): void;
+    confirm(title?: string, message?: string): boolean;
   };
   fs: {
     readText(path: string): string;
@@ -326,10 +333,18 @@ declare const prism: {
   };
   env: {
     os(): string;
+    get(name: string): string | null;
+    args(): string[];
+    cwd(): string;
+    arch(): string;
+    hostname(): string;
   };
   clipboard: {
     readText(): string;
     writeText(text: string): boolean;
+    readImage(): string | null;
+    writeImage(base64Png: string): boolean;
+    clear(): boolean;
   };
   storage: {
     get(key: string): string | null;

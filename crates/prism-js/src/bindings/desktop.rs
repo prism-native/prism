@@ -4,16 +4,30 @@ use rquickjs::Ctx;
 
 use crate::{GlobalShortcutAction, SharedState, TrayAction};
 
+fn notification_app_id(app_name: &str) -> String {
+    let slug: String = app_name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+                ch.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("com.prism.{}", slug.trim_matches('-'))
+}
+
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     // Native OS Notifications
+    let notification_app_id = notification_app_id(&state.lock().unwrap().app_name);
     bind!(ctx, "__prism_notify", move |title: String,
                                        body: String|
           -> bool {
-        notify_rust::Notification::new()
-            .summary(&title)
-            .body(&body)
-            .show()
-            .is_ok()
+        let mut notification = notify_rust::Notification::new();
+        #[cfg(target_os = "windows")]
+        notification.app_id(&notification_app_id);
+        notification.summary(&title).body(&body).show().is_ok()
     });
 
     // OS Keychain / Secrets

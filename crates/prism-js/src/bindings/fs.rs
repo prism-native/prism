@@ -43,7 +43,7 @@ fn ok<E: ToString>(res: Result<impl Sized, E>) -> Result<String, String> {
     res.map(|_| "OK".to_string()).map_err(|e| e.to_string())
 }
 
-fn b64_encode(bytes: &[u8]) -> String {
+pub(crate) fn encode_bytes(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -67,7 +67,7 @@ fn b64_encode(bytes: &[u8]) -> String {
     out
 }
 
-fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn decode_bytes(s: &str) -> Result<Vec<u8>, String> {
     let mut vals = Vec::with_capacity(s.len());
     for b in s.bytes() {
         let v = match b {
@@ -133,7 +133,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         move |path: String| -> String {
             guarded(&s, || {
                 std::fs::read(&path)
-                    .map(|b| b64_encode(&b))
+                    .map(|b| encode_bytes(&b))
                     .map_err(|e| e.to_string())
             })
         }
@@ -143,7 +143,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     bind!(ctx, "__prism_fs_write_bytes", move |path: String,
                                                b64: String|
           -> String {
-        guarded(&s, || ok(std::fs::write(&path, b64_decode(&b64)?)))
+        guarded(&s, || ok(std::fs::write(&path, decode_bytes(&b64)?)))
     });
 
     let s = Arc::clone(state);

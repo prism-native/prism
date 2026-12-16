@@ -9,8 +9,15 @@
   Object.assign(globalThis.prism, {
     dialog: {
       openFile(title = "Select a file") {
-        const result = __prism_open_file_dialog(String(title));
+        const options = typeof title === "object" ? title : {};
+        const label = typeof title === "string" ? title : String(options.title || "Select a file");
+        const result = __prism_open_file_dialog_ex(label, JSON.stringify(options));
         return result.length > 0 ? result : null;
+      },
+      openFiles(options: any = {}) {
+        return JSON.parse(
+          __prism_open_files_dialog(String(options.title || "Select files"), JSON.stringify(options))
+        );
       },
       saveFile(title = "Save file") {
         const result = __prism_save_file_dialog(String(title));
@@ -22,6 +29,9 @@
       },
       alert(title = "Prism", message = "") {
         __prism_show_message(String(title), String(message));
+      },
+      confirm(title = "Prism", message = "") {
+        return __prism_confirm(String(title), String(message));
       },
     },
     fs: {
@@ -150,6 +160,22 @@
       os() {
         return __prism_env_os();
       },
+      get(name) {
+        const value = __prism_env_get(String(name));
+        return value.length > 0 ? value : null;
+      },
+      args() {
+        return JSON.parse(__prism_env_args());
+      },
+      cwd() {
+        return __prism_env_cwd();
+      },
+      arch() {
+        return __prism_env_arch();
+      },
+      hostname() {
+        return __prism_env_hostname();
+      },
     },
     clipboard: {
       readText() {
@@ -157,6 +183,16 @@
       },
       writeText(text) {
         return __prism_clipboard_write(String(text));
+      },
+      readImage() {
+        const value = __prism_clipboard_read_image();
+        return value.length > 0 ? value : null;
+      },
+      writeImage(base64Png) {
+        return __prism_clipboard_write_image(String(base64Png));
+      },
+      clear() {
+        return __prism_clipboard_clear();
       },
     },
     storage: {
