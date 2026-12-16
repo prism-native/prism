@@ -1,12 +1,13 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use prism_core::{
-    EmbeddedAppBundle, PermissionsConfig, PrismConfig, WindowConfig, write_single_file_executable,
+    EmbeddedAppBundle, PermissionsConfig, PrismConfig, WindowConfig, extract_clean_runtime_bytes,
+    write_single_file_executable,
 };
 
-use crate::commands::build::patch_pe_subsystem_gui;
+use crate::commands::build::{copy_webview_loader, patch_pe_subsystem_gui};
 
 const SETUP_WIZARD_TS: &str = include_str!("../templates/setup_wizard.ts");
 
@@ -79,6 +80,7 @@ fn collect_static_assets(
     }
 }
 
+#[allow(unreachable_code)]
 pub fn generate_windows_installer(
     out_root: &Path,
     bundle_dir: &Path,
@@ -87,9 +89,42 @@ pub fn generate_windows_installer(
     config: &PrismConfig,
     slug: &str,
 ) -> Result<(), String> {
+    let installer_host = ensure_standalone_installer_host()?;
+    let mut payload_bundle = app_bundle.clone();
+    payload_bundle.installer_runtime_bytes = Some(extract_clean_runtime_bytes(runtime_src)?);
+    let loader = [
+        bundle_dir.join("WebView2Loader.dll"),
+        out_root.join("WebView2Loader.dll"),
+    ]
+    .into_iter()
+    .find(|path| path.is_file());
+    if let Some(loader) = loader {
+        payload_bundle.installer_assets.insert(
+            "WebView2Loader.dll".to_string(),
+            std::fs::read(&loader)
+                .map_err(|e| format!("Failed to read {}: {e}", loader.display()))?,
+        );
+    }
+    let setup_exe = out_root.join(format!("{slug}-{}-setup.exe", config.version));
+    write_single_file_executable(&installer_host, &setup_exe, &payload_bundle)?;
+    patch_pe_subsystem_gui(&setup_exe)?;
+    println!("Built standalone Windows installer: {}", setup_exe.display());
+    return Ok(());
+
+    #[allow(unreachable_code)]
     let exe_name = format!("{slug}.exe");
     let mut static_assets = Vec::new();
     collect_static_assets(bundle_dir, bundle_dir, &exe_name, &mut static_assets);
+    copy_webview_loader(runtime_src, out_root)?;
+    if !static_assets
+        .iter()
+        .any(|(path, _)| path == "WebView2Loader.dll")
+    {
+        let loader = out_root.join("WebView2Loader.dll");
+        let bytes = std::fs::read(&loader)
+            .map_err(|e| format!("Failed to read {}: {e}", loader.display()))?;
+        static_assets.push(("WebView2Loader.dll".to_string(), b64_encode(&bytes)));
+    }
 
     let app_bundle_json = serde_json::to_string(app_bundle)
         .map_err(|e| format!("Failed to serialize app payload for installer: {e}"))?;
@@ -138,6 +173,8 @@ pub fn generate_windows_installer(
         preload_modules: Vec::new(),
         frontend_assets: HashMap::new(),
         icon_bytes: None,
+        installer_runtime_bytes: None,
+        installer_assets: HashMap::new(),
     };
 
     let setup_exe = out_root.join(format!("{slug}-{}-setup.exe", config.version));
@@ -146,6 +183,34 @@ pub fn generate_windows_installer(
     println!("Built Windows Setup Installer: {}", setup_exe.display());
 
     Ok(())
+}
+
+fn ensure_standalone_installer_host() -> Result<PathBuf, String> {
+    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
+    let executable = workspace
+        .join("target")
+        .join(profile)
+        .join(if cfg!(windows) {
+            "prism-installer.exe"
+        } else {
+            "prism-installer"
+        });
+    if executable.is_file() {
+        return Ok(executable);
+    }
+    let mut command = Command::new("cargo");
+    command.current_dir(&workspace).args(["build", "-p", "prism-installer"]);
+    if !cfg!(debug_assertions) {
+        command.arg("--release");
+    }
+    let status = command
+        .status()
+        .map_err(|e| format!("Failed to build standalone installer host: {e}"))?;
+    if !status.success() || !executable.is_file() {
+        return Err("Standalone installer host build failed".to_string());
+    }
+    Ok(executable)
 }
 
 pub fn generate_macos_dmg_script(

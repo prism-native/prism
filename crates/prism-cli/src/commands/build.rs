@@ -88,19 +88,38 @@ fn collect_frontend_assets(
     cur_dir: &Path,
     out: &mut HashMap<String, Vec<u8>>,
 ) -> Result<(), String> {
-    walk_files(cur_dir, |_| false, &mut |path| {
-        let rel = path
-            .strip_prefix(root_dir)
-            .unwrap_or(path)
-            .to_string_lossy()
-            .replace('\\', "/");
-        out.insert(
-            rel,
-            std::fs::read(path)
-                .map_err(|e| format!("Failed to read frontend asset {}: {e}", path.display()))?,
-        );
-        Ok(())
-    })
+    walk_files(
+        cur_dir,
+        |path| {
+            let name = path.file_name().and_then(|value| value.to_str()).unwrap_or_default();
+            name.ends_with("-windows")
+                || name.ends_with("-linux")
+                || name.ends_with(".app")
+                || name.ends_with(".WebView2")
+        },
+        &mut |path| {
+            let extension = path
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if matches!(extension.as_str(), "exe" | "dll") {
+                return Ok(());
+            }
+            let rel = path
+                .strip_prefix(root_dir)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.insert(
+                rel,
+                std::fs::read(path).map_err(|e| {
+                    format!("Failed to read frontend asset {}: {e}", path.display())
+                })?,
+            );
+            Ok(())
+        },
+    )
 }
 
 pub(crate) fn build_embedded_app_bundle(
@@ -201,6 +220,8 @@ pub(crate) fn build_embedded_app_bundle(
         preload_modules,
         frontend_assets,
         icon_bytes,
+        installer_runtime_bytes: None,
+        installer_assets: HashMap::new(),
     })
 }
 
@@ -249,7 +270,10 @@ pub(crate) fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn copy_webview_loader(runtime_src: &Path, destination_dir: &Path) -> Result<(), String> {
+pub(crate) fn copy_webview_loader(
+    runtime_src: &Path,
+    destination_dir: &Path,
+) -> Result<(), String> {
     let candidates = [
         runtime_src
             .parent()
@@ -261,7 +285,7 @@ fn copy_webview_loader(runtime_src: &Path, destination_dir: &Path) -> Result<(),
     ];
     let Some(loader) = candidates.into_iter().flatten().find(|path| path.is_file()) else {
         return Err(format!(
-            "WebView frontend build requires WebView2Loader.dll beside the runtime or in its parent directory. Runtime: {}",
+            "Windows build requires WebView2Loader.dll beside the runtime or in its parent directory. Runtime: {}",
             runtime_src.display()
         ));
     };
@@ -287,7 +311,10 @@ fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
         if matches!(
             name_str.as_ref(),
             "dist" | "target" | "node_modules" | ".git" | ".DS_Store"
-        ) {
+        ) || name_str.ends_with(".WebView2")
+            || name_str.ends_with(".exe")
+            || name_str.ends_with(".dll")
+        {
             continue;
         }
 
@@ -520,9 +547,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
 
         write_single_file_executable(&runtime_src, &out_exe, &bundle)?;
 
-        if config.frontend.mode == prism_core::FrontendMode::Webview {
-            copy_webview_loader(&runtime_src, &out_root)?;
-        }
+        copy_webview_loader(&runtime_src, &out_root)?;
 
         if matches!(target_os.as_str(), "windows" | "win") {
             patch_pe_subsystem_gui(&out_exe)?;
@@ -566,9 +591,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             let exe_dst = bundle_dir.join(format!("{slug}.exe"));
             std::fs::copy(&runtime_src, &exe_dst)
                 .map_err(|e| format!("Failed to copy runtime binary: {e}"))?;
-            if config.frontend.mode == prism_core::FrontendMode::Webview {
-                copy_webview_loader(&runtime_src, &bundle_dir)?;
-            }
+            copy_webview_loader(&runtime_src, &bundle_dir)?;
             patch_pe_subsystem_gui(&exe_dst)?;
             println!("Built Windows bundle: {}", bundle_dir.display());
             println!("Executable: {}", exe_dst.display());

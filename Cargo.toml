@@ -5,6 +5,7 @@ members = [
     "crates/prism-js",
     "crates/prism-runtime",
     "crates/prism-cli",
+    "crates/prism-installer",
 ]
 
 [workspace.package]

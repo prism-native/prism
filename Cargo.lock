@@ -3904,6 +3904,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "prism-installer"
+version = "0.2.3"
+dependencies = [
+ "prism-core",
+ "winit",
+]
+
+[[package]]
 name = "prism-js"
 version = "0.2.3"
 dependencies = [
