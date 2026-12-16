@@ -31,38 +31,60 @@ fn is_bundlable_script(path: &Path) -> bool {
     )
 }
 
+fn walk_files<F, S>(
+    cur_dir: &Path,
+    should_skip_dir: F,
+    visit_file: &mut S,
+) -> Result<(), String>
+where
+    F: Fn(&Path) -> bool + Copy,
+    S: FnMut(&Path) -> Result<(), String>,
+{
+    let entries = std::fs::read_dir(cur_dir)
+        .map_err(|e| format!("Failed to read {}: {e}", cur_dir.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if !should_skip_dir(&path) {
+                walk_files(&path, should_skip_dir, visit_file)?;
+            }
+        } else if path.is_file() {
+            visit_file(&path)?;
+        }
+    }
+    Ok(())
+}
+
 fn collect_virtual_modules(
     root_dir: &Path,
     virtual_base: &str,
     cur_dir: &Path,
     out: &mut HashMap<String, String>,
 ) -> Result<(), String> {
-    let entries = std::fs::read_dir(cur_dir)
-        .map_err(|e| format!("Failed to read {}: {e}", cur_dir.display()))?;
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        if matches!(
-            name.to_string_lossy().as_ref(),
-            "target" | "node_modules" | ".git" | ".DS_Store"
-        ) {
-            continue;
-        }
-        let path = entry.path();
-        if path.is_dir() {
-            collect_virtual_modules(root_dir, virtual_base, &path, out)?;
-        } else if is_bundlable_script(&path) {
+    walk_files(
+        cur_dir,
+        |path| {
+            matches!(
+                path.file_name().and_then(|name| name.to_str()),
+                Some("target" | "node_modules" | ".git" | ".DS_Store")
+            )
+        },
+        &mut |path| {
+            if !is_bundlable_script(path) {
+                return Ok(());
+            }
             let rel = path
                 .strip_prefix(root_dir)
-                .unwrap_or(&path)
+                .unwrap_or(path)
                 .to_string_lossy();
             let vpath = normalize_virtual_path(virtual_base, &rel);
             if let std::collections::hash_map::Entry::Vacant(entry) = out.entry(vpath) {
-                let compiled = load_entry_script(&path)?;
+                let compiled = load_entry_script(path)?;
                 entry.insert(compiled);
             }
-        }
-    }
-    Ok(())
+            Ok(())
+        },
+    )
 }
 
 fn collect_frontend_assets(
@@ -70,27 +92,19 @@ fn collect_frontend_assets(
     cur_dir: &Path,
     out: &mut HashMap<String, Vec<u8>>,
 ) -> Result<(), String> {
-    let entries = std::fs::read_dir(cur_dir)
-        .map_err(|e| format!("Failed to read {}: {e}", cur_dir.display()))?;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_frontend_assets(root_dir, &path, out)?;
-        } else if path.is_file() {
-            let rel = path
-                .strip_prefix(root_dir)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            out.insert(
-                rel,
-                std::fs::read(&path).map_err(|e| {
-                    format!("Failed to read frontend asset {}: {e}", path.display())
-                })?,
-            );
-        }
-    }
-    Ok(())
+    walk_files(cur_dir, |_| false, &mut |path| {
+        let rel = path
+            .strip_prefix(root_dir)
+            .unwrap_or(path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        out.insert(
+            rel,
+            std::fs::read(path)
+                .map_err(|e| format!("Failed to read frontend asset {}: {e}", path.display()))?,
+        );
+        Ok(())
+    })
 }
 
 pub(crate) fn build_embedded_app_bundle(
