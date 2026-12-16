@@ -10,12 +10,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/georgechitechi/prism.git",
+    "url": "git+https://github.com/prism-native/prism.git",
     "directory": "packages/plugins"
   },
-  "homepage": "https://github.com/georgechitechi/prism",
+  "homepage": "https://github.com/prism-native/prism",
   "bugs": {
-    "url": "https://github.com/georgechitechi/prism/issues"
+    "url": "https://github.com/prism-native/prism/issues"
   },
   "main": "./src/index.ts",
   "types": "./src/index.ts",

@@ -102,7 +102,7 @@ export default withMermaid(
         '/cli/': cliSidebar,
       },
       socialLinks: [
-        { icon: 'github', link: 'https://github.com/georgechitechi/prism' },
+        { icon: 'github', link: 'https://github.com/prism-native/prism' },
       ],
     },
 

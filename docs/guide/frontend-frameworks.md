@@ -30,4 +30,4 @@ Use `"vue"` for Vue-shaped imports, or list both adapters. JSX still compiles to
 
 When omitted, the mode is native and existing applications continue using only the main SDK.
 
-See the complete working example in [`examples/vite-react`](https://github.com/georgechitechi/prism/tree/main/examples/vite-react).
+See the complete working example in [`examples/vite-react`](https://github.com/prism-native/prism/tree/main/examples/vite-react).

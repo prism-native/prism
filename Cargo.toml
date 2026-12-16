@@ -12,7 +12,7 @@ version = "0.2.3"
 edition = "2021"
 license = "MIT"
 authors = ["georgechitechi"]
-repository = "https://github.com/georgechitechi/prism"
+repository = "https://github.com/prism-native/prism"
 
 [workspace.dependencies]
 prism-core = { path = "crates/prism-core" }

@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type React from "react";
 
-declare const prism: {
-  storage: {
-    get(key: string): string | null;
-    set(key: string, value: string): void;
-  };
-};
-
 type Priority = "high" | "medium" | "low";
 type Filter = "all" | "active" | "completed";
 type Todo = {

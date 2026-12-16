@@ -10,12 +10,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/georgechitechi/prism.git",
+    "url": "git+https://github.com/prism-native/prism.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://github.com/georgechitechi/prism",
+  "homepage": "https://github.com/prism-native/prism",
   "bugs": {
-    "url": "https://github.com/georgechitechi/prism/issues"
+    "url": "https://github.com/prism-native/prism/issues"
   },
   "bin": {
     "prism": "bin/prism.mjs"
@@ -35,7 +35,7 @@
     "node": ">=22.0.0"
   },
   "prism": {
-    "repository": "georgechitechi/prism",
+    "repository": "prism-native/prism",
     "binaryVersion": "0.2.3"
   },
   "keywords": [

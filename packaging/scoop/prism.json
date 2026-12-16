@@ -13,7 +13,7 @@
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": "https://github.com/georgechitechi/prism/releases/download/v0.2.3/prism-win-x64.exe#/prism.exe"
+        "url": "https://github.com/prism-native/prism/releases/download/v0.2.3/prism-win-x64.exe#/prism.exe"
       }
     }
   }
