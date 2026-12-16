@@ -41,49 +41,47 @@ pub fn handle_keyboard(
     let ctrl_or_cmd = modifiers.control_key() || modifiers.super_key();
     let shift = modifiers.shift_key();
 
-    if let Some(combo) = format_shortcut_combo(&event.logical_key, modifiers) {
-        if js.dispatch_shortcut(&combo) {
-            return true;
-        }
+    if let Some(combo) = format_shortcut_combo(&event.logical_key, modifiers)
+        && js.dispatch_shortcut(&combo)
+    {
+        return true;
     }
 
-    if ctrl_or_cmd {
-        if let Key::Character(c) = &event.logical_key {
-            match c.to_ascii_lowercase().as_str() {
-                "a" => return state.lock().unwrap().tree.input_select_all(),
-                "c" => {
-                    if let Some(selected) = state.lock().unwrap().tree.input_selected_text() {
-                        if let Ok(mut cb) = arboard::Clipboard::new() {
-                            let _ = cb.set_text(selected);
-                        }
-                    }
-                    return false;
+    if ctrl_or_cmd && let Key::Character(c) = &event.logical_key {
+        match c.to_ascii_lowercase().as_str() {
+            "a" => return state.lock().unwrap().tree.input_select_all(),
+            "c" => {
+                if let Some(selected) = state.lock().unwrap().tree.input_selected_text()
+                    && let Ok(mut cb) = arboard::Clipboard::new()
+                {
+                    let _ = cb.set_text(selected);
                 }
-                "x" => {
-                    let cut = state.lock().unwrap().tree.input_cut_selection();
-                    if let Some((id, cut_text, remaining)) = cut {
-                        if let Ok(mut cb) = arboard::Clipboard::new() {
-                            let _ = cb.set_text(cut_text);
-                        }
-                        js.dispatch_change_str(id, &remaining);
+                return false;
+            }
+            "x" => {
+                let cut = state.lock().unwrap().tree.input_cut_selection();
+                if let Some((id, cut_text, remaining)) = cut {
+                    if let Ok(mut cb) = arboard::Clipboard::new() {
+                        let _ = cb.set_text(cut_text);
+                    }
+                    js.dispatch_change_str(id, &remaining);
+                    return true;
+                }
+                return false;
+            }
+            "v" => {
+                if let Ok(mut cb) = arboard::Clipboard::new()
+                    && let Ok(clip) = cb.get_text()
+                {
+                    let res = state.lock().unwrap().tree.input_insert_text(&clip);
+                    if let Some((id, val)) = res {
+                        js.dispatch_change_str(id, &val);
                         return true;
                     }
-                    return false;
                 }
-                "v" => {
-                    if let Ok(mut cb) = arboard::Clipboard::new() {
-                        if let Ok(clip) = cb.get_text() {
-                            let res = state.lock().unwrap().tree.input_insert_text(&clip);
-                            if let Some((id, val)) = res {
-                                js.dispatch_change_str(id, &val);
-                                return true;
-                            }
-                        }
-                    }
-                    return false;
-                }
-                _ => {}
+                return false;
             }
+            _ => {}
         }
     }
 
@@ -262,13 +260,11 @@ pub fn handle_keyboard(
             return a || b;
         }
         _ => {
-            if !ctrl_or_cmd {
-                if let Some(text) = &event.text {
-                    let inserted = state.lock().unwrap().tree.input_insert_text(text.as_str());
-                    if let Some((id, val)) = inserted {
-                        js.dispatch_change_str(id, &val);
-                        return true;
-                    }
+            if !ctrl_or_cmd && let Some(text) = &event.text {
+                let inserted = state.lock().unwrap().tree.input_insert_text(text.as_str());
+                if let Some((id, val)) = inserted {
+                    js.dispatch_change_str(id, &val);
+                    return true;
                 }
             }
         }

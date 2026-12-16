@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use rquickjs::Ctx;
 
 use super::fs::app_data_dir;
-use crate::async_state::HttpResult;
 use crate::SharedState;
+use crate::async_state::HttpResult;
 
 fn storage_file_path(app_name: &str) -> PathBuf {
     app_data_dir()

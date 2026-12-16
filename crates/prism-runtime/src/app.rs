@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use muda::{Menu, MenuEvent};
 use prism_core::{ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig};
 use prism_js::{
-    apply_webview_storage_message, frontend_modules, webview_storage_snapshot,
     GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback, WindowAction,
+    apply_webview_storage_message, frontend_modules, webview_storage_snapshot,
 };
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
@@ -28,7 +28,7 @@ use crate::menu::{build_native_menu, show_context_menu};
 use crate::renderer::GpuRenderer;
 use crate::transpile::load_entry_script;
 use crate::tray::TrayManager;
-use crate::watcher::{spawn_hot_reload_watcher, spawn_network_watcher, PrismEvent};
+use crate::watcher::{PrismEvent, spawn_hot_reload_watcher, spawn_network_watcher};
 
 pub struct PrismAppConfig {
     pub config: PrismConfig,
@@ -149,10 +149,10 @@ impl PrismApp {
             JsEngine::with_virtual_modules(Arc::clone(&state), base_dir.clone(), virtual_modules)?;
 
         for vplug in &app_config.preload_modules {
-            if let Some(code) = app_config.virtual_modules.get(vplug) {
-                if let Err(err) = js.eval_module(vplug, code) {
-                    eprintln!("[Prism] Embedded plugin '{vplug}' error: {err}");
-                }
+            if let Some(code) = app_config.virtual_modules.get(vplug)
+                && let Err(err) = js.eval_module(vplug, code)
+            {
+                eprintln!("[Prism] Embedded plugin '{vplug}' error: {err}");
             }
         }
 
@@ -215,10 +215,10 @@ impl PrismApp {
         let event_payload = serde_json::to_string(payload).unwrap_or_else(|_| "null".to_string());
         let script = format!("globalThis.prism?.events?.emit({event_name}, {event_payload});");
         for window in self.windows.values() {
-            if let Some(webview) = &window._webview {
-                if let Err(error) = webview.evaluate_script(&script) {
-                    eprintln!("[Prism] lifecycle event dispatch failed: {error}");
-                }
+            if let Some(webview) = &window._webview
+                && let Err(error) = webview.evaluate_script(&script)
+            {
+                eprintln!("[Prism] lifecycle event dispatch failed: {error}");
             }
         }
     }
@@ -232,10 +232,10 @@ impl PrismApp {
 
     fn webview_url(&self) -> Result<String, String> {
         let frontend = &self.app_config.config.frontend;
-        if self.app_config.hot_reload {
-            if let Some(url) = &frontend.dev_url {
-                return Ok(url.clone());
-            }
+        if self.app_config.hot_reload
+            && let Some(url) = &frontend.dev_url
+        {
+            return Ok(url.clone());
         }
         let root = self
             .app_config
@@ -894,10 +894,10 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 };
                 let scale = mw.window.scale_factor() as f32;
                 let phys = mw.window.inner_size();
-                if let Some((width, height)) = mw.pending_resize.take() {
-                    if let Some(renderer) = &mut mw.renderer {
-                        renderer.resize(width, height);
-                    }
+                if let Some((width, height)) = mw.pending_resize.take()
+                    && let Some(renderer) = &mut mw.renderer
+                {
+                    renderer.resize(width, height);
                 }
                 let logical_w = (phys.width as f32 / scale).max(1.0);
                 let logical_h = (phys.height as f32 / scale).max(1.0);
@@ -990,10 +990,10 @@ pub fn run(app_config: PrismAppConfig) -> Result<(), String> {
             return Ok(());
         }
     }
-    if app_config.hot_reload {
-        if let Some(path) = app_config.entry_path.clone() {
-            spawn_hot_reload_watcher(path, proxy.clone());
-        }
+    if app_config.hot_reload
+        && let Some(path) = app_config.entry_path.clone()
+    {
+        spawn_hot_reload_watcher(path, proxy.clone());
     }
     spawn_network_watcher(proxy.clone());
 

@@ -1,9 +1,9 @@
 use glyphon::{Color as GlyphonColor, FontSystem, TextBounds};
-use prism_core::{tree::SELECT_OPTION_HEIGHT, Color, PaintItem};
+use prism_core::{Color, PaintItem, tree::SELECT_OPTION_HEIGHT};
 
 use crate::renderer::quad::ClippedQuad;
 
-use super::{intersect_text_bounds, shape_text, SceneData, ShapedText};
+use super::{SceneData, ShapedText, intersect_text_bounds, shape_text};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn emit_select(

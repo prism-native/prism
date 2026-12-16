@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use prism_core::read_embedded_bundle;
-use prism_runtime::{run, PrismAppConfig};
+use prism_runtime::{PrismAppConfig, run};
 
 fn has_app_files(dir: &Path) -> bool {
     dir.join("prism.config.json").exists()
@@ -11,17 +11,17 @@ fn has_app_files(dir: &Path) -> bool {
 }
 
 pub fn resolve_default_dir() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            if let Some(contents_dir) = exe_dir.parent() {
-                let resources = contents_dir.join("Resources");
-                if has_app_files(&resources) {
-                    return resources;
-                }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(exe_dir) = exe.parent()
+    {
+        if let Some(contents_dir) = exe_dir.parent() {
+            let resources = contents_dir.join("Resources");
+            if has_app_files(&resources) {
+                return resources;
             }
-            if has_app_files(exe_dir) {
-                return exe_dir.to_path_buf();
-            }
+        }
+        if has_app_files(exe_dir) {
+            return exe_dir.to_path_buf();
         }
     }
 

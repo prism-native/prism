@@ -3,7 +3,7 @@ use prism_core::{Color, NodeKind, PaintItem};
 
 use crate::renderer::quad::ClippedQuad;
 
-use super::{intersect_text_bounds, measure_line_width, shape_text, SceneData, ShapedText};
+use super::{SceneData, ShapedText, intersect_text_bounds, measure_line_width, shape_text};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn emit_text_editor(
@@ -45,37 +45,37 @@ pub(super) fn emit_text_editor(
         y + (h - line_height) * 0.5
     };
 
-    if item.focused && !is_empty {
-        if let Some((sel_start, sel_end)) = item.selection_range {
-            if !is_multiline {
-                let chars: Vec<char> = display_text.chars().collect();
-                let before: String = chars[..sel_start.min(chars.len())].iter().collect();
-                let selected: String = chars[sel_start.min(chars.len())..sel_end.min(chars.len())]
-                    .iter()
-                    .collect();
-                let x0 =
-                    x + pad_x + measure_line_width(font_system, &before, font_size, line_height);
-                let sw = measure_line_width(font_system, &selected, font_size, line_height);
-                ClippedQuad::push_if_visible(
-                    &mut scene.quads,
-                    scissor,
-                    [x0, text_top, sw.min(x + w - pad_x - x0), line_height],
-                    Color::from_hex("#2563eb66").unwrap(),
-                    Color::TRANSPARENT,
-                    3.0 * scale,
-                    0.0,
-                );
-            } else {
-                ClippedQuad::push_if_visible(
-                    &mut scene.quads,
-                    scissor,
-                    [x + pad_x, text_top, inner_w, line_height],
-                    Color::from_hex("#2563eb44").unwrap(),
-                    Color::TRANSPARENT,
-                    3.0 * scale,
-                    0.0,
-                );
-            }
+    if item.focused
+        && !is_empty
+        && let Some((sel_start, sel_end)) = item.selection_range
+    {
+        if !is_multiline {
+            let chars: Vec<char> = display_text.chars().collect();
+            let before: String = chars[..sel_start.min(chars.len())].iter().collect();
+            let selected: String = chars[sel_start.min(chars.len())..sel_end.min(chars.len())]
+                .iter()
+                .collect();
+            let x0 = x + pad_x + measure_line_width(font_system, &before, font_size, line_height);
+            let sw = measure_line_width(font_system, &selected, font_size, line_height);
+            ClippedQuad::push_if_visible(
+                &mut scene.quads,
+                scissor,
+                [x0, text_top, sw.min(x + w - pad_x - x0), line_height],
+                Color::from_hex("#2563eb66").unwrap(),
+                Color::TRANSPARENT,
+                3.0 * scale,
+                0.0,
+            );
+        } else {
+            ClippedQuad::push_if_visible(
+                &mut scene.quads,
+                scissor,
+                [x + pad_x, text_top, inner_w, line_height],
+                Color::from_hex("#2563eb44").unwrap(),
+                Color::TRANSPARENT,
+                3.0 * scale,
+                0.0,
+            );
         }
     }
 

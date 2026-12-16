@@ -1,5 +1,5 @@
-use taffy::prelude::*;
 use taffy::LayoutOutput;
+use taffy::prelude::*;
 
 use crate::animation::Easing;
 use crate::node::{ElementId, NodeKind, PaintItem, UiNode};
@@ -124,10 +124,10 @@ impl UiTree {
             if !item.clickable {
                 continue;
             }
-            if let Some(clip) = item.clip_rect {
-                if x < clip[0] || x > clip[0] + clip[2] || y < clip[1] || y > clip[1] + clip[3] {
-                    continue;
-                }
+            if let Some(clip) = item.clip_rect
+                && (x < clip[0] || x > clip[0] + clip[2] || y < clip[1] || y > clip[1] + clip[3])
+            {
+                continue;
             }
             if x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + item.height {
                 return Some(item.id);
@@ -172,19 +172,16 @@ impl UiTree {
         let target_y = offset_y + layout.location.y;
         let target_rect = [target_x, target_y, layout.size.width, layout.size.height];
 
-        if let Some(ms) = node_snapshot.style.layout_transition_ms {
-            if ms > 0.0 {
-                if let Some(&prev) = self.prev_layout_bounds.get(&id) {
-                    if (prev[0] - target_rect[0]).abs() > 0.5
-                        || (prev[1] - target_rect[1]).abs() > 0.5
-                        || (prev[2] - target_rect[2]).abs() > 0.5
-                        || (prev[3] - target_rect[3]).abs() > 0.5
-                    {
-                        self.animator
-                            .animate_rect(id, prev, target_rect, ms, Easing::EaseOut);
-                    }
-                }
-            }
+        if let Some(ms) = node_snapshot.style.layout_transition_ms
+            && ms > 0.0
+            && let Some(&prev) = self.prev_layout_bounds.get(&id)
+            && ((prev[0] - target_rect[0]).abs() > 0.5
+                || (prev[1] - target_rect[1]).abs() > 0.5
+                || (prev[2] - target_rect[2]).abs() > 0.5
+                || (prev[3] - target_rect[3]).abs() > 0.5)
+        {
+            self.animator
+                .animate_rect(id, prev, target_rect, ms, Easing::EaseOut);
         }
         self.prev_layout_bounds.insert(id, target_rect);
 
@@ -229,10 +226,10 @@ impl UiTree {
         if node_snapshot.kind == NodeKind::Scroll {
             let mut max_bottom = 0.0_f32;
             for &child_id in &node_snapshot.children {
-                if let Some(child_node) = self.nodes.get(&child_id) {
-                    if let Ok(cl) = self.taffy.layout(child_node.taffy_node) {
-                        max_bottom = max_bottom.max(cl.location.y + cl.size.height + padding_y);
-                    }
+                if let Some(child_node) = self.nodes.get(&child_id)
+                    && let Ok(cl) = self.taffy.layout(child_node.taffy_node)
+                {
+                    max_bottom = max_bottom.max(cl.location.y + cl.size.height + padding_y);
                 }
             }
             content_h = max_bottom.max(layout.size.height);

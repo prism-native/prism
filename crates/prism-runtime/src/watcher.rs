@@ -65,10 +65,10 @@ fn scan_dir(dir: &Path, count: &mut u64, latest: &mut Option<SystemTime>) {
             scan_dir(&path, count, latest);
         } else if is_watched_ext(&path) {
             *count += 1;
-            if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
-                if latest.is_none_or(|prev| modified > prev) {
-                    *latest = Some(modified);
-                }
+            if let Ok(modified) = entry.metadata().and_then(|m| m.modified())
+                && latest.is_none_or(|prev| modified > prev)
+            {
+                *latest = Some(modified);
             }
         }
     }

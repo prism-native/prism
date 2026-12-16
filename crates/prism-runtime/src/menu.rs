@@ -18,11 +18,11 @@ pub fn show_context_menu(window: &Window, items: &[(String, String)]) {
     }
 
     #[cfg(target_os = "windows")]
-    if let Ok(handle) = window.window_handle() {
-        if let RawWindowHandle::Win32(win32) = handle.as_raw() {
-            unsafe {
-                let _ = menu.show_context_menu_for_hwnd(win32.hwnd.get(), None);
-            }
+    if let Ok(handle) = window.window_handle()
+        && let RawWindowHandle::Win32(win32) = handle.as_raw()
+    {
+        unsafe {
+            let _ = menu.show_context_menu_for_hwnd(win32.hwnd.get(), None);
         }
     }
 
@@ -61,11 +61,11 @@ pub fn build_native_menu(window: &Window, menu_cfg: &[MenuBarItemConfig]) -> Opt
     }
 
     #[cfg(target_os = "windows")]
-    if let Ok(handle) = window.window_handle() {
-        if let RawWindowHandle::Win32(win32) = handle.as_raw() {
-            unsafe {
-                let _ = menu.init_for_hwnd(win32.hwnd.get());
-            }
+    if let Ok(handle) = window.window_handle()
+        && let RawWindowHandle::Win32(win32) = handle.as_raw()
+    {
+        unsafe {
+            let _ = menu.init_for_hwnd(win32.hwnd.get());
         }
     }
 

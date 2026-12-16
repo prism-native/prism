@@ -4,8 +4,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rquickjs::Ctx;
 
-use crate::async_state::FsWatchEvent;
 use crate::SharedState;
+use crate::async_state::FsWatchEvent;
 
 const FS_DENIED: &str = "Permission denied: enable permissions.fs in prism.config.json";
 

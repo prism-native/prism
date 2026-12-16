@@ -33,14 +33,14 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     // If launched with no CLI args and this binary contains an embedded PRISMAPP bundle, boot it directly!
-    if args.is_empty() {
-        if let Some(res) = commands::run::try_run_embedded() {
-            if let Err(err) = res {
-                eprintln!("Prism error: {err}");
-                std::process::exit(1);
-            }
-            return;
+    if args.is_empty()
+        && let Some(res) = commands::run::try_run_embedded()
+    {
+        if let Err(err) = res {
+            eprintln!("Prism error: {err}");
+            std::process::exit(1);
         }
+        return;
     }
 
     let result = match args.first().map(String::as_str) {

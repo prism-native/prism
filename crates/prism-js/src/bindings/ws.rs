@@ -6,8 +6,8 @@ use std::time::Duration;
 use rquickjs::Ctx;
 use tungstenite::Message;
 
-use crate::async_state::{WsEvent, WsEventKind};
 use crate::SharedState;
+use crate::async_state::{WsEvent, WsEventKind};
 
 enum WsCmd {
     Send(String),

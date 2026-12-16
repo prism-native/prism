@@ -1,6 +1,6 @@
 use crate::animation::Easing;
 use crate::node::{ElementId, NodeKind};
-use crate::tree::{UiTree, SELECT_OPTION_HEIGHT};
+use crate::tree::{SELECT_OPTION_HEIGHT, UiTree};
 
 impl UiTree {
     pub fn set_options(&mut self, id: ElementId, options: Vec<String>) {
@@ -14,11 +14,11 @@ impl UiTree {
     }
 
     pub fn set_selected_index(&mut self, id: ElementId, index: usize) {
-        if let Some(node) = self.nodes.get_mut(&id) {
-            if index < node.options.len() {
-                node.selected_index = index;
-                self.dirty = true;
-            }
+        if let Some(node) = self.nodes.get_mut(&id)
+            && index < node.options.len()
+        {
+            node.selected_index = index;
+            self.dirty = true;
         }
     }
 
@@ -57,10 +57,10 @@ impl UiTree {
     pub fn hit_test_stack_in(items: &[crate::node::PaintItem], x: f32, y: f32) -> Vec<ElementId> {
         let mut hits = Vec::new();
         for item in items.iter().rev() {
-            if let Some([cx, cy, cw, ch]) = item.clip_rect {
-                if x < cx || x > cx + cw || y < cy || y > cy + ch {
-                    continue;
-                }
+            if let Some([cx, cy, cw, ch]) = item.clip_rect
+                && (x < cx || x > cx + cw || y < cy || y > cy + ch)
+            {
+                continue;
             }
             if x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + item.height {
                 hits.push(item.id);
@@ -121,20 +121,14 @@ impl UiTree {
             let prev = self.hovered;
             self.hovered = id;
             for changed_id in [prev, id].into_iter().flatten() {
-                if let Some(node) = self.nodes.get(&changed_id) {
-                    if let Some(ms) = node.style.transition_ms {
-                        if ms > 0.0 {
-                            let from = node.style.resolved_background(prev == Some(changed_id));
-                            let to = node.style.resolved_background(id == Some(changed_id));
-                            self.animator.animate_bg_color(
-                                changed_id,
-                                from,
-                                to,
-                                ms,
-                                Easing::EaseOut,
-                            );
-                        }
-                    }
+                if let Some(node) = self.nodes.get(&changed_id)
+                    && let Some(ms) = node.style.transition_ms
+                    && ms > 0.0
+                {
+                    let from = node.style.resolved_background(prev == Some(changed_id));
+                    let to = node.style.resolved_background(id == Some(changed_id));
+                    self.animator
+                        .animate_bg_color(changed_id, from, to, ms, Easing::EaseOut);
                 }
             }
             self.dirty = true;
@@ -151,10 +145,10 @@ impl UiTree {
     pub fn set_focused_mode(&mut self, id: Option<ElementId>, via_keyboard: bool) -> bool {
         let valid_id = id.filter(|i| self.nodes.get(i).map(|n| n.focusable).unwrap_or(false));
         if self.focused != valid_id || self.focused_via_keyboard != via_keyboard {
-            if let Some(prev) = self.focused {
-                if let Some(n) = self.nodes.get_mut(&prev) {
-                    n.selection_anchor = None;
-                }
+            if let Some(prev) = self.focused
+                && let Some(n) = self.nodes.get_mut(&prev)
+            {
+                n.selection_anchor = None;
             }
             self.focused = valid_id;
             self.focused_via_keyboard = valid_id.is_some() && via_keyboard;
@@ -245,15 +239,15 @@ impl UiTree {
             })
             .map(|item| (item.id, item.height, item.content_height));
 
-        if let Some((id, view_h, content_h)) = target {
-            if let Some(node) = self.nodes.get_mut(&id) {
-                let max_scroll = (content_h - view_h).max(0.0);
-                let next = (node.scroll_y - delta_y).clamp(0.0, max_scroll);
-                if (node.scroll_y - next).abs() > 0.1 {
-                    node.scroll_y = next;
-                    self.dirty = true;
-                    return true;
-                }
+        if let Some((id, view_h, content_h)) = target
+            && let Some(node) = self.nodes.get_mut(&id)
+        {
+            let max_scroll = (content_h - view_h).max(0.0);
+            let next = (node.scroll_y - delta_y).clamp(0.0, max_scroll);
+            if (node.scroll_y - next).abs() > 0.1 {
+                node.scroll_y = next;
+                self.dirty = true;
+                return true;
             }
         }
         false

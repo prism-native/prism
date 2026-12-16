@@ -9,5 +9,5 @@ pub mod transpile;
 pub mod tray;
 pub mod watcher;
 
-pub use app::{run, PrismAppConfig};
+pub use app::{PrismAppConfig, run};
 pub use prism_core::PrismConfig;

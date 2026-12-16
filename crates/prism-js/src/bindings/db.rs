@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use rquickjs::Ctx;
-use rusqlite::{types::Value as SqlVal, types::ValueRef, Connection};
+use rusqlite::{Connection, types::Value as SqlVal, types::ValueRef};
 use serde_json::{Map, Value as JsonVal};
 
 use crate::SharedState;

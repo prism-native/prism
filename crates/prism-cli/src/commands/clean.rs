@@ -110,12 +110,12 @@ pub fn execute(root_arg: Option<PathBuf>) -> Result<(), String> {
             ));
         }
 
-        if let Some(exe) = &running_exe {
-            if exe == &canonical || exe.starts_with(&canonical) {
-                clean_directory_except(&canonical, exe)?;
-                println!("Prism clean: preserved running runtime {}", exe.display());
-                continue;
-            }
+        if let Some(exe) = &running_exe
+            && (exe == &canonical || exe.starts_with(&canonical))
+        {
+            clean_directory_except(&canonical, exe)?;
+            println!("Prism clean: preserved running runtime {}", exe.display());
+            continue;
         }
 
         std::fs::remove_dir_all(&canonical)

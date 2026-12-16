@@ -62,12 +62,13 @@ pub fn extract_clean_runtime_bytes(exe_path: &Path) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("Failed to read runtime {}: {e}", exe_path.display()))?;
     let total = bytes.len();
     let footer_usize = FOOTER_LEN as usize;
-    if total >= footer_usize && &bytes[total - 8..total] == BUNDLE_MAGIC {
-        if let Ok(len_arr) = bytes[total - 16..total - 8].try_into() {
-            let payload_len = u64::from_le_bytes(len_arr) as usize;
-            if payload_len > 0 && payload_len + footer_usize <= total {
-                return Ok(bytes[..total - footer_usize - payload_len].to_vec());
-            }
+    if total >= footer_usize
+        && &bytes[total - 8..total] == BUNDLE_MAGIC
+        && let Ok(len_arr) = bytes[total - 16..total - 8].try_into()
+    {
+        let payload_len = u64::from_le_bytes(len_arr) as usize;
+        if payload_len > 0 && payload_len + footer_usize <= total {
+            return Ok(bytes[..total - footer_usize - payload_len].to_vec());
         }
     }
     Ok(bytes)

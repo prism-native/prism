@@ -342,12 +342,11 @@ impl NodeStyle {
 
     pub fn resolved_background(&self, hovered: bool) -> Color {
         let opacity = self.resolved_opacity();
-        if hovered {
-            if let Some(hex) = &self.hover_background_color {
-                if let Some(c) = Color::from_hex(hex) {
-                    return c.with_opacity(opacity);
-                }
-            }
+        if hovered
+            && let Some(hex) = &self.hover_background_color
+            && let Some(c) = Color::from_hex(hex)
+        {
+            return c.with_opacity(opacity);
         }
         self.background_color
             .as_deref()
@@ -376,10 +375,10 @@ impl NodeStyle {
     pub fn resolved_border_color(&self, focused: bool) -> Color {
         let opacity = self.resolved_opacity();
         if focused {
-            if let Some(hex) = &self.focus_border_color {
-                if let Some(c) = Color::from_hex(hex) {
-                    return c.with_opacity(opacity);
-                }
+            if let Some(hex) = &self.focus_border_color
+                && let Some(c) = Color::from_hex(hex)
+            {
+                return c.with_opacity(opacity);
             }
             if let Some(c) = Color::from_hex("#38bdf8") {
                 return c.with_opacity(opacity);

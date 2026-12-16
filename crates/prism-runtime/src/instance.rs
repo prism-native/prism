@@ -43,7 +43,7 @@ pub fn acquire(
         Err(err) => {
             return Err(format!(
                 "Unable to acquire single-instance lock on port {port}: {err}"
-            ))
+            ));
         }
     };
 

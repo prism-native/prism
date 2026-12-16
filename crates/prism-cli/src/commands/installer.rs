@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use prism_core::{
-    write_single_file_executable, EmbeddedAppBundle, PermissionsConfig, PrismConfig, WindowConfig,
+    EmbeddedAppBundle, PermissionsConfig, PrismConfig, WindowConfig, write_single_file_executable,
 };
 
 use crate::commands::build::patch_pe_subsystem_gui;
@@ -170,11 +170,11 @@ pub fn generate_macos_dmg_script(
                 &dmg_path.display().to_string(),
             ])
             .status();
-        if let Ok(s) = status {
-            if s.success() {
-                println!("Built macOS DMG installer: {}", dmg_path.display());
-                return Ok(());
-            }
+        if let Ok(s) = status
+            && s.success()
+        {
+            println!("Built macOS DMG installer: {}", dmg_path.display());
+            return Ok(());
         }
     }
 
@@ -277,11 +277,10 @@ pub fn generate_linux_packages(
     if let Ok(status) = Command::new("dpkg-deb")
         .args(["--build", &deb_dir.display().to_string()])
         .status()
+        && status.success()
     {
-        if status.success() {
-            println!("Built Debian package: {}.deb", deb_dir.display());
-            return Ok(());
-        }
+        println!("Built Debian package: {}.deb", deb_dir.display());
+        return Ok(());
     }
 
     println!(

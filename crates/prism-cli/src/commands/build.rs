@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use prism_core::{slugify, write_single_file_executable, EmbeddedAppBundle, PrismConfig};
+use prism_core::{EmbeddedAppBundle, PrismConfig, slugify, write_single_file_executable};
 use prism_js::{frontend_modules, normalize_virtual_path};
 use prism_runtime::transpile::load_entry_script;
 
@@ -150,15 +150,11 @@ pub(crate) fn build_embedded_app_bundle(
         if let Some(rel_path) = &decl.path {
             let disk_path = app_dir.join(rel_path);
             let vpath = normalize_virtual_path(VIRTUAL_APP_ROOT, rel_path);
-            if let Some(parent_disk) = disk_path.parent() {
-                if let Some((parent_vdir, _)) = vpath.rsplit_once('/') {
-                    let _ = collect_virtual_modules(
-                        parent_disk,
-                        parent_vdir,
-                        parent_disk,
-                        &mut modules,
-                    );
-                }
+            if let Some(parent_disk) = disk_path.parent()
+                && let Some((parent_vdir, _)) = vpath.rsplit_once('/')
+            {
+                let _ =
+                    collect_virtual_modules(parent_disk, parent_vdir, parent_disk, &mut modules);
             }
             if !modules.contains_key(&vpath) {
                 let compiled = load_entry_script(&disk_path)?;

@@ -4,7 +4,7 @@ use prism_core::{Color, PaintItem};
 use crate::renderer::image::ImageDraw;
 use crate::renderer::quad::ClippedQuad;
 
-use super::{intersect_text_bounds, shape_text, SceneData, ShapedText};
+use super::{SceneData, ShapedText, intersect_text_bounds, shape_text};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn emit_image(

@@ -72,10 +72,10 @@ pub fn execute(path_arg: Option<PathBuf>) -> Result<(), String> {
         let state = Arc::new(Mutex::new(SharedState::default()));
         let base_dir = file.parent().map(PathBuf::from);
         let js = JsEngine::with_base_dir(state, base_dir.clone())?;
-        if let Some(dir) = &base_dir {
-            if let Ok(cfg) = PrismConfig::load_from_dir(dir) {
-                load_configured_plugins(&js, dir, &cfg.plugins);
-            }
+        if let Some(dir) = &base_dir
+            && let Ok(cfg) = PrismConfig::load_from_dir(dir)
+        {
+            load_configured_plugins(&js, dir, &cfg.plugins);
         }
         js.eval_module(&file.display().to_string(), &source)?;
 

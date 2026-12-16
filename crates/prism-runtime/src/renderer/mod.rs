@@ -260,13 +260,12 @@ impl GpuRenderer {
                 );
             }
 
-            if !scene.overlay_texts.is_empty() {
-                if let Err(e) =
+            if !scene.overlay_texts.is_empty()
+                && let Err(e) =
                     self.overlay_text_renderer
                         .render(&self.atlas, &self.viewport, &mut pass)
-                {
-                    eprintln!("Overlay text render error: {e:?}");
-                }
+            {
+                eprintln!("Overlay text render error: {e:?}");
             }
         }
 

@@ -16,7 +16,7 @@ fn no_window_cmd(program: &str) -> Command {
 }
 
 #[cfg(target_os = "windows")]
-extern "system" {
+unsafe extern "system" {
     fn SetThreadExecutionState(es_flags: u32) -> u32;
 }
 
@@ -186,7 +186,9 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     let desktop = applications.join(format!("prism-{}.desktop", scheme));
                     let body = format!(
                         "[Desktop Entry]\nType=Application\nName=Prism {}\nExec=\"{}\" %u\nTerminal=false\nMimeType=x-scheme-handler/{};\n",
-                        scheme, exe.display(), scheme
+                        scheme,
+                        exe.display(),
+                        scheme
                     );
                     if std::fs::write(&desktop, body).is_err() {
                         return false;
@@ -315,10 +317,10 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     return false;
                 }
                 let mut cmd = Command::new(&exe_path);
-                if let Some(dir) = Path::new(&exe_path).parent() {
-                    if !dir.as_os_str().is_empty() {
-                        cmd.current_dir(dir);
-                    }
+                if let Some(dir) = Path::new(&exe_path).parent()
+                    && !dir.as_os_str().is_empty()
+                {
+                    cmd.current_dir(dir);
                 }
                 cmd.spawn().is_ok()
             }

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use prism_core::{PluginRegistry, PrismPlugin};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 static START_TIME: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 static UUID_COUNTER: AtomicU64 = AtomicU64::new(1);

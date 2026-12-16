@@ -7,16 +7,15 @@ pub mod plugin;
 pub mod style;
 pub mod tree;
 
-pub use a11y::{build_a11y_tree, A11yNode};
+pub use a11y::{A11yNode, build_a11y_tree};
 pub use animation::{AnimProp, Animator, Easing};
 pub use bundle::{
-    extract_clean_runtime_bytes, read_embedded_bundle, write_single_file_executable,
-    write_single_file_from_bytes, EmbeddedAppBundle,
+    EmbeddedAppBundle, extract_clean_runtime_bytes, read_embedded_bundle,
+    write_single_file_executable, write_single_file_from_bytes,
 };
 pub use config::{
-    slugify, FileAssociationConfig, FrontendConfig, FrontendMode, MenuBarItemConfig,
-    MenuItemConfig, PermissionsConfig, PluginDeclaration, PrismConfig, ProtocolConfig,
-    WindowConfig,
+    FileAssociationConfig, FrontendConfig, FrontendMode, MenuBarItemConfig, MenuItemConfig,
+    PermissionsConfig, PluginDeclaration, PrismConfig, ProtocolConfig, WindowConfig, slugify,
 };
 pub use node::{ElementId, NodeKind, PaintItem, UiNode};
 pub use plugin::{PluginInfo, PluginRegistry, PrismPlugin};
