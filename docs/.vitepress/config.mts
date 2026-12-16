@@ -12,6 +12,7 @@ const guideSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Getting Started', link: '/guide/getting-started' },
       { text: 'Architecture', link: '/guide/architecture' },
       { text: 'Configuration', link: '/guide/configuration' },
+      { text: 'Production Roadmap', link: '/guide/production-roadmap' },
     ],
   },
   {

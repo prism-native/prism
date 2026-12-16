@@ -1,0 +1,300 @@
+# Production roadmap
+
+This roadmap tracks the work required to make Prism a production-grade desktop application
+platform. Prism's existing native SDK and zero-WebView renderer remain backward-compatible
+throughout the roadmap.
+
+## Release principles
+
+- Keep `Cargo.toml` as the single Prism release-version source.
+- Preserve the existing native SDK while adding capabilities incrementally.
+- Expose native capabilities to WebView applications only through explicit opt-in bridge flags.
+- Prefer typed errors, bounded resource usage, and permission checks over silent fallbacks.
+- Require Windows, macOS, and Linux validation for every platform-facing feature.
+- Do not mark a feature complete until it has API docs, TypeScript declarations, examples, and tests.
+
+## Phase 1 — Native/WebView foundation
+
+### 1. Complete WebView native bridge
+
+Expose a safe, structured IPC bridge for selected APIs:
+
+- `storage`
+- `dialog`
+- `notifications`
+- `shell`
+- `clipboard`
+- `app`
+- `window`
+- `process` only when explicitly enabled
+
+Required work:
+
+- Add request/response IDs and structured error responses.
+- Add bridge capability flags to `frontend` configuration.
+- Reuse native permission checks for every bridge call.
+- Add TypeScript declarations for browser and native contexts.
+- Prevent arbitrary native function invocation.
+- Add React and Vue examples using the bridge.
+
+Acceptance criteria:
+
+- A React/Vue WebView app can use enabled native APIs without code changes beyond configuration.
+- Disabled APIs are unavailable and return typed errors.
+- Bridge calls cannot access filesystem, process, or secrets without permission.
+
+### 2. Windows notification identity
+
+- Derive a stable AppUserModelID from app configuration.
+- Register the identity and icon for packaged apps and development runs where possible.
+- Support a configured notification icon.
+- Add notification actions and activation callbacks.
+- Verify that Windows no longer displays the PowerShell icon for packaged Prism apps.
+
+### 3. Platform smoke-test harness
+
+- Add packaged-app smoke tests for Windows, macOS, and Linux.
+- Test startup, window creation, storage, notification, shutdown, and WebView loading.
+- Capture runtime logs and screenshots on failure.
+- Run these tests on release candidates before publishing artifacts.
+
+## Phase 2 — Desktop lifecycle and process control
+
+### 4. Streaming processes
+
+Add:
+
+```ts
+const child = prism.process.spawn(command, args, {
+  cwd,
+  env,
+  onStdout,
+  onStderr,
+  onExit,
+});
+
+child.write(input);
+child.kill();
+```
+
+Required work:
+
+- Background process execution and output streaming.
+- Process handles stored in runtime state.
+- Kill, timeout, and shutdown cleanup.
+- Process allowlist enforcement.
+- Bounded output buffers and backpressure.
+- WebView permission bridge support.
+
+### 5. Single-instance applications
+
+- Add `prism.app.singleInstance.acquire()`.
+- Use platform-native locks and IPC.
+- Forward command-line arguments and deep links to the first instance.
+- Focus the existing window when a second instance starts.
+- Add `second-instance` events and release cleanup.
+
+### 6. Application lifecycle and events
+
+Add consistent subscription APIs:
+
+```ts
+const off = prism.events.on("display-changed", handler);
+off();
+```
+
+Events should cover:
+
+- app ready, activate, suspend, resume, and quit
+- second instance
+- deep links
+- display changes
+- network status
+- process exit
+- window focus and blur
+
+## Phase 3 — Window, display, and system APIs
+
+### 7. Display and monitor APIs
+
+Add:
+
+- `prism.screen.displays()`
+- `prism.screen.primary()`
+- `prism.screen.centerWindow()`
+- `prism.screen.moveWindowTo(displayId)`
+
+Display data should include bounds, work area, scale factor, name, ID, and primary status.
+
+### 8. Window management
+
+Add:
+
+- current bounds and state
+- minimum and maximum size
+- center and move helpers
+- monitor placement
+- taskbar/dock visibility where supported
+- focus, blur, and close-request events
+
+### 9. Environment and shell APIs
+
+Add:
+
+- `prism.shell.openPath()`
+- `prism.shell.showInFolder()`
+- `prism.shell.trash()`
+- richer environment information
+- safe OS-specific path and application lookup helpers
+
+Shell operations must avoid arbitrary command execution and must use native APIs or tightly
+controlled platform commands.
+
+## Phase 4 — Rendering and media
+
+### 10. Custom fonts
+
+- Add a renderer font registry.
+- Support `.ttf` and `.otf` loading.
+- Invalidate layout when fonts become available.
+- Support bundled fonts and icon fonts.
+- Reject unapproved filesystem font access.
+
+### 11. Canvas and charts
+
+Add a retained `prism.ui.canvas` primitive rather than exposing raw GPU commands:
+
+- lines, paths, circles, rectangles, gradients
+- transforms and clipping
+- text and image drawing
+- incremental redraw
+- chart and sparkline helpers
+
+### 12. Audio
+
+- Add shared audio mixer and playback handles.
+- Support WAV, MP3, and OGG where platform licenses allow.
+- Add play, pause, resume, stop, loop, volume, and cleanup.
+- Add background decoding and bounded resource limits.
+
+### 13. Screen and window capture
+
+- Capture displays and Prism windows to PNG/base64.
+- Add platform-specific implementations.
+- Require explicit capture permission.
+- Add privacy and failure-state documentation.
+
+## Phase 5 — Security, data, and networking
+
+### 14. Permission system
+
+Expand permissions to cover:
+
+- shell
+- clipboard
+- notifications
+- secrets
+- screen capture
+- process spawning
+- WebView bridge capabilities
+
+Add:
+
+- runtime permission queries
+- permission request APIs where supported
+- clear denial errors
+- capability audit logging in development mode
+
+### 15. Cryptography
+
+Add a dedicated `prism.crypto` API using audited crates:
+
+- SHA-256
+- HMAC-SHA256
+- cryptographically secure random bytes
+- authenticated encryption/decryption
+
+Define encoding, nonce, key-size, and error contracts before implementation. Never implement
+cryptographic primitives manually.
+
+### 16. Archive support
+
+Add ZIP creation and extraction with:
+
+- zip-slip protection
+- symlink handling rules
+- extraction size limits
+- overwrite policy
+- progress events
+
+### 17. Network status
+
+Add:
+
+- online/offline status
+- network interface listing
+- status-change events
+- optional connectivity checks
+
+Do not equate an active network interface with internet connectivity.
+
+## Phase 6 — Updates, protocols, and packaging
+
+### 18. Updater hardening
+
+- signed manifest verification
+- artifact checksum verification
+- download progress
+- staged installation
+- rollback support
+- restart and relaunch
+- platform-specific update channels
+
+### 19. Protocol and file associations
+
+- register custom URL schemes
+- register file extensions
+- receive opened files and links
+- integrate with single-instance forwarding
+- document uninstall cleanup
+
+### 20. Packaging identity and installers
+
+- Windows AppUserModelID, shortcut, icon, and notification identity
+- macOS bundle identifiers, icons, and URL schemes
+- Linux desktop files, icons, MIME types, and launcher metadata
+- WebView2 loader packaging validation
+- reproducible release artifacts
+
+### 21. Release automation
+
+- Bump versions through `npm run version:bump -- patch|minor|major`.
+- Verify Cargo, npm, packaging, and generated metadata agree.
+- Build all platform artifacts.
+- Run platform smoke tests.
+- Publish GitHub releases and package-manager metadata.
+- Publish npm only after the matching Git tag exists.
+
+## Quality gates
+
+Every phase must pass:
+
+- `cargo fmt --all -- --check`
+- `cargo clippy --workspace --locked -- -D warnings`
+- `cargo test --workspace --locked`
+- frontend lint and TypeScript checks
+- VitePress build with dead-link validation
+- API declaration checks
+- platform-specific tests for changed functionality
+- `git diff --check`
+
+## Definition of production-ready
+
+Prism can be considered production-ready when:
+
+1. Native and WebView apps have documented, permission-controlled APIs.
+2. Packaged notifications use the app identity and icon on every supported platform.
+3. Single-instance, process, updater, protocol, and packaging behavior is tested.
+4. Release artifacts are reproducible and versioned only from `Cargo.toml`.
+5. The React/Vue example runs with native storage, dialogs, notifications, shell, and window APIs.
+6. Windows, macOS, and Linux smoke tests pass for every release candidate.
