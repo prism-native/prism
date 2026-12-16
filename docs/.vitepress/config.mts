@@ -35,16 +35,19 @@ const guideSidebar: DefaultTheme.SidebarItem[] = [
 
 const apiSidebar: DefaultTheme.SidebarItem[] = [
   { text: 'API Overview', link: '/api/' },
-  {
-    text: 'Modules',
-    collapsed: false,
-    items: [
-      { text: 'UI Primitives & Elements', link: '/api/ui-primitives' },
-      { text: 'Native OS & Storage', link: '/api/native-os' },
-      { text: 'Async, Fetch & Updater', link: '/api/async-and-http' },
-      { text: 'Plugins & Test Harness', link: '/api/plugins-and-test' },
-    ],
-  },
+  { text: 'UI Primitives & Elements', link: '/api/ui-primitives' },
+  { text: 'Dialogs', link: '/api/native-os#dialogs-prismdialog-requires-permissionsdialog-true' },
+  { text: 'Filesystem', link: '/api/native-os#filesystem-prismfs-requires-permissionsfs-true' },
+  { text: 'Paths & Theme', link: '/api/native-os#os-paths-prismpath-theme-prismtheme' },
+  { text: 'SQLite Database', link: '/api/native-os#embedded-sqlite-prismdb' },
+  { text: 'Desktop Integration', link: '/api/native-os#system-tray-notifications-context-menus-global-hotkeys' },
+  { text: 'Secrets, Links & Power', link: '/api/native-os#os-keychain-prismsecrets-autostart-deep-links-power' },
+  { text: 'Clipboard', link: '/api/native-os#clipboard-prismclipboard' },
+  { text: 'Persistent Storage', link: '/api/native-os#persistent-storage-prismstorage' },
+  { text: 'Process Execution', link: '/api/native-os#process-execution-prismprocess-requires-permissionsprocess-true' },
+  { text: 'Window, App & Environment', link: '/api/native-os#window-app-environment' },
+  { text: 'Async, Fetch & Updater', link: '/api/async-and-http' },
+  { text: 'Plugins & Test Harness', link: '/api/plugins-and-test' },
 ];
 
 const cliSidebar: DefaultTheme.SidebarItem[] = [
