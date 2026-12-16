@@ -31,6 +31,9 @@ muda = "0.22"
 raw-window-handle = "0.6"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.10"
+base64 = "0.22"
+ed25519-dalek = "2.1"
 arboard = "3.7"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 ureq = "3.6"

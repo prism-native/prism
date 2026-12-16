@@ -1,6 +1,8 @@
 {
   "name": "My Prism App",
   "singleInstance": false,
+  "protocols": [],
+  "fileAssociations": [],
   "entry": "app.ts",
   "window": {
     "title": "My Prism App",

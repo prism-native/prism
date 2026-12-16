@@ -44,9 +44,29 @@ pub struct PrismConfig {
     pub plugins: Vec<PluginDeclaration>,
     #[serde(default)]
     pub single_instance: bool,
+    /// URL schemes registered by installers and `prism.deepLink.register()`.
+    #[serde(default)]
+    pub protocols: Vec<ProtocolConfig>,
+    /// File extensions and MIME types associated with the packaged application.
+    #[serde(default)]
+    pub file_associations: Vec<FileAssociationConfig>,
     /// Optional compatibility adapters for frontend framework-shaped code.
     #[serde(default)]
     pub frontend: FrontendConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProtocolConfig {
+    pub scheme: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileAssociationConfig {
+    pub extensions: Vec<String>,
+    #[serde(default)]
+    pub mime_type: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,6 +163,8 @@ impl Default for PrismConfig {
             permissions: PermissionsConfig::default(),
             plugins: Vec::new(),
             single_instance: false,
+            protocols: Vec::new(),
+            file_associations: Vec::new(),
             frontend: FrontendConfig::default(),
         }
     }

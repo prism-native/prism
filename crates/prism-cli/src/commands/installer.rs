@@ -125,6 +125,8 @@ pub fn generate_windows_installer(
         },
         plugins: Vec::new(),
         single_instance: false,
+        protocols: Vec::new(),
+        file_associations: Vec::new(),
         frontend: Default::default(),
     };
 
@@ -208,9 +210,26 @@ pub fn generate_linux_packages(
         let _ = std::fs::copy(&bin_src, appdir.join(slug));
     }
 
+    let mut mime_types = config
+        .file_associations
+        .iter()
+        .filter_map(|association| association.mime_type.as_deref())
+        .map(ToOwned::to_owned)
+        .collect::<Vec<_>>();
+    mime_types.extend(
+        config
+            .protocols
+            .iter()
+            .map(|protocol| format!("x-scheme-handler/{}", protocol.scheme)),
+    );
+    let mime_line = if mime_types.is_empty() {
+        String::new()
+    } else {
+        format!("MimeType={};\n", mime_types.join(";"))
+    };
     let desktop = format!(
-        "[Desktop Entry]\nType=Application\nName={}\nExec={}\nCategories=Utility;\n",
-        config.name, slug
+        "[Desktop Entry]\nType=Application\nName={}\nExec={} %U\nCategories=Utility;\n{}",
+        config.name, slug, mime_line
     );
     std::fs::write(appdir.join(format!("{slug}.desktop")), &desktop)
         .map_err(|e| format!("Failed to write .desktop: {e}"))?;

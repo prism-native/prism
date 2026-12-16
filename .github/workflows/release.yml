@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   build:
@@ -76,8 +77,15 @@ jobs:
           mkdir -p release-artifacts
           cp "${{ matrix.bin }}" "release-artifacts/${{ matrix.artifact }}"
           if [ "${{ runner.os }}" = "Windows" ]; then
+            test -f "target/${{ matrix.target }}/release/WebView2Loader.dll"
             cp "target/${{ matrix.target }}/release/WebView2Loader.dll" release-artifacts/WebView2Loader.dll
           fi
+
+      - name: Verify artifact is reproducible input
+        shell: bash
+        run: |
+          test -s "release-artifacts/${{ matrix.artifact }}"
+          sha256sum "release-artifacts/${{ matrix.artifact }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -90,6 +98,9 @@ jobs:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    env:
+      PRISM_UPDATE_SIGNING_KEY: ${{ secrets.PRISM_UPDATE_SIGNING_KEY }}
+      PRISM_UPDATE_PUBLIC_KEY: ${{ secrets.PRISM_UPDATE_PUBLIC_KEY }}
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
@@ -97,8 +108,79 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Generate checksums and update manifest
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          sha256sum dist/* > dist/SHA256SUMS
+          version="${RELEASE_VERSION#v}"
+          artifact_json=$(python3 - <<'PY'
+          import hashlib, json, pathlib, os
+          root = pathlib.Path("dist")
+          rows = []
+          for path in sorted(root.iterdir()):
+              if path.name in {"SHA256SUMS", "manifest.json"} or not path.is_file():
+                  continue
+              rows.append({"name": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+          print(json.dumps(rows, separators=(",", ":")))
+          PY
+          )
+          printf '{"version":"%s","artifacts":%s}\n' "$version" "$artifact_json" > dist/update-payload.json
+
+      - name: Sign update manifest
+        if: ${{ env.PRISM_UPDATE_SIGNING_KEY != '' && env.PRISM_UPDATE_PUBLIC_KEY != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$PRISM_UPDATE_SIGNING_KEY" > signing-key.pem
+          openssl pkeyutl -sign -rawin -inkey signing-key.pem -in dist/update-payload.json -out dist/manifest.sig
+          signature=$(base64 -w0 dist/manifest.sig)
+          payload=$(python3 -c 'import json, pathlib; print(json.dumps(pathlib.Path("dist/update-payload.json").read_text().strip()))')
+          version="${GITHUB_REF_NAME#v}"
+          printf '{"version":"%s","payload":%s,"signature":"%s","publicKey":"%s"}\n' "$version" "$payload" "$signature" "$PRISM_UPDATE_PUBLIC_KEY" > dist/manifest.json
+          rm -f signing-key.pem
+
+      - name: Require update signature
+        if: ${{ env.PRISM_UPDATE_SIGNING_KEY == '' || env.PRISM_UPDATE_PUBLIC_KEY == '' }}
+        run: |
+          echo "PRISM_UPDATE_SIGNING_KEY is required for signed release manifests"
+          exit 1
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           files: dist/*
+
+  publish-npm:
+    name: Publish npm CLI
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Verify tag and package versions
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cargo_version=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\([^"]*\)"/\1/p' | head -n 1)
+          npm_version=$(node -p "require('./packages/cli/package.json').version")
+          test "$version" = "$cargo_version"
+          test "$version" = "$npm_version"
+      - name: Publish CLI package
+        working-directory: packages/cli
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance

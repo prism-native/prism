@@ -10,6 +10,8 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
   "icon": "assets/icon.png",
   "version": "1.0.0",
   "singleInstance": false,
+  "protocols": [{ "scheme": "myprism" }],
+  "fileAssociations": [{ "extensions": [".myprism"], "mimeType": "application/x-myprism" }],
   "entry": "app.ts",
   "window": {
     "title": "My Prism App",
@@ -58,6 +60,8 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
 | `icon` | `string` | generated placeholder | Optional PNG/JPEG/WebP path relative to the app directory. |
 | `version` | `string` | current Prism version | Semver string exposed via `prism.app.version()` and used by `prism.updater.check()`. |
 | `singleInstance` | `boolean` | `false` | Prevents duplicate launches and forwards second-launch arguments through the `second-instance` event. |
+| `protocols` | `{ scheme: string }[]` | `[]` | URL schemes to include in platform package metadata. |
+| `fileAssociations` | `{ extensions: string[]; mimeType?: string }[]` | `[]` | File extensions and optional MIME types to include in platform package metadata. |
 | `entry` | `string` | `"app.ts"` | Entry script (`.ts`, `.tsx`, `.jsx`, or `.js`). Automatically transpiled by OXC if TypeScript/JSX. |
 | `window.title` | `string` | `"Prism App"` | Initial native window title. |
 | `window.width` | `number` | `960` | Initial logical width in pixels (HiDPI scaled automatically). |

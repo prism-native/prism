@@ -134,6 +134,8 @@ declare interface PrismUpdateInfo {
   latestVersion: string;
   notes: string;
   url: string;
+  sha256?: string;
+  signatureVerified?: boolean;
 }
 
 declare interface PrismResponse {
@@ -429,7 +431,7 @@ declare const prism: {
     onShortcut(combo: string, fn: () => void): void;
   };
   updater: {
-    check(manifestUrl: string): Promise<PrismUpdateInfo>;
+    check(manifestUrl: string): Promise<PrismUpdateInfo & { sha256: string; signatureVerified: boolean }>;
   };
   plugins: {
     register(name: string, handlers: Record<string, (payload: any) => any>, version?: string): void;

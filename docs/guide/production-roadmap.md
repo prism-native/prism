@@ -288,6 +288,8 @@ Do not equate an active network interface with internet connectivity.
 
 ### 18. Updater hardening
 
+Status: partial — signed Ed25519 manifest verification, SHA-256 release manifests, and signature-required release publishing are implemented. Staged installation, rollback, progress reporting, restart/relaunch, and update channels remain.
+
 - signed manifest verification
 - artifact checksum verification
 - download progress
@@ -298,6 +300,8 @@ Do not equate an active network interface with internet connectivity.
 
 ### 19. Protocol and file associations
 
+Status: partial — protocol and file-association configuration now feeds macOS bundle and Linux desktop metadata, and Windows custom scheme registration exists. Windows file-association registration, macOS/Linux runtime registration, opened-file routing, and uninstall cleanup remain.
+
 - register custom URL schemes
 - register file extensions
 - receive opened files and links
@@ -305,6 +309,8 @@ Do not equate an active network interface with internet connectivity.
 - document uninstall cleanup
 
 ### 20. Packaging identity and installers
+
+Status: partial — platform artifact builds, fallback icons, notification identity, macOS bundle metadata, Linux desktop metadata, and WebView2 loader presence validation are implemented. Native installer registration, platform icon embedding, WebView2 runtime validation, and reproducibility verification remain.
 
 - Windows AppUserModelID, shortcut, icon, and notification identity
 - macOS bundle identifiers, icons, and URL schemes
@@ -314,14 +320,14 @@ Do not equate an active network interface with internet connectivity.
 
 ### 21. Release automation
 
-Status: partial — Cargo-driven version bumping, npm metadata synchronization, release workflow, tag/version enforcement, and documentation deployment are implemented. Platform smoke tests and publish automation remain.
+Status: implemented (release pipeline); packaging smoke coverage and npm registry credentials are deployment prerequisites.
 
 - Bump versions through `npm run version:bump -- patch|minor|major`.
 - Verify Cargo, npm, packaging, and generated metadata agree.
 - Build all platform artifacts.
 - Run platform smoke tests.
-- Publish GitHub releases and package-manager metadata.
-- Publish npm only after the matching Git tag exists.
+- Publish GitHub releases and checksum/signature metadata.
+- Publish npm only after the matching Git tag exists and all version checks pass.
 
 ## Quality gates
 

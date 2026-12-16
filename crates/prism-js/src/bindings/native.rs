@@ -4,8 +4,11 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use prism_core::ElementId;
 use rquickjs::Ctx;
+use sha2::{Digest, Sha256};
 
 use crate::{SharedState, WindowAction, WindowSpawnRequest};
 
@@ -53,6 +56,38 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             }
         );
     }
+
+    bind!(ctx, "__prism_sha256", move |value: String| -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(value.as_bytes());
+        format!("{:x}", hasher.finalize())
+    });
+
+    bind!(
+        ctx,
+        "__prism_verify_update_signature",
+        move |payload: String, signature_b64: String, public_key_b64: String| -> bool {
+            let decode =
+                |value: String| base64::engine::general_purpose::STANDARD.decode(value.trim());
+            let Ok(key_bytes) = decode(public_key_b64) else {
+                return false;
+            };
+            let Ok(signature_bytes) = decode(signature_b64) else {
+                return false;
+            };
+            let Ok(key_bytes): Result<[u8; 32], _> = key_bytes.try_into() else {
+                return false;
+            };
+            let Ok(signature_bytes): Result<[u8; 64], _> = signature_bytes.try_into() else {
+                return false;
+            };
+            let Ok(key) = VerifyingKey::from_bytes(&key_bytes) else {
+                return false;
+            };
+            let signature = Signature::from_bytes(&signature_bytes);
+            key.verify(payload.as_bytes(), &signature).is_ok()
+        }
+    );
 
     {
         let s = Arc::clone(state);

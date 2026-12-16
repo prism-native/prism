@@ -109,6 +109,8 @@ declare function __prism_window_create(
 declare function __prism_window_close(id: string): void;
 declare function __prism_app_version(): string;
 declare function __prism_permissions(): string;
+declare function __prism_sha256(value: string): string;
+declare function __prism_verify_update_signature(payload: string, signature: string, publicKey: string): boolean;
 declare function __prism_quit(): void;
 declare function __prism_plugin_list(): string;
 declare function __prism_plugin_invoke(

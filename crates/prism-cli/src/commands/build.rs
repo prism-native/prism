@@ -288,7 +288,46 @@ fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn render_macos_plist(name: &str, slug: &str) -> String {
+fn render_macos_plist(config: &PrismConfig, slug: &str) -> String {
+    let url_types = if config.protocols.is_empty() {
+        String::new()
+    } else {
+        let schemes = config
+            .protocols
+            .iter()
+            .map(|protocol| format!("        <string>{}</string>", protocol.scheme))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!(
+            "  <key>CFBundleURLTypes</key>\n  <array>\n    <dict>\n      <key>CFBundleURLSchemes</key>\n      <array>\n{schemes}\n      </array>\n    </dict>\n  </array>\n"
+        )
+    };
+    let document_types = config
+        .file_associations
+        .iter()
+        .map(|association| {
+            let extensions = association
+                .extensions
+                .iter()
+                .map(|extension| format!("          <string>{}</string>", extension.trim_start_matches('.')))
+                .collect::<Vec<_>>()
+                .join("\n");
+            format!(
+                "    <dict>\n      <key>CFBundleTypeName</key>\n      <string>{}</string>\n      <key>CFBundleTypeExtensions</key>\n      <array>\n{}\n      </array>\n    </dict>",
+                association.mime_type.as_deref().unwrap_or("Prism document"),
+                extensions
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let document_types = if document_types.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "  <key>CFBundleDocumentTypes</key>\n  <array>\n{}\n  </array>\n",
+            document_types
+        )
+    };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -301,18 +340,21 @@ fn render_macos_plist(name: &str, slug: &str) -> String {
   <key>CFBundleIdentifier</key>
   <string>com.prism.{slug}</string>
   <key>CFBundleVersion</key>
-  <string>1.0.0</string>
+  <string>{version}</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.0</string>
+  <string>{version}</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleExecutable</key>
   <string>{slug}</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+{url_types}{document_types}
 </dict>
 </plist>
-"#
+"#,
+        name = config.name,
+        version = config.version
     )
 }
 
@@ -462,7 +504,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
 
             std::fs::write(
                 contents.join("Info.plist"),
-                render_macos_plist(&config.name, &slug),
+                render_macos_plist(&config, &slug),
             )
             .map_err(|e| format!("Failed to write Info.plist: {e}"))?;
 

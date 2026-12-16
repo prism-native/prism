@@ -47,7 +47,19 @@ ws.onclose = () => console.log("Closed");
 
 ## Built-In Auto-Updater (`prism.updater`)
 
-Compares `prism.app.version()` against a remote JSON manifest (`{ "version": "1.2.0", "notes": "...", "url": "https://..." }`):
+Compares `prism.app.version()` against a signed remote JSON manifest. The manifest contains a
+payload, an Ed25519 signature, and the trusted public key:
+
+```json
+{
+  "version": "1.2.0",
+  "payload": "{\"version\":\"1.2.0\",\"artifacts\":[...]}",
+  "signature": "base64-ed25519-signature",
+  "publicKey": "base64-ed25519-public-key"
+}
+```
+
+Unsigned or invalid manifests are rejected before an update is reported.
 
 ```ts
 const update = await prism.updater.check("https://example.com/prism-update.json");

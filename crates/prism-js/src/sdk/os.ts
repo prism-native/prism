@@ -332,6 +332,13 @@
         const res = await fetch(String(manifestUrl));
         if (!res.ok) throw new Error("Update check failed: HTTP " + res.status);
         const data = await res.json();
+        if (data.payload && data.signature && data.publicKey) {
+          if (!__prism_verify_update_signature(String(data.payload), String(data.signature), String(data.publicKey))) {
+            throw new Error("Update manifest signature verification failed");
+          }
+        } else {
+          throw new Error("Update manifest is unsigned");
+        }
         const latest = String(data.version || current);
         const parse = (v) => v.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
         const c = parse(current);
@@ -346,6 +353,8 @@
           latestVersion: latest,
           notes: data.notes || "",
           url: data.url || "",
+          sha256: data.sha256 || "",
+          signatureVerified: true,
         };
       },
     },
