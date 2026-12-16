@@ -3,7 +3,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use prism_core::{slugify, write_single_file_executable, EmbeddedAppBundle, PrismConfig};
-use prism_js::normalize_virtual_path;
+use prism_js::{frontend_modules, normalize_virtual_path};
 use prism_runtime::transpile::load_entry_script;
 
 use crate::commands::installer;
@@ -70,6 +70,9 @@ pub(crate) fn build_embedded_app_bundle(
     config: &PrismConfig,
 ) -> Result<EmbeddedAppBundle, String> {
     let mut modules = HashMap::new();
+    for (name, source) in frontend_modules(&config.frontend.adapters, config.frontend.enabled) {
+        modules.insert(name, source);
+    }
     collect_virtual_modules(app_dir, VIRTUAL_APP_ROOT, app_dir, &mut modules)?;
 
     let canon_app = std::fs::canonicalize(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());

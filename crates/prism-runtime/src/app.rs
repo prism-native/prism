@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use muda::{Menu, MenuEvent};
 use prism_core::{ElementId, PaintItem, PluginDeclaration, PrismConfig};
 use prism_js::{
-    GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback, WindowAction,
+    frontend_modules, GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback,
+    WindowAction,
 };
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
@@ -114,10 +115,17 @@ impl PrismApp {
             .entry_path
             .as_ref()
             .and_then(|p| p.parent().map(PathBuf::from));
+        let mut virtual_modules = app_config.virtual_modules.clone();
+        for (name, source) in frontend_modules(
+            &app_config.config.frontend.adapters,
+            app_config.config.frontend.enabled,
+        ) {
+            virtual_modules.entry(name).or_insert(source);
+        }
         let js = JsEngine::with_virtual_modules(
             Arc::clone(&state),
             base_dir.clone(),
-            app_config.virtual_modules.clone(),
+            virtual_modules,
         )?;
 
         for vplug in &app_config.preload_modules {

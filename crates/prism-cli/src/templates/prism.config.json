@@ -27,5 +27,9 @@
     "fs": true,
     "process": false,
     "processAllowlist": []
+  },
+  "frontend": {
+    "enabled": false,
+    "adapters": []
   }
 }

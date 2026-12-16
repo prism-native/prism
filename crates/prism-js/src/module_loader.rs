@@ -69,6 +69,9 @@ impl PrismResolver {
         if self.virtual_modules.is_empty() {
             return None;
         }
+        if let Some(found) = self.match_virtual_candidates(specifier) {
+            return Some(found);
+        }
         if let Some((pkg, sub)) = split_prism_package(specifier) {
             let vpkg = normalize_virtual_path(&format!("/__prism__/packages/{pkg}/src"), sub);
             if let Some(found) = self.match_virtual_candidates(&vpkg) {

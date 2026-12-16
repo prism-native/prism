@@ -24,6 +24,13 @@ Prism is a **zero-WebView, GPU-rendered TypeScript desktop runtime** written in 
     </div>
     <span class="prism-card-link">Learn reactivity →</span>
   </a>
+  <a class="prism-card" href="/guide/frontend-frameworks">
+    <div>
+      <div class="prism-card-head"><span class="prism-card-title">Frontend Frameworks</span><span class="prism-card-badge">Opt-in</span></div>
+      <p class="prism-card-desc">Use React-shaped or Vue-shaped APIs while keeping the native Prism SDK as the default.</p>
+    </div>
+    <span class="prism-card-link">Read compatibility guide â†’</span>
+  </a>
   <a class="prism-card" href="/guide/multi-file-apps">
     <div>
       <div class="prism-card-head"><span class="prism-card-title">Multi-file Apps</span><span class="prism-card-badge">Structure</span></div>

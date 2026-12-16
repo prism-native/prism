@@ -29,6 +29,26 @@ pub struct PrismConfig {
     pub permissions: PermissionsConfig,
     #[serde(default)]
     pub plugins: Vec<PluginDeclaration>,
+    /// Optional compatibility adapters for frontend framework-shaped code.
+    #[serde(default)]
+    pub frontend: FrontendConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrontendConfig {
+    /// Framework adapters are opt-in so the base SDK stays unchanged.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Supported values are `react` and `vue`.
+    #[serde(default)]
+    pub adapters: Vec<String>,
+}
+
+impl Default for FrontendConfig {
+    fn default() -> Self {
+        Self { enabled: false, adapters: Vec::new() }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,6 +96,7 @@ impl Default for PrismConfig {
             menu: default_menu(),
             permissions: PermissionsConfig::default(),
             plugins: Vec::new(),
+            frontend: FrontendConfig::default(),
         }
     }
 }

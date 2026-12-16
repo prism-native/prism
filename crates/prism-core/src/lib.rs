@@ -14,8 +14,8 @@ pub use bundle::{
     write_single_file_from_bytes, EmbeddedAppBundle,
 };
 pub use config::{
-    slugify, MenuBarItemConfig, MenuItemConfig, PermissionsConfig, PluginDeclaration, PrismConfig,
-    WindowConfig,
+    slugify, FrontendConfig, MenuBarItemConfig, MenuItemConfig, PermissionsConfig,
+    PluginDeclaration, PrismConfig, WindowConfig,
 };
 pub use node::{ElementId, NodeKind, PaintItem, UiNode};
 pub use plugin::{PluginInfo, PluginRegistry, PrismPlugin};

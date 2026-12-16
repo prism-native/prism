@@ -115,6 +115,7 @@ pub fn generate_windows_installer(
             ..PermissionsConfig::default()
         },
         plugins: Vec::new(),
+        frontend: Default::default(),
     };
 
     let wizard_bundle = EmbeddedAppBundle {
