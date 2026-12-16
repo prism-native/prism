@@ -97,6 +97,7 @@ struct ManagedWindow {
     window: Arc<Window>,
     renderer: Option<GpuRenderer>,
     _webview: Option<WebView>,
+    pending_resize: Option<(u32, u32)>,
     cursor_logical: (f32, f32),
     paint_items: Vec<PaintItem>,
     _menu: Option<Menu>,
@@ -421,6 +422,7 @@ impl PrismApp {
                         window: win,
                         renderer: Some(renderer),
                         _webview: None,
+                        pending_resize: None,
                         cursor_logical: (0.0, 0.0),
                         paint_items: Vec::new(),
                         _menu: None,
@@ -597,6 +599,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 window,
                 renderer,
                 _webview: webview,
+                pending_resize: None,
                 cursor_logical: (0.0, 0.0),
                 paint_items: Vec::new(),
                 _menu: menu,
@@ -644,9 +647,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
             WindowEvent::Resized(new_size) => {
                 let mut resized_logical = None;
                 if let Some(mw) = self.windows.get_mut(&window_id) {
-                    if let Some(renderer) = &mut mw.renderer {
-                        renderer.resize(new_size.width, new_size.height);
-                    }
+                    mw.pending_resize = Some((new_size.width, new_size.height));
                     mw.window.request_redraw();
                     if mw.is_main {
                         let scale = mw.window.scale_factor() as f32;
@@ -766,6 +767,11 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 };
                 let scale = mw.window.scale_factor() as f32;
                 let phys = mw.window.inner_size();
+                if let Some((width, height)) = mw.pending_resize.take() {
+                    if let Some(renderer) = &mut mw.renderer {
+                        renderer.resize(width, height);
+                    }
+                }
                 let logical_w = (phys.width as f32 / scale).max(1.0);
                 let logical_h = (phys.height as f32 / scale).max(1.0);
 

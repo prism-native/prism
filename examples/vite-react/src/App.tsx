@@ -113,7 +113,7 @@ function App() {
       </aside>
 
       <main className="main-content">
-        <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{activeTag}</strong></div><div className="top-actions"><button type="button" className="icon-button" aria-label="Search">?</button><button type="button" className="icon-button" aria-label="Notifications">!</button><div className="mini-avatar">AM</div></div></header>
+        <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{activeTag}</strong></div><div className="top-actions"><div className="mini-avatar">AM</div></div></header>
         <div className="content-wrap">
           <section className="welcome"><div><span className="eyebrow">MONDAY, JUNE 16, 2025</span><h1>Good morning, Alex <span>*</span></h1><p>Make today count. You have {active} tasks waiting for you.</p></div><button type="button" className="primary-button" onClick={() => document.querySelector<HTMLInputElement>(".task-input")?.focus()}>+ New task</button></section>
 
