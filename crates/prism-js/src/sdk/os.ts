@@ -228,6 +228,14 @@
         });
         return result;
       },
+      runAsync: (cmd, args = []) => {
+        const id = internal.nextProcessId++;
+        const stringArgs = args.map(String);
+        return new Promise((resolve, reject) => {
+          internal.processPending.set(id, { resolve, reject, cmd: String(cmd), args: stringArgs });
+          __prism_process_run_async(id, String(cmd), JSON.stringify(stringArgs));
+        });
+      },
     },
     openUrl(url) {
       return __prism_open_url(String(url));
@@ -445,6 +453,21 @@
           text: () => Promise.resolve(body),
           json: () => Promise.resolve(JSON.parse(body)),
         });
+      }
+    },
+    _dispatchProcess(id, status, stdout, stderr, error) {
+      const pending = internal.processPending.get(id);
+      if (!pending) return;
+      internal.processPending.delete(id);
+      globalThis.prism.events.emit("process-exit", {
+        command: pending.cmd,
+        args: pending.args,
+        status,
+      });
+      if (error) {
+        pending.reject(new Error(error));
+      } else {
+        pending.resolve({ status, stdout, stderr });
       }
     },
     _dispatchFileDrop(path) {

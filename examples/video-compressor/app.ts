@@ -20,14 +20,14 @@ const status = text("Select a video to begin.", {
 
 let sourcePath = "";
 
-function losslessOutputPath(path) {
+function compressedOutputPath(path) {
   const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   const fileNameStart = slash + 1;
   const extension = path.lastIndexOf(".");
   const hasExtension = extension > fileNameStart;
 
-  if (!hasExtension) return path + "_lossless";
-  return path.slice(0, extension) + "_lossless" + path.slice(extension);
+  if (!hasExtension) return path + "_compressed";
+  return path.slice(0, extension) + "_compressed" + path.slice(extension);
 }
 
 function chooseSource() {
@@ -42,25 +42,25 @@ function chooseSource() {
   if (!path) return;
   sourcePath = path;
   selectedFile.setText(path);
-  outputFile.setText(losslessOutputPath(path));
+  outputFile.setText(compressedOutputPath(path));
   status.setText("Source selected. The lossless output will be saved beside it.");
 }
 
-function compressVideo() {
+async function compressVideo() {
   if (!sourcePath) {
     status.setText("Select a source video first.");
     return;
   }
 
-  const destination = losslessOutputPath(sourcePath);
+  const destination = compressedOutputPath(sourcePath);
   outputFile.setText(destination);
   status.setText("Compressing… FFmpeg is working. This may take a while.");
 
-  // -qp 0 makes libx264 lossless: decoded video pixels are preserved.
+  // CRF 18 is a high-quality, visually lossless setting for typical footage.
   // Audio and subtitle streams are copied instead of being re-encoded.
   let result;
   try {
-    result = prism.process.run("ffmpeg", [
+    result = await prism.process.runAsync("ffmpeg", [
       "-y",
       "-i",
       sourcePath,
@@ -68,10 +68,10 @@ function compressVideo() {
       "0",
       "-c:v",
       "libx264",
-      "-qp",
-      "0",
+      "-crf",
+      "18",
       "-preset",
-      "medium",
+      "slow",
       "-c:a",
       "copy",
       "-c:s",
@@ -79,14 +79,15 @@ function compressVideo() {
       destination,
     ]);
   } catch (error) {
-    status.setText("FFmpeg was not found. Install it, add it to PATH, then restart Prism.");
-    console.error("Could not start ffmpeg:", error);
+    const message = error && error.message ? error.message : String(error);
+    status.setText("FFmpeg could not run: " + message.slice(-360));
+    console.error("FFmpeg process failed:", error);
     return;
   }
 
   if (result.status === 0) {
     status.setText(
-      "Done. Video quality was preserved exactly. Lossless output is not guaranteed to be smaller for every source."
+      "Done. The video was encoded at high visual quality. Size reduction is not guaranteed for every source."
     );
     prism.shell.showInFolder(destination);
   } else {
@@ -106,12 +107,12 @@ mount(
       backgroundColor: "#0b1120",
     },
     [
-      text("Lossless Video Compressor", {
+      text("High-Quality Video Compressor", {
         height: 36,
         fontSize: 26,
         color: "#f8fafc",
       }),
-      text("Re-encode with FFmpeg without reducing video quality.", {
+      text("Reduce video size while keeping excellent visual quality.", {
         height: 24,
         fontSize: 14,
         color: "#94a3b8",
@@ -151,14 +152,14 @@ mount(
           text("Output video (same folder)", { height: 22, fontSize: 15, color: "#f8fafc" }),
           outputFile,
           button(
-            "Compress losslessly",
+            "Compress at high quality",
             { width: 175, height: 36, backgroundColor: "#059669", hoverBackgroundColor: "#10b981", borderRadius: 8 },
             compressVideo
           ),
         ]
       ),
       status,
-      text("Requires FFmpeg available as `ffmpeg` on PATH. Output uses the `_lossless` suffix and may be larger when the source is already highly compressed.", {
+      text("Requires FFmpeg available as `ffmpeg` on PATH. Output uses the `_compressed` suffix. CRF 18 is visually lossless, but exact size reduction depends on the source.", {
         height: 42,
         fontSize: 12,
         color: "#64748b",

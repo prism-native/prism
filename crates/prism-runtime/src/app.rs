@@ -467,12 +467,13 @@ impl PrismApp {
     }
 
     fn pump_async_events(&mut self, event_loop: &ActiveEventLoop) {
-        let (due_timers, http_results, fs_events, ws_events, notification_events) = {
+        let (due_timers, http_results, process_results, fs_events, ws_events, notification_events) = {
             let guard = self.state.lock().unwrap();
             let mut q = guard.async_queue.lock().unwrap();
             (
                 q.take_due_timers(),
                 q.take_http_results(),
+                q.take_process_results(),
                 q.take_fs_events(),
                 q.take_ws_events(),
                 q.take_notification_events(),
@@ -486,6 +487,10 @@ impl PrismApp {
         }
         for res in http_results {
             self.js.dispatch_http_result(&res);
+            ran_any = true;
+        }
+        for res in process_results {
+            self.js.dispatch_process_result(&res);
             ran_any = true;
         }
         for ev in fs_events {

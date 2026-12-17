@@ -374,6 +374,7 @@ declare const prism: {
   };
   process: {
     run(cmd: string, args?: string[]): { status: number; stdout: string; stderr: string };
+    runAsync(cmd: string, args?: string[]): Promise<{ status: number; stdout: string; stderr: string }>;
   };
   openUrl(url: string): boolean;
   shell: {

@@ -12,7 +12,8 @@ use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
 use rquickjs::{Context, Module, Runtime};
 
 pub use async_state::{
-    AsyncQueue, FsWatchEvent, HttpResult, NotificationEvent, WakeCallback, WsEvent, WsEventKind,
+    AsyncQueue, FsWatchEvent, HttpResult, NotificationEvent, ProcessResult, WakeCallback, WsEvent,
+    WsEventKind,
 };
 pub use bindings::{apply_webview_storage_message, webview_storage_snapshot};
 pub use module_loader::normalize_virtual_path;
@@ -283,6 +284,19 @@ impl JsEngine {
         self.eval_and_log(&format!(
             "prism._dispatchHttp({}, {}, {}, {});",
             res.id, res.status, body_json, err_json
+        ));
+    }
+
+    pub fn dispatch_process_result(&self, res: &ProcessResult) {
+        let stdout = serde_json::to_string(&res.stdout).unwrap_or_else(|_| "\"\"".to_string());
+        let stderr = serde_json::to_string(&res.stderr).unwrap_or_else(|_| "\"\"".to_string());
+        let error = match &res.error {
+            Some(e) => serde_json::to_string(e).unwrap_or_else(|_| "\"error\"".to_string()),
+            None => "null".to_string(),
+        };
+        self.eval_and_log(&format!(
+            "prism._dispatchProcess({}, {}, {}, {}, {});",
+            res.id, res.status, stdout, stderr, error
         ));
     }
 

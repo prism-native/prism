@@ -94,6 +94,7 @@ declare function __prism_storage_remove(key: string): void;
 declare function __prism_storage_clear(): void;
 declare function __prism_storage_keys(): string;
 declare function __prism_process_run(cmd: string, argsJson: string): string;
+declare function __prism_process_run_async(id: number, cmd: string, argsJson: string): void;
 declare function __prism_open_url(url: string): boolean;
 declare function __prism_shell_open_path(path: string): boolean;
 declare function __prism_shell_show_in_folder(path: string): boolean;

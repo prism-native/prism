@@ -4,6 +4,7 @@ test.run("video compressor exposes the required native APIs", () => {
   test.assert(typeof prism.dialog.openFile === "function", "file picker is available");
   test.assert(typeof prism.dialog.saveFile === "function", "save picker is available");
   test.assert(typeof prism.process.run === "function", "process execution is available");
+  test.assert(typeof prism.process.runAsync === "function", "async process execution is available");
 });
 
 test.run("video compressor controls are layoutable", () => {

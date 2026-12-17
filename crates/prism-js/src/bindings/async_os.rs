@@ -7,7 +7,7 @@ use rquickjs::Ctx;
 
 use super::fs::app_data_dir;
 use crate::SharedState;
-use crate::async_state::HttpResult;
+use crate::async_state::{HttpResult, ProcessResult};
 
 fn storage_file_path(app_name: &str) -> PathBuf {
     app_data_dir()
@@ -294,6 +294,72 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 Err(e) => format!("__ERR__:{e}"),
             }
         });
+    }
+
+    // Non-blocking permission-gated process execution
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
+            "__prism_process_run_async",
+            move |id: f64, cmd: String, args_json: String| {
+                let request_id = id as u64;
+                let (allowed, allowlist, async_q) = {
+                    let guard = s.lock().unwrap();
+                    (
+                        guard.permissions.process,
+                        guard.permissions.process_allowlist.clone(),
+                        Arc::clone(&guard.async_queue),
+                    )
+                };
+                let allowed = allowed
+                    && (allowlist.is_empty() || allowlist.iter().any(|entry| entry == &cmd));
+                if !allowed {
+                    let reason = if allowlist.is_empty() {
+                        "enable permissions.process in prism.config.json".to_string()
+                    } else {
+                        format!("executable '{cmd}' is not in permissions.processAllowlist")
+                    };
+                    async_q.lock().unwrap().push_process_result(ProcessResult {
+                        id: request_id,
+                        status: -1,
+                        stdout: String::new(),
+                        stderr: String::new(),
+                        error: Some(format!("Permission denied: {reason}")),
+                    });
+                    return;
+                }
+
+                let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
+                std::thread::spawn(move || {
+                    let mut command = Command::new(&cmd);
+                    command.args(&args);
+                    #[cfg(target_os = "windows")]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        const CREATE_NO_WINDOW: u32 = 0x08000000;
+                        command.creation_flags(CREATE_NO_WINDOW);
+                    }
+                    let result = match command.output() {
+                        Ok(out) => ProcessResult {
+                            id: request_id,
+                            status: out.status.code().unwrap_or(-1),
+                            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+                            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+                            error: None,
+                        },
+                        Err(error) => ProcessResult {
+                            id: request_id,
+                            status: -1,
+                            stdout: String::new(),
+                            stderr: String::new(),
+                            error: Some(error.to_string()),
+                        },
+                    };
+                    async_q.lock().unwrap().push_process_result(result);
+                });
+            }
+        );
     }
 
     Ok(())

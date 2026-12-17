@@ -20,6 +20,15 @@ pub struct HttpResult {
 }
 
 #[derive(Debug, Clone)]
+pub struct ProcessResult {
+    pub id: u64,
+    pub status: i32,
+    pub stdout: String,
+    pub stderr: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct FsWatchEvent {
     pub id: u64,
     pub path: String,
@@ -50,6 +59,7 @@ pub struct WsEvent {
 pub struct AsyncQueue {
     timers: Vec<ScheduledTimer>,
     http_results: Vec<HttpResult>,
+    process_results: Vec<ProcessResult>,
     fs_events: Vec<FsWatchEvent>,
     ws_events: Vec<WsEvent>,
     notification_events: Vec<NotificationEvent>,
@@ -85,6 +95,7 @@ impl AsyncQueue {
     pub fn clear(&mut self) {
         self.timers.clear();
         self.http_results.clear();
+        self.process_results.clear();
         self.fs_events.clear();
         self.ws_events.clear();
         self.notification_events.clear();
@@ -136,6 +147,15 @@ impl AsyncQueue {
 
     pub fn take_http_results(&mut self) -> Vec<HttpResult> {
         std::mem::take(&mut self.http_results)
+    }
+
+    pub fn push_process_result(&mut self, res: ProcessResult) {
+        Self::push_bounded(&mut self.process_results, res);
+        self.wake();
+    }
+
+    pub fn take_process_results(&mut self) -> Vec<ProcessResult> {
+        std::mem::take(&mut self.process_results)
     }
 
     pub fn push_fs_event(&mut self, ev: FsWatchEvent) {
