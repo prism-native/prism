@@ -6,21 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-                            
-                  
-           
-                        
-                           
-    
- 
-
-                          
-              
-                  
-    
- 
-
-const major         = Number(process.versions.node.split(".")[0]);
+const major = Number(process.versions.node.split(".")[0]);
 if (Number.isNaN(major) || major < 22) {
   console.error(
     `[prism] Node.js v22.0.0 or higher is required (found v${process.versions.node}).`
@@ -28,11 +14,11 @@ if (Number.isNaN(major) || major < 22) {
   process.exit(1);
 }
 
-const __dirname         = path.dirname(fileURLToPath(import.meta.url));
-const pkgPath         = path.resolve(__dirname, "..", "package.json");
-const pkg                   = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const pkgPath = path.resolve(__dirname, "..", "package.json");
+const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 
-const ARTIFACT_MAP                                                      = {
+const ARTIFACT_MAP = {
   "win32-x64": {
     native: "prism-win-x64.exe",
     webview: "prism-webview-win-x64.exe",
@@ -55,7 +41,7 @@ const FLAGS_WITH_VALUE = new Set(["--target", "--runtime", "--out"]);
 const COMMANDS_WITH_DIR = new Set(["run", "dev", "build"]);
 const NON_APP_COMMANDS = new Set(["-h", "--help", "help", "init", "clean", "test"]);
 
-function getArtifacts()                                      {
+function getArtifacts() {
   const key = `${process.platform}-${process.arch}`;
   const artifacts = ARTIFACT_MAP[key];
   if (!artifacts) {
@@ -66,7 +52,7 @@ function getArtifacts()                                      {
   return artifacts;
 }
 
-function getCacheDir(version        )         {
+function getCacheDir(version) {
   const baseDir =
     process.platform === "win32"
       ? process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local")
@@ -74,12 +60,12 @@ function getCacheDir(version        )         {
   return path.join(baseDir, "prism", `v${version}`);
 }
 
-function cachedBinaryName(isWebview         )         {
+function cachedBinaryName(isWebview) {
   const ext = process.platform === "win32" ? ".exe" : "";
   return isWebview ? `prism-webview${ext}` : `prism-native${ext}`;
 }
 
-function resolveTargetAppDir(argv          )                {
+function resolveTargetAppDir(argv) {
   const first = argv[0];
   if (!first) return process.cwd();
   if (NON_APP_COMMANDS.has(first)) return null;
@@ -97,25 +83,25 @@ function resolveTargetAppDir(argv          )                {
   return process.cwd();
 }
 
-function detectWebviewMode(argv          )          {
+function detectWebviewMode(argv) {
   const appDir = resolveTargetAppDir(argv);
   if (!appDir) return false;
   const configPath = path.join(appDir, "prism.config.json");
   if (!fs.existsSync(configPath)) return false;
   try {
-    const config = JSON.parse(fs.readFileSync(configPath, "utf8"))                  ;
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     return config.frontend?.mode?.toLowerCase() === "webview";
   } catch {
     return false;
   }
 }
 
-function findLocalWorkspaceBinary(isWebview         )                {
+function findLocalWorkspaceBinary(isWebview) {
   if (process.env.PRISM_BIN && fs.existsSync(process.env.PRISM_BIN)) {
     return process.env.PRISM_BIN;
   }
   const exe = process.platform === "win32" ? "prism.exe" : "prism";
-  const roots           = [];
+  const roots = [];
   let current = path.resolve();
   while (true) {
     roots.push(current);
@@ -129,15 +115,15 @@ function findLocalWorkspaceBinary(isWebview         )                {
     if (!fs.existsSync(path.join(repoRoot, "Cargo.toml"))) continue;
     const candidates = isWebview
       ? [
-          path.join(repoRoot, "target", "webview", "release", exe),
-          path.join(repoRoot, "target", "webview", "debug", exe),
-          path.join(repoRoot, "target", "release", exe),
-          path.join(repoRoot, "target", "debug", exe),
-        ]
+        path.join(repoRoot, "target", "webview", "release", exe),
+        path.join(repoRoot, "target", "webview", "debug", exe),
+        path.join(repoRoot, "target", "release", exe),
+        path.join(repoRoot, "target", "debug", exe),
+      ]
       : [
-          path.join(repoRoot, "target", "release", exe),
-          path.join(repoRoot, "target", "debug", exe),
-        ];
+        path.join(repoRoot, "target", "release", exe),
+        path.join(repoRoot, "target", "debug", exe),
+      ];
     for (const candidate of candidates) {
       if (fs.existsSync(candidate)) return candidate;
     }
@@ -145,8 +131,8 @@ function findLocalWorkspaceBinary(isWebview         )                {
   return null;
 }
 
-function parseChecksums(text        )                      {
-  const map = new Map                ();
+function parseChecksums(text) {
+  const map = new Map();
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
@@ -159,14 +145,14 @@ function parseChecksums(text        )                      {
   return map;
 }
 
-function sha256Hex(bytes            )         {
+function sha256Hex(bytes) {
   return crypto.createHash("sha256").update(bytes).digest("hex");
 }
 
 async function resolveReleaseAndChecksums(
-  repo        ,
-  version        
-)                                                                   {
+  repo,
+  version
+) {
   const versionBase = `https://github.com/${repo}/releases/download/v${version}`;
   const res = await fetch(`${versionBase}/SHA256SUMS`, { redirect: "follow" });
   if (res.ok) {
@@ -184,12 +170,12 @@ async function resolveReleaseAndChecksums(
 }
 
 async function downloadAsset(
-  releaseBase        ,
-  artifact        ,
-  destination        ,
-  checksums                     ,
+  releaseBase,
+  artifact,
+  destination,
+  checksums,
   optional = false
-)                {
+) {
   const url = `${releaseBase}/${artifact}`;
   const res = await fetch(url, { redirect: "follow" });
   if (!res.ok) {
@@ -221,7 +207,7 @@ async function downloadAsset(
   fs.renameSync(tmpPath, destination);
 }
 
-async function ensureBinary(argv          )                  {
+async function ensureBinary(argv) {
   const isWebview = detectWebviewMode(argv);
   const local = findLocalWorkspaceBinary(isWebview);
   if (local) return local;
@@ -262,7 +248,7 @@ async function ensureBinary(argv          )                  {
   return cachePath;
 }
 
-async function main()                {
+async function main() {
   const argv = process.argv.slice(2);
   const binPath = await ensureBinary(argv);
   const result = spawnSync(binPath, argv, { stdio: "inherit" });
@@ -273,7 +259,7 @@ async function main()                {
   process.exit(result.status ?? 0);
 }
 
-main().catch((err         ) => {
+main().catch((err) => {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`[prism] Fatal error: ${message}`);
   process.exit(1);

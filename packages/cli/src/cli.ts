@@ -128,15 +128,15 @@ function findLocalWorkspaceBinary(isWebview: boolean): string | null {
     if (!fs.existsSync(path.join(repoRoot, "Cargo.toml"))) continue;
     const candidates = isWebview
       ? [
-          path.join(repoRoot, "target", "webview", "release", exe),
-          path.join(repoRoot, "target", "webview", "debug", exe),
-          path.join(repoRoot, "target", "release", exe),
-          path.join(repoRoot, "target", "debug", exe),
-        ]
+        path.join(repoRoot, "target", "webview", "release", exe),
+        path.join(repoRoot, "target", "webview", "debug", exe),
+        path.join(repoRoot, "target", "release", exe),
+        path.join(repoRoot, "target", "debug", exe),
+      ]
       : [
-          path.join(repoRoot, "target", "release", exe),
-          path.join(repoRoot, "target", "debug", exe),
-        ];
+        path.join(repoRoot, "target", "release", exe),
+        path.join(repoRoot, "target", "debug", exe),
+      ];
     for (const candidate of candidates) {
       if (fs.existsSync(candidate)) return candidate;
     }
@@ -158,122 +158,122 @@ function parseChecksums(text: string): Map<string, string> {
   return map;
 }
 
-function sha256Hex(bytes: Uint8Array): string {
-  return crypto.createHash("sha256").update(bytes).digest("hex");
-}
-
-async function resolveReleaseAndChecksums(
-  repo: string,
-  version: string
-): Promise<{ releaseBase: string; checksums: Map<string, string> }> {
-  const versionBase = `https://github.com/${repo}/releases/download/v${version}`;
-  const res = await fetch(`${versionBase}/SHA256SUMS`, { redirect: "follow" });
-  if (res.ok) {
-    return { releaseBase: versionBase, checksums: parseChecksums(await res.text()) };
-  }
-  if (res.status !== 404) {
-    return { releaseBase: versionBase, checksums: new Map() };
-  }
-  const latestBase = `https://github.com/${repo}/releases/latest/download`;
-  const latestRes = await fetch(`${latestBase}/SHA256SUMS`, { redirect: "follow" });
-  return {
-    releaseBase: latestBase,
-    checksums: latestRes.ok ? parseChecksums(await latestRes.text()) : new Map(),
-  };
-}
-
-async function downloadAsset(
-  releaseBase: string,
-  artifact: string,
-  destination: string,
-  checksums: Map<string, string>,
-  optional = false
-): Promise<void> {
-  const url = `${releaseBase}/${artifact}`;
-  const res = await fetch(url, { redirect: "follow" });
-  if (!res.ok) {
-    if (optional) return;
-    console.error(`[prism] Failed to download ${artifact} (HTTP ${res.status})`);
-    process.exit(1);
+  function sha256Hex(bytes: Uint8Array): string {
+    return crypto.createHash("sha256").update(bytes).digest("hex");
   }
 
-  const bytes = Buffer.from(await res.arrayBuffer());
-  const expected = checksums.get(artifact);
-  if (expected) {
-    const actual = sha256Hex(bytes);
-    if (actual !== expected) {
+  async function resolveReleaseAndChecksums(
+    repo: string,
+    version: string
+  ): Promise<{ releaseBase: string; checksums: Map<string, string> }> {
+    const versionBase = `https://github.com/${repo}/releases/download/v${version}`;
+    const res = await fetch(`${versionBase}/SHA256SUMS`, { redirect: "follow" });
+    if (res.ok) {
+      return { releaseBase: versionBase, checksums: parseChecksums(await res.text()) };
+    }
+    if (res.status !== 404) {
+      return { releaseBase: versionBase, checksums: new Map() };
+    }
+    const latestBase = `https://github.com/${repo}/releases/latest/download`;
+    const latestRes = await fetch(`${latestBase}/SHA256SUMS`, { redirect: "follow" });
+    return {
+      releaseBase: latestBase,
+      checksums: latestRes.ok ? parseChecksums(await latestRes.text()) : new Map(),
+    };
+  }
+
+  async function downloadAsset(
+    releaseBase: string,
+    artifact: string,
+    destination: string,
+    checksums: Map<string, string>,
+    optional = false
+  ): Promise<void> {
+    const url = `${releaseBase}/${artifact}`;
+    const res = await fetch(url, { redirect: "follow" });
+    if (!res.ok) {
+      if (optional) return;
+      console.error(`[prism] Failed to download ${artifact} (HTTP ${res.status})`);
+      process.exit(1);
+    }
+
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const expected = checksums.get(artifact);
+    if (expected) {
+      const actual = sha256Hex(bytes);
+      if (actual !== expected) {
+        console.error(
+          `[prism] SHA-256 verification failed for ${artifact} (expected ${expected}, got ${actual})`
+        );
+        process.exit(1);
+      }
+    } else if (checksums.size > 0 && !optional) {
+      console.error(`[prism] Missing SHA-256 entry for ${artifact} in SHA256SUMS`);
+      process.exit(1);
+    }
+
+    const tmpPath = `${destination}.tmp-${process.pid}`;
+    fs.writeFileSync(tmpPath, bytes);
+    if (process.platform !== "win32") {
+      fs.chmodSync(tmpPath, 0o755);
+    }
+    fs.renameSync(tmpPath, destination);
+  }
+
+  async function ensureBinary(argv: string[]): Promise<string> {
+    const isWebview = detectWebviewMode(argv);
+    const local = findLocalWorkspaceBinary(isWebview);
+    if (local) return local;
+
+    const artifacts = getArtifacts();
+    const artifact = isWebview ? artifacts.webview : artifacts.native;
+    const version = pkg.prism?.binaryVersion || pkg.version;
+    const cacheDir = getCacheDir(version);
+    const cachePath = path.join(cacheDir, cachedBinaryName(isWebview));
+    const loaderPath = path.join(cacheDir, "WebView2Loader.dll");
+    const needLoader = isWebview && process.platform === "win32" && !fs.existsSync(loaderPath);
+
+    if (fs.existsSync(cachePath) && !needLoader) {
+      return cachePath;
+    }
+
+    const repo = process.env.PRISM_REPO || pkg.prism?.repository;
+    if (!repo || repo === "OWNER/prism") {
       console.error(
-        `[prism] SHA-256 verification failed for ${artifact} (expected ${expected}, got ${actual})`
+        "Prism GitHub repository is not configured. Update packages/cli/package.json -> prism.repository (or set PRISM_REPO)."
       );
       process.exit(1);
     }
-  } else if (checksums.size > 0 && !optional) {
-    console.error(`[prism] Missing SHA-256 entry for ${artifact} in SHA256SUMS`);
-    process.exit(1);
-  }
 
-  const tmpPath = `${destination}.tmp-${process.pid}`;
-  fs.writeFileSync(tmpPath, bytes);
-  if (process.platform !== "win32") {
-    fs.chmodSync(tmpPath, 0o755);
-  }
-  fs.renameSync(tmpPath, destination);
-}
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const { releaseBase, checksums } = await resolveReleaseAndChecksums(repo, version);
 
-async function ensureBinary(argv: string[]): Promise<string> {
-  const isWebview = detectWebviewMode(argv);
-  const local = findLocalWorkspaceBinary(isWebview);
-  if (local) return local;
+    if (!fs.existsSync(cachePath)) {
+      const modeLabel = isWebview ? "webview" : "native";
+      console.log(`[prism] Downloading ${artifact} (${modeLabel}, v${version})...`);
+      await downloadAsset(releaseBase, artifact, cachePath, checksums);
+    }
 
-  const artifacts = getArtifacts();
-  const artifact = isWebview ? artifacts.webview : artifacts.native;
-  const version = pkg.prism?.binaryVersion || pkg.version;
-  const cacheDir = getCacheDir(version);
-  const cachePath = path.join(cacheDir, cachedBinaryName(isWebview));
-  const loaderPath = path.join(cacheDir, "WebView2Loader.dll");
-  const needLoader = isWebview && process.platform === "win32" && !fs.existsSync(loaderPath);
+    if (needLoader) {
+      await downloadAsset(releaseBase, "WebView2Loader.dll", loaderPath, checksums);
+    }
 
-  if (fs.existsSync(cachePath) && !needLoader) {
     return cachePath;
   }
 
-  const repo = process.env.PRISM_REPO || pkg.prism?.repository;
-  if (!repo || repo === "OWNER/prism") {
-    console.error(
-      "Prism GitHub repository is not configured. Update packages/cli/package.json -> prism.repository (or set PRISM_REPO)."
-    );
+  async function main(): Promise<void> {
+    const argv = process.argv.slice(2);
+    const binPath = await ensureBinary(argv);
+    const result = spawnSync(binPath, argv, { stdio: "inherit" });
+    if (result.error) {
+      console.error(`[prism] Failed to execute ${binPath}: ${result.error.message}`);
+      process.exit(1);
+    }
+    process.exit(result.status ?? 0);
+  }
+
+  main().catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[prism] Fatal error: ${message}`);
     process.exit(1);
-  }
-
-  fs.mkdirSync(cacheDir, { recursive: true });
-  const { releaseBase, checksums } = await resolveReleaseAndChecksums(repo, version);
-
-  if (!fs.existsSync(cachePath)) {
-    const modeLabel = isWebview ? "webview" : "native";
-    console.log(`[prism] Downloading ${artifact} (${modeLabel}, v${version})...`);
-    await downloadAsset(releaseBase, artifact, cachePath, checksums);
-  }
-
-  if (needLoader) {
-    await downloadAsset(releaseBase, "WebView2Loader.dll", loaderPath, checksums);
-  }
-
-  return cachePath;
-}
-
-async function main(): Promise<void> {
-  const argv = process.argv.slice(2);
-  const binPath = await ensureBinary(argv);
-  const result = spawnSync(binPath, argv, { stdio: "inherit" });
-  if (result.error) {
-    console.error(`[prism] Failed to execute ${binPath}: ${result.error.message}`);
-    process.exit(1);
-  }
-  process.exit(result.status ?? 0);
-}
-
-main().catch((err: unknown) => {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`[prism] Fatal error: ${message}`);
-  process.exit(1);
-});
+  });
