@@ -76,8 +76,7 @@ jobs:
         run: |
           mkdir -p release-artifacts
           cp "${{ matrix.bin }}" "release-artifacts/${{ matrix.artifact }}"
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            test -f "target/${{ matrix.target }}/release/WebView2Loader.dll"
+          if [ "${{ runner.os }}" = "Windows" ] && [ -f "target/${{ matrix.target }}/release/WebView2Loader.dll" ]; then
             cp "target/${{ matrix.target }}/release/WebView2Loader.dll" release-artifacts/WebView2Loader.dll
           fi
 
