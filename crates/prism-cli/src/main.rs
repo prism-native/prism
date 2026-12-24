@@ -16,11 +16,12 @@ USAGE:
   prism dev [dir]                    Run with live hot-reload when the entry TS/JS file changes
   prism init <dir>                   Scaffold a new standalone Prism TypeScript app
   prism setup [dir] [options]        Generate prism.config.json in an existing Vite/React/Vue app
-  prism doctor [dir] [--fix]          Check and repair Prism app alignment
+  prism doctor [dir] [--fix]         Check and repair Prism app alignment
   prism upgrade [options]            Download and install the latest Prism runtime release
   prism release [dir] [options]      Bump, commit, and publish an app release
-  prism keys [options]                Interactively generate signing secrets
-  prism sign <file> [options]         Sign a Windows executable with Authenticode
+  prism keys [options]               Interactively generate signing secrets
+  prism sign-manifest <payload>      Sign an update manifest payload with Ed25519
+  prism sign <file> [options]        Sign a Windows executable with Authenticode
   prism build [dir] [options]        Package a standalone distributable app bundle
   prism clean [dir]                  Remove generated build, package, and docs outputs
   prism test [dir|file]              Run headless UI layout & interaction tests
@@ -106,6 +107,7 @@ fn main() {
         Some("upgrade") => commands::upgrade::execute(&args[1..]),
         Some("release") => commands::release::execute(&args[1..]),
         Some("keys") => commands::keys::execute(&args[1..]),
+        Some("sign-manifest") => commands::manifest::execute(&args[1..]),
         Some("sign") => commands::sign::execute(&args[1..]),
         Some("build") => commands::build::execute(&args[1..]),
         Some("clean") => commands::clean::execute(args.get(1).map(PathBuf::from)),
