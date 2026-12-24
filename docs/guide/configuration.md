@@ -16,7 +16,9 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
   "window": {
     "title": "My Prism App",
     "width": 980,
-    "height": 660
+    "height": 660,
+    "minWidth": 640,
+    "minHeight": 420
   },
   "menu": [
     {
@@ -66,6 +68,8 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
 | `window.title` | `string` | `"Prism App"` | Initial native window title. |
 | `window.width` | `number` | `960` | Initial logical width in pixels (HiDPI scaled automatically). |
 | `window.height` | `number` | `640` | Initial logical height in pixels. |
+| `window.minWidth` | `number` | `640` | Minimum logical width enforced by the OS window manager (clamped to `width` if smaller). |
+| `window.minHeight` | `number` | `420` | Minimum logical height enforced by the OS window manager (clamped to `height` if smaller). |
 | `menu` | `MenuBarItemConfig[]` | File + Help | Native OS menu bar definition (`muda`). Clicks fire `prism.app.onMenu(id)`. |
 | `permissions.dialog` | `boolean` | `true` | Enables `prism.dialog.*`. |
 | `permissions.fs` | `boolean` | `false` | Enables `prism.fs.*`. |

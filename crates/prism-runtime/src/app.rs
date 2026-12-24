@@ -372,7 +372,11 @@ impl PrismApp {
             let attrs = Window::default_attributes()
                 .with_title(&req.title)
                 .with_window_icon(Some(load_window_icon(&self.app_config)))
-                .with_inner_size(LogicalSize::new(req.width, req.height));
+                .with_inner_size(LogicalSize::new(req.width, req.height))
+                .with_min_inner_size(LogicalSize::new(
+                    req.width.min(320.0).max(1.0),
+                    req.height.min(240.0).max(1.0),
+                ));
             if let Ok(win) = event_loop.create_window(attrs) {
                 let win = Arc::new(win);
                 let wid = win.id();
@@ -513,10 +517,13 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         }
 
         let wcfg = &self.app_config.config.window;
+        let min_w = wcfg.min_width.min(wcfg.width).max(1.0);
+        let min_h = wcfg.min_height.min(wcfg.height).max(1.0);
         let attrs = Window::default_attributes()
             .with_title(&wcfg.title)
             .with_window_icon(Some(load_window_icon(&self.app_config)))
-            .with_inner_size(LogicalSize::new(wcfg.width, wcfg.height));
+            .with_inner_size(LogicalSize::new(wcfg.width, wcfg.height))
+            .with_min_inner_size(LogicalSize::new(min_w, min_h));
 
         let window = Arc::new(
             event_loop

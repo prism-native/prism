@@ -183,6 +183,10 @@ pub struct WindowConfig {
     pub width: f64,
     #[serde(default = "default_height")]
     pub height: f64,
+    #[serde(default = "default_min_width")]
+    pub min_width: f64,
+    #[serde(default = "default_min_height")]
+    pub min_height: f64,
 }
 
 fn default_width() -> f64 {
@@ -193,12 +197,22 @@ fn default_height() -> f64 {
     640.0
 }
 
+fn default_min_width() -> f64 {
+    640.0
+}
+
+fn default_min_height() -> f64 {
+    420.0
+}
+
 impl Default for WindowConfig {
     fn default() -> Self {
         Self {
             title: default_name(),
             width: default_width(),
             height: default_height(),
+            min_width: default_min_width(),
+            min_height: default_min_height(),
         }
     }
 }

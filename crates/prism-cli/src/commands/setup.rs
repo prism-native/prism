@@ -233,6 +233,8 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             title: app_name,
             width: 1024.0,
             height: 720.0,
+            min_width: 640.0,
+            min_height: 420.0,
         },
         frontend: FrontendConfig {
             mode: FrontendMode::Webview,
