@@ -19,6 +19,7 @@ USAGE:
   prism doctor [dir] [--fix]          Check and repair Prism app alignment
   prism upgrade [options]            Download and install the latest Prism runtime release
   prism release [dir] [options]      Bump, commit, and publish an app release
+  prism keys [options]                Generate update signing keys
   prism sign <file> [options]         Sign a Windows executable with Authenticode
   prism build [dir] [options]        Package a standalone distributable app bundle
   prism clean [dir]                  Remove generated build, package, and docs outputs
@@ -43,6 +44,10 @@ RELEASE OPTIONS:
   --bump <patch|minor|major>         Bump the app version (default: patch)
   --version <x.y.z>                  Set an exact app version
   --tag                              Also create and push a v<version> Git tag
+
+KEY OPTIONS:
+  --output-dir <dir>                 Directory for key files (defaults to current directory)
+  --force                            Replace existing key files
 
 SIGN OPTIONS:
   --certificate <file.pfx>           Authenticode PFX certificate
@@ -95,6 +100,7 @@ fn main() {
         Some("doctor") => commands::doctor::execute(&args[1..]),
         Some("upgrade") => commands::upgrade::execute(&args[1..]),
         Some("release") => commands::release::execute(&args[1..]),
+        Some("keys") => commands::keys::execute(&args[1..]),
         Some("sign") => commands::sign::execute(&args[1..]),
         Some("build") => commands::build::execute(&args[1..]),
         Some("clean") => commands::clean::execute(args.get(1).map(PathBuf::from)),

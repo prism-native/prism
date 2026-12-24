@@ -75,11 +75,38 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                     .ok_or("Certificate output must be a file path")?,
             );
         let script = r#"
-$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $env:PRISM_CERT_SUBJECT -CertStoreLocation Cert:\CurrentUser\My
-$password = ConvertTo-SecureString $env:PRISM_CERT_PASSWORD -AsPlainText -Force
-Export-PfxCertificate -Cert $cert -FilePath $env:PRISM_CERT_OUTPUT -Password $password | Out-Null
+$rsa = [System.Security.Cryptography.RSA]::Create(3072)
+$request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+  $env:PRISM_CERT_SUBJECT,
+  $rsa,
+  [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+  [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+)
+$request.CertificateExtensions.Add(
+  [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true)
+)
+$request.CertificateExtensions.Add(
+  [System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+    [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature,
+    $true
+  )
+)
+$oids = [System.Security.Cryptography.OidCollection]::new()
+[void]$oids.Add([System.Security.Cryptography.Oid]::new("1.3.6.1.5.5.7.3.3", "Code Signing"))
+$request.CertificateExtensions.Add(
+  [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids, $true)
+)
+$cert = $request.CreateSelfSigned(
+  [DateTimeOffset]::UtcNow.AddMinutes(-5),
+  [DateTimeOffset]::UtcNow.AddYears(3)
+)
+$pfx = $cert.Export(
+  [System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx,
+  $env:PRISM_CERT_PASSWORD
+)
+[IO.File]::WriteAllBytes($env:PRISM_CERT_OUTPUT, $pfx)
 "#;
-        let result = Command::new("powershell.exe")
+        let result = Command::new("pwsh.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("PRISM_CERT_SUBJECT", subject)
             .env("PRISM_CERT_PASSWORD", password)

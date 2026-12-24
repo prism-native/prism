@@ -2,7 +2,11 @@ use std::borrow::Cow;
 #[cfg(all(unix, not(target_os = "macos")))]
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::PathBuf,
+};
 
 use base64::Engine;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
@@ -11,6 +15,8 @@ use rquickjs::Ctx;
 use sha2::{Digest, Sha256};
 
 use crate::{SharedState, WindowAction, WindowSpawnRequest};
+
+const MAX_UPDATE_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
 
 #[derive(serde::Deserialize, Default)]
 struct DialogOptions {
@@ -134,21 +140,47 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 Ok(response) => response,
                 Err(error) => return format!("__ERR__:{error}"),
             };
-            let bytes = match response.body_mut().read_to_vec() {
-                Ok(bytes) => bytes,
+            let mut reader = response
+                .body_mut()
+                .with_config()
+                .limit(MAX_UPDATE_DOWNLOAD_BYTES)
+                .reader();
+            let mut output = match fs::File::create(&temp) {
+                Ok(output) => output,
                 Err(error) => return format!("__ERR__:{error}"),
             };
             let mut hasher = Sha256::new();
-            hasher.update(&bytes);
+            let mut buffer = [0_u8; 64 * 1024];
+            loop {
+                let read = match reader.read(&mut buffer) {
+                    Ok(read) => read,
+                    Err(error) => {
+                        let _ = fs::remove_file(&temp);
+                        return format!("__ERR__:{error}");
+                    }
+                };
+                if read == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..read]);
+                if let Err(error) = output.write_all(&buffer[..read]) {
+                    let _ = fs::remove_file(&temp);
+                    return format!("__ERR__:{error}");
+                }
+            }
+            if let Err(error) = output.flush() {
+                let _ = fs::remove_file(&temp);
+                return format!("__ERR__:{error}");
+            }
             let actual = format!("{:x}", hasher.finalize());
             if !expected.trim().is_empty() && !actual.eq_ignore_ascii_case(expected.trim()) {
+                let _ = fs::remove_file(&temp);
                 return format!(
                     "__ERR__:checksum mismatch: expected {}, got {actual}",
                     expected.trim()
                 );
             }
-            if let Err(error) = fs::write(&temp, bytes).and_then(|_| fs::rename(&temp, &final_path))
-            {
+            if let Err(error) = fs::rename(&temp, &final_path) {
                 let _ = fs::remove_file(&temp);
                 return format!("__ERR__:{error}");
             }

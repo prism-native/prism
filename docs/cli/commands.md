@@ -66,6 +66,19 @@ prism release my-app --version 2.0.0
 Use `--tag` for workflows that trigger from Git tags. Pulse Studio's workflow is
 branch-driven, so it uses the default mode without `--tag`.
 
+## `prism keys [options]`
+
+Generates the Ed25519 key pair used to sign update manifests without requiring OpenSSL.
+The private key is written as `pulse-update-private.pem`; the public key is written as
+`pulse-update-public.der`, and its Base64 value is printed for `PULSE_UPDATE_PUBLIC_KEY`.
+
+```powershell
+prism keys --output-dir .
+```
+
+Use the private PEM file contents as `PULSE_UPDATE_SIGNING_KEY`. Keep it secret and do not
+commit it. Use `--force` only when intentionally replacing an existing key pair.
+
 ## `prism sign <file> [options]`
 
 Signs a Windows executable or installer with Authenticode using a `.pfx` certificate,

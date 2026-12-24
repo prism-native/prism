@@ -13,7 +13,9 @@ path = "src/main.rs"
 
 [dependencies]
 base64.workspace = true
+ed25519-dalek.workspace = true
 prism-core.workspace = true
+rand_core.workspace = true
 prism-js.workspace = true
 prism-runtime.workspace = true
 serde.workspace = true

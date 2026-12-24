@@ -3,6 +3,7 @@ pub mod clean;
 pub mod doctor;
 pub mod init;
 pub mod installer;
+pub mod keys;
 pub mod project;
 pub mod release;
 pub mod run;
