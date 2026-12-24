@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use muda::{Menu, MenuEvent};
-use prism_core::{ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig};
+use prism_core::{
+    ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig, UpdaterConfig,
+};
 use prism_js::{
     DisplayInfo, GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback,
     frontend_modules,
@@ -182,6 +184,8 @@ impl PrismApp {
             show_error_overlay(&mut state.lock().unwrap().tree, &label, &err);
         }
 
+        Self::configure_auto_updater(&js, &app_config.config.updater);
+
         // Forward any deep-link URL passed on the CLI (e.g. `myapp://open/123`)
         for arg in std::env::args().skip(1) {
             if arg.contains("://") && !arg.starts_with("http://") && !arg.starts_with("https://") {
@@ -218,6 +222,65 @@ impl PrismApp {
             if let Some(webview) = &window._webview {
                 dispatch_webview_event(webview, &script);
             }
+        }
+    }
+
+    fn configure_auto_updater(js: &JsEngine, config: &UpdaterConfig) {
+        let Some(manifest_url) = config.manifest_url.as_deref() else {
+            return;
+        };
+        if !config.enabled || manifest_url.trim().is_empty() {
+            return;
+        }
+
+        let settings = serde_json::json!({
+            "manifestUrl": manifest_url,
+            "checkOnLaunch": config.check_on_launch,
+            "checkIntervalHours": config.check_interval_hours.max(0.0),
+            "autoDownload": config.auto_download,
+            "autoInstall": config.auto_install,
+        });
+        let settings = serde_json::to_string(&settings).unwrap_or_else(|_| "{}".to_string());
+        let script = format!(
+            r#"(() => {{
+                const cfg = {settings};
+                let checking = false;
+                let lastVersion = "";
+                const check = async () => {{
+                    if (checking) return;
+                    checking = true;
+                    try {{
+                        const update = await prism.updater.check(cfg.manifestUrl);
+                        if (!update.available || update.latestVersion === lastVersion) return;
+                        lastVersion = update.latestVersion;
+                        let stagedPath = "";
+                        if (cfg.autoDownload) {{
+                            stagedPath = prism.updater.stage(update.url, update.sha256);
+                        }}
+                        const payload = Object.assign({{}}, update, {{ stagedPath }});
+                        prism.events.emit(stagedPath ? "update-ready" : "update-available", payload);
+                        if (stagedPath && cfg.autoInstall) {{
+                            prism.updater.relaunch(stagedPath);
+                        }} else if (prism.notifications && prism.notifications.show) {{
+                            prism.notifications.show({{
+                                title: "Update available",
+                                body: "Version " + update.latestVersion + " is ready to install."
+                            }});
+                        }}
+                    }} catch (error) {{
+                        prism.events.emit("update-error", {{ message: String(error?.message || error) }});
+                    }} finally {{
+                        checking = false;
+                    }}
+                }};
+                if (cfg.checkOnLaunch) setTimeout(check, 1000);
+                if (Number(cfg.checkIntervalHours) > 0) {{
+                    setInterval(check, Number(cfg.checkIntervalHours) * 60 * 60 * 1000);
+                }}
+            }})();"#
+        );
+        if let Err(err) = js.eval_script(&script) {
+            eprintln!("[Prism] Failed to configure automatic updater: {err}");
         }
     }
 

@@ -59,6 +59,49 @@ pub struct PrismConfig {
     /// Optional compatibility adapters for frontend framework-shaped code.
     #[serde(default)]
     pub frontend: FrontendConfig,
+    /// Optional automatic update checks for packaged apps.
+    #[serde(default)]
+    pub updater: UpdaterConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdaterConfig {
+    /// Enables runtime-managed update checks. Disabled by default.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Signed update manifest URL.
+    #[serde(default)]
+    pub manifest_url: Option<String>,
+    /// Check once shortly after startup.
+    #[serde(default = "default_true")]
+    pub check_on_launch: bool,
+    /// Repeat checks after this many hours. Set to 0 to disable polling.
+    #[serde(default = "default_update_interval_hours")]
+    pub check_interval_hours: f64,
+    /// Download and verify an available update automatically.
+    #[serde(default)]
+    pub auto_download: bool,
+    /// Relaunch into a downloaded update automatically. Disabled by default.
+    #[serde(default)]
+    pub auto_install: bool,
+}
+
+fn default_update_interval_hours() -> f64 {
+    24.0
+}
+
+impl Default for UpdaterConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            manifest_url: None,
+            check_on_launch: true,
+            check_interval_hours: default_update_interval_hours(),
+            auto_download: false,
+            auto_install: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -186,6 +229,7 @@ impl Default for PrismConfig {
             protocols: Vec::new(),
             file_associations: Vec::new(),
             frontend: FrontendConfig::default(),
+            updater: UpdaterConfig::default(),
         }
     }
 }

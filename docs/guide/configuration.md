@@ -21,6 +21,14 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
     "minWidth": 640,
     "minHeight": 420
   },
+  "updater": {
+    "enabled": true,
+    "manifestUrl": "https://downloads.example.com/my-app/update.json",
+    "checkOnLaunch": true,
+    "checkIntervalHours": 24,
+    "autoDownload": true,
+    "autoInstall": false
+  },
   "menu": [
     {
       "label": "&File",
@@ -72,6 +80,12 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
 | `window.height` | `number` | `640` | Initial logical height in pixels. |
 | `window.minWidth` | `number` | `640` | Minimum logical width enforced by the OS window manager (clamped to `width` if smaller). |
 | `window.minHeight` | `number` | `420` | Minimum logical height enforced by the OS window manager (clamped to `height` if smaller). |
+| `updater.enabled` | `boolean` | `false` | Enables runtime-managed signed update checks. |
+| `updater.manifestUrl` | `string` | *(none)* | URL of the signed update manifest. Required when automatic updates are enabled. |
+| `updater.checkOnLaunch` | `boolean` | `true` | Check shortly after startup. |
+| `updater.checkIntervalHours` | `number` | `24` | Repeat check interval; `0` disables polling. |
+| `updater.autoDownload` | `boolean` | `false` | Download and SHA-256 verify available updates automatically. |
+| `updater.autoInstall` | `boolean` | `false` | Relaunch into a downloaded update automatically. Keep disabled to ask the user first. |
 | `menu` | `MenuBarItemConfig[]` | File + Help | Native OS menu bar definition (`muda`). Clicks fire `prism.app.onMenu(id)`. |
 | `permissions.dialog` | `boolean` | `true` | Enables `prism.dialog.*`. |
 | `permissions.fs` | `boolean` | `false` | Enables `prism.fs.*`. |

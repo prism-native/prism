@@ -73,3 +73,26 @@ if (update.available) {
 `stage()` downloads into Prism's app-owned update directory and promotes the file only
 after SHA-256 verification. `relaunch()` schedules a platform helper that backs up the
 current executable, replaces it after shutdown, and starts the staged executable.
+
+## Automatic update checks
+
+Packaged apps can opt into runtime-managed checks in `prism.config.json`:
+
+```json
+{
+  "permissions": { "http": true, "notifications": true },
+  "updater": {
+    "enabled": true,
+    "manifestUrl": "https://example.com/my-app/update.json",
+    "checkOnLaunch": true,
+    "checkIntervalHours": 24,
+    "autoDownload": true,
+    "autoInstall": false
+  }
+}
+```
+
+The runtime emits `update-available`, `update-ready`, and `update-error` events.
+`autoInstall` is disabled by default; enable it only when an immediate restart is
+acceptable. The manifest must remain signed and its artifact must provide a matching
+SHA-256 hash.
