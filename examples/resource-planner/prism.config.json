@@ -1,0 +1,21 @@
+{
+  "name": "Prism Resource Planner",
+  "appId": "com.prism.resource-planner",
+  "version": "1.0.0",
+  "entry": "src/app.ts",
+  "window": {
+    "title": "Prism Resource Planner",
+    "width": 1240,
+    "height": 820,
+    "minWidth": 960,
+    "minHeight": 620
+  },
+  "menu": [],
+  "permissions": {
+    "dialog": true,
+    "fs": true,
+    "clipboard": true,
+    "notifications": true,
+    "env": true
+  }
+}
