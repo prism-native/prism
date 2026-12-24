@@ -549,7 +549,7 @@ declare const prism: {
       title?: string;
       width?: number;
       height?: number;
-      root: PrismElement;
+      root?: PrismElement;
     }): { id: string; close(): void };
     close(id: string): void;
     onFileDrop(fn: (path: string) => void): void;
