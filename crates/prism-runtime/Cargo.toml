@@ -22,4 +22,8 @@ arboard.workspace = true
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-wry = "0.58.2"
+wry = { version = "0.58.2", optional = true }
+
+[features]
+default = []
+webview = ["dep:wry"]

@@ -1,5 +1,6 @@
 #![allow(clippy::arc_with_non_send_sync)]
 
+#[cfg(feature = "webview")]
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -10,16 +11,25 @@ use muda::{Menu, MenuEvent};
 use prism_core::{ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig};
 use prism_js::{
     DisplayInfo, GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback,
-    WindowAction, apply_webview_storage_message, frontend_modules, webview_storage_snapshot,
+    WindowAction, frontend_modules,
 };
+#[cfg(feature = "webview")]
+use prism_js::{apply_webview_storage_message, webview_storage_snapshot};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::window::{Fullscreen, Icon, Theme, Window, WindowId};
+#[cfg(feature = "webview")]
 use wry::http::Response;
+#[cfg(feature = "webview")]
 use wry::{WebView, WebViewBuilder};
+
+#[cfg(feature = "webview")]
+type WebViewHandle = WebView;
+#[cfg(not(feature = "webview"))]
+type WebViewHandle = ();
 
 use crate::error_overlay::show_error_overlay;
 use crate::hotkeys::GlobalHotkeyManager;
@@ -103,7 +113,7 @@ struct ManagedWindow {
     root_id: Option<ElementId>,
     window: Arc<Window>,
     renderer: Option<GpuRenderer>,
-    _webview: Option<WebView>,
+    _webview: Option<WebViewHandle>,
     pending_resize: Option<(u32, u32)>,
     resize_deadline: Option<Instant>,
     cursor_logical: (f32, f32),
@@ -213,8 +223,13 @@ impl PrismApp {
         self.js.dispatch_event(name, payload);
         let event_name = serde_json::to_string(name).unwrap_or_else(|_| "\"\"".to_string());
         let event_payload = serde_json::to_string(payload).unwrap_or_else(|_| "null".to_string());
+        #[cfg(feature = "webview")]
         let script = format!("globalThis.prism?.events?.emit({event_name}, {event_payload});");
+        #[cfg(not(feature = "webview"))]
+        let _ = (&event_name, &event_payload);
+        #[cfg(feature = "webview")]
         for window in self.windows.values() {
+            #[cfg(feature = "webview")]
             if let Some(webview) = &window._webview
                 && let Err(error) = webview.evaluate_script(&script)
             {
@@ -230,6 +245,7 @@ impl PrismApp {
         }
     }
 
+    #[cfg(feature = "webview")]
     fn webview_url(&self) -> Result<String, String> {
         let frontend = &self.app_config.config.frontend;
         if self.app_config.hot_reload
@@ -257,6 +273,122 @@ impl PrismApp {
         })
     }
 
+    #[cfg(feature = "webview")]
+    fn create_webview(&self, window: &Window) -> Option<WebViewHandle> {
+            let frontend = &self.app_config.config.frontend;
+            let packaged_frontend_root = if !self.app_config.hot_reload
+                && self.app_config.frontend_assets.is_empty()
+            {
+                self.app_config
+                    .app_dir
+                    .as_ref()
+                    .map(|dir| dir.join(&frontend.build_dir))
+            } else {
+                None
+            };
+            let url = self
+                .embedded_frontend_url()
+                .or_else(|| packaged_frontend_root.as_ref().map(|_| "prism://frontend/index.html".to_string()))
+                .or_else(|| self.webview_url().ok())
+                .unwrap_or_else(|| "about:blank".to_string());
+            let mut builder = WebViewBuilder::new();
+            let disable_context_menu =
+                r#"document.addEventListener('contextmenu', (event) => event.preventDefault());"#;
+            builder = builder.with_initialization_script(disable_context_menu);
+            let storage = webview_storage_snapshot(&self.state);
+            let storage_script = format!(
+                r#"(() => {{
+                    const values = {storage};
+                    globalThis.__PRISM_STORAGE = values;
+                    globalThis.prism = globalThis.prism || {{}};
+                    globalThis.prism.storage = {{
+                      get: (key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null,
+                      set: (key, value) => {{ values[key] = String(value); window.ipc.postMessage(JSON.stringify({{ op: 'set', key, value: String(value) }})); }},
+                      remove: (key) => {{ delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'remove', key }})); }},
+                      clear: () => {{ for (const key of Object.keys(values)) delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'clear' }})); }},
+                      keys: () => Object.keys(values),
+                    }};
+                    const eventHandlers = new Map();
+                    globalThis.prism.events = {{
+                      on(name, handler) {{
+                        if (typeof handler !== 'function') return () => {{}};
+                        const key = String(name);
+                        let handlers = eventHandlers.get(key);
+                        if (!handlers) {{ handlers = new Set(); eventHandlers.set(key, handlers); }}
+                        handlers.add(handler);
+                        return () => {{ handlers.delete(handler); }};
+                      }},
+                      off(name, handler) {{ eventHandlers.get(String(name))?.delete(handler); }},
+                      emit(name, payload = null) {{
+                        for (const handler of eventHandlers.get(String(name)) || []) handler(payload);
+                      }},
+                    }};
+                }})();"#
+            );
+            builder = builder
+                .with_initialization_script(&storage_script)
+                .with_ipc_handler({
+                    let state = Arc::clone(&self.state);
+                    move |request| apply_webview_storage_message(&state, request.body())
+                });
+            if !self.app_config.frontend_assets.is_empty() {
+                let assets = self.app_config.frontend_assets.clone();
+                builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {
+                    let key = request.uri().path().trim_start_matches('/');
+                    let Some(bytes) = assets.get(key) else {
+                        return Response::builder()
+                            .status(404)
+                            .body(Cow::Owned(b"Not found".to_vec()))
+                            .unwrap();
+                    };
+                    Response::builder()
+                        .header("Content-Type", frontend_content_type(key))
+                        .body(Cow::Owned(bytes.clone()))
+                        .unwrap()
+                });
+            } else if let Some(frontend_root) = packaged_frontend_root {
+                builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {
+                    let key = request.uri().path().trim_start_matches('/');
+                    if key.is_empty() || key.contains("..") {
+                        return Response::builder()
+                            .status(400)
+                            .body(Cow::Owned(b"Invalid frontend path".to_vec()))
+                            .unwrap();
+                    }
+                    let path = frontend_root.join(key);
+                    let Ok(bytes) = std::fs::read(&path) else {
+                        return Response::builder()
+                            .status(404)
+                            .body(Cow::Owned(b"Not found".to_vec()))
+                            .unwrap();
+                    };
+                    Response::builder()
+                        .header("Content-Type", frontend_content_type(key))
+                        .body(Cow::Owned(bytes))
+                        .unwrap()
+                });
+            }
+            let built = builder
+                .with_url(&url)
+                .with_devtools(frontend.devtools)
+                .build(window)
+                .map_err(|err| format!("Failed to create WebView: {err}"));
+            match built {
+                Ok(view) => Some(view),
+                Err(err) => {
+                    eprintln!("[Prism] {err}");
+                    None
+                }
+            }
+    }
+
+    #[cfg(not(feature = "webview"))]
+    fn create_webview(&self, _window: &Window) -> Option<WebViewHandle> {
+        eprintln!("[Prism] This runtime was built without WebView support. Rebuild with: cargo build --release -p prism-cli --features webview");
+        None
+    }
+
+    #[cfg(feature = "webview")]
     fn embedded_frontend_url(&self) -> Option<String> {
         self.app_config
             .frontend_assets
@@ -638,111 +770,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
             build_native_menu(&window, &self.app_config.config.menu)
         };
         let (renderer, webview) = if is_webview {
-            let frontend = &self.app_config.config.frontend;
-            let packaged_frontend_root = if !self.app_config.hot_reload
-                && self.app_config.frontend_assets.is_empty()
-            {
-                self.app_config
-                    .app_dir
-                    .as_ref()
-                    .map(|dir| dir.join(&frontend.build_dir))
-            } else {
-                None
-            };
-            let url = self
-                .embedded_frontend_url()
-                .or_else(|| packaged_frontend_root.as_ref().map(|_| "prism://frontend/index.html".to_string()))
-                .or_else(|| self.webview_url().ok())
-                .unwrap_or_else(|| "about:blank".to_string());
-            let mut builder = WebViewBuilder::new();
-            let disable_context_menu =
-                r#"document.addEventListener('contextmenu', (event) => event.preventDefault());"#;
-            builder = builder.with_initialization_script(disable_context_menu);
-            let storage = webview_storage_snapshot(&self.state);
-            let storage_script = format!(
-                r#"(() => {{
-                    const values = {storage};
-                    globalThis.__PRISM_STORAGE = values;
-                    globalThis.prism = globalThis.prism || {{}};
-                    globalThis.prism.storage = {{
-                      get: (key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null,
-                      set: (key, value) => {{ values[key] = String(value); window.ipc.postMessage(JSON.stringify({{ op: 'set', key, value: String(value) }})); }},
-                      remove: (key) => {{ delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'remove', key }})); }},
-                      clear: () => {{ for (const key of Object.keys(values)) delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'clear' }})); }},
-                      keys: () => Object.keys(values),
-                    }};
-                    const eventHandlers = new Map();
-                    globalThis.prism.events = {{
-                      on(name, handler) {{
-                        if (typeof handler !== 'function') return () => {{}};
-                        const key = String(name);
-                        let handlers = eventHandlers.get(key);
-                        if (!handlers) {{ handlers = new Set(); eventHandlers.set(key, handlers); }}
-                        handlers.add(handler);
-                        return () => {{ handlers.delete(handler); }};
-                      }},
-                      off(name, handler) {{ eventHandlers.get(String(name))?.delete(handler); }},
-                      emit(name, payload = null) {{
-                        for (const handler of eventHandlers.get(String(name)) || []) handler(payload);
-                      }},
-                    }};
-                }})();"#
-            );
-            builder = builder
-                .with_initialization_script(&storage_script)
-                .with_ipc_handler({
-                    let state = Arc::clone(&self.state);
-                    move |request| apply_webview_storage_message(&state, request.body())
-                });
-            if !self.app_config.frontend_assets.is_empty() {
-                let assets = self.app_config.frontend_assets.clone();
-                builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {
-                    let key = request.uri().path().trim_start_matches('/');
-                    let Some(bytes) = assets.get(key) else {
-                        return Response::builder()
-                            .status(404)
-                            .body(Cow::Owned(b"Not found".to_vec()))
-                            .unwrap();
-                    };
-                    Response::builder()
-                        .header("Content-Type", frontend_content_type(key))
-                        .body(Cow::Owned(bytes.clone()))
-                        .unwrap()
-                });
-            } else if let Some(frontend_root) = packaged_frontend_root {
-                builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {
-                    let key = request.uri().path().trim_start_matches('/');
-                    if key.is_empty() || key.contains("..") {
-                        return Response::builder()
-                            .status(400)
-                            .body(Cow::Owned(b"Invalid frontend path".to_vec()))
-                            .unwrap();
-                    }
-                    let path = frontend_root.join(key);
-                    let Ok(bytes) = std::fs::read(&path) else {
-                        return Response::builder()
-                            .status(404)
-                            .body(Cow::Owned(b"Not found".to_vec()))
-                            .unwrap();
-                    };
-                    Response::builder()
-                        .header("Content-Type", frontend_content_type(key))
-                        .body(Cow::Owned(bytes))
-                        .unwrap()
-                });
-            }
-            let built = builder
-                .with_url(&url)
-                .with_devtools(frontend.devtools)
-                .build(window.as_ref())
-                .map_err(|err| format!("Failed to create WebView: {err}"));
-            match built {
-                Ok(view) => (None, Some(view)),
-                Err(err) => {
-                    eprintln!("[Prism] {err}");
-                    (None, None)
-                }
-            }
+            (None, self.create_webview(&window))
         } else {
             window.request_redraw();
             (
@@ -1074,6 +1102,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
     }
 }
 
+#[cfg(feature = "webview")]
 fn frontend_content_type(path: &str) -> &'static str {
     match path.rsplit('.').next().unwrap_or_default() {
         "html" => "text/html; charset=utf-8",
