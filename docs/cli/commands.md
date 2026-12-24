@@ -7,6 +7,36 @@ Scaffolds a starter TypeScript Prism project (`prism.config.json`, `app.ts`, `ts
 prism init my-app
 ```
 
+## `prism setup [dir] [options]`
+Detects an existing **Vite, React, Vue, Svelte, Solid, Next.js, Nuxt, Astro, Angular, or CRA** project in `[dir]` (defaults to `.`) and writes a ready-to-run `prism.config.json` configured with `"frontend": { "mode": "webview" }`, matching `devUrl`, `buildDir`, and `buildCommand`.
+
+```bash
+cd my-existing-vite-app
+npx @prism-native/cli setup
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--webview` | Generate a WebView config even if no framework is detected. |
+| `--dev-url <url>` | Override the detected dev server URL. |
+| `--build-dir <dir>` | Override the detected build output directory. |
+| `--force` | Overwrite an existing `prism.config.json`. |
+
+## `prism upgrade [options]`
+Downloads and installs the latest published Prism runtime release from GitHub Releases (verifying `SHA256SUMS`). Works in both the standalone Rust binary and `npx @prism-native/cli`.
+
+```bash
+prism upgrade
+prism upgrade --webview            # Also pull the WebView (wry) runtime
+prism upgrade --version v0.2.4     # Pin a specific release tag
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--version <vX.Y.Z>` | Install a specific release tag instead of `latest`. |
+| `--webview` | Also download/update the WebView (`wry`) runtime (and `WebView2Loader.dll` on Windows). |
+| `--force` | Reinstall even if already on the latest version or running inside the Prism workspace. |
+
 ## `prism dev [dir]`
 Runs the app in `[dir]` with **recursive live hot-reload** and the **in-window GPU error overlay**. Transpiles `.ts`/`.tsx` natively via OXC on every save.
 

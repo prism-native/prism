@@ -14,7 +14,7 @@ fn exe_file_name(stem: &str) -> String {
 }
 
 /// Walks up from `current_exe()` to detect if Prism is running inside its own Cargo workspace.
-fn find_workspace_root() -> Option<PathBuf> {
+pub(crate) fn find_workspace_root() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let mut cur = exe.parent();
     while let Some(dir) = cur {

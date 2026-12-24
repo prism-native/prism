@@ -97,10 +97,14 @@ declare const console: {
 
 declare function fetch(
   url: string,
-  init?: { redirect?: "follow" | "error" | "manual" }
+  init?: {
+    redirect?: "follow" | "error" | "manual";
+    headers?: Record<string, string>;
+  }
 ): Promise<{
   readonly ok: boolean;
   readonly status: number;
   arrayBuffer(): Promise<ArrayBuffer>;
   text(): Promise<string>;
+  json(): Promise<unknown>;
 }>;

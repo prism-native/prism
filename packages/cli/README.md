@@ -6,8 +6,10 @@ Zero-dependency npm wrapper for the **Prism** standalone desktop runtime (Node.j
 
 ```bash
 npx @prism-native/cli init my-app
+npx @prism-native/cli setup .                   # Add prism.config.json to existing Vite/React/Vue app
 npx @prism-native/cli dev my-app
 npx @prism-native/cli build my-app --single-file --installer
+npx @prism-native/cli upgrade --webview         # Pull latest Prism builds (native + optional WebView)
 ```
 
 The CLI automatically reads `prism.config.json` and lazily downloads & caches only the matching runtime (verified against `SHA256SUMS`):

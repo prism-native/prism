@@ -1,0 +1,267 @@
+use std::path::{Path, PathBuf};
+
+use prism_core::{FrontendConfig, FrontendMode, PrismConfig, WindowConfig};
+use serde_json::Value;
+
+struct DetectedFrontend {
+    framework: &'static str,
+    dev_url: &'static str,
+    build_dir: &'static str,
+}
+
+fn title_case_slug(raw: &str) -> String {
+    let base = raw.rsplit('/').next().unwrap_or(raw);
+    let words: Vec<String> = base
+        .split(['-', '_', ' '])
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut chars = w.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect();
+    if words.is_empty() {
+        "My Prism App".to_string()
+    } else {
+        words.join(" ")
+    }
+}
+
+fn has_dep(pkg: &Value, name: &str) -> bool {
+    pkg.get("dependencies")
+        .and_then(|d| d.get(name))
+        .is_some()
+        || pkg
+            .get("devDependencies")
+            .and_then(|d| d.get(name))
+            .is_some()
+}
+
+fn detect_framework(app_dir: &Path, pkg: &Value) -> Option<DetectedFrontend> {
+    if has_dep(pkg, "next") {
+        return Some(DetectedFrontend {
+            framework: "Next.js",
+            dev_url: "http://localhost:3000",
+            build_dir: "out",
+        });
+    }
+    if has_dep(pkg, "nuxt") {
+        return Some(DetectedFrontend {
+            framework: "Nuxt",
+            dev_url: "http://localhost:3000",
+            build_dir: ".output/public",
+        });
+    }
+    if has_dep(pkg, "astro") {
+        return Some(DetectedFrontend {
+            framework: "Astro",
+            dev_url: "http://localhost:4321",
+            build_dir: "dist",
+        });
+    }
+    if has_dep(pkg, "@angular/core") {
+        return Some(DetectedFrontend {
+            framework: "Angular",
+            dev_url: "http://localhost:4200",
+            build_dir: "dist",
+        });
+    }
+    if has_dep(pkg, "react-scripts") {
+        return Some(DetectedFrontend {
+            framework: "Create React App",
+            dev_url: "http://localhost:3000",
+            build_dir: "build",
+        });
+    }
+    if has_dep(pkg, "vite")
+        || app_dir.join("vite.config.ts").is_file()
+        || app_dir.join("vite.config.js").is_file()
+        || app_dir.join("vite.config.mts").is_file()
+    {
+        let label = if has_dep(pkg, "react") {
+            "Vite + React"
+        } else if has_dep(pkg, "vue") {
+            "Vite + Vue"
+        } else if has_dep(pkg, "svelte") {
+            "Vite + Svelte"
+        } else if has_dep(pkg, "solid-js") {
+            "Vite + Solid"
+        } else {
+            "Vite"
+        };
+        return Some(DetectedFrontend {
+            framework: label,
+            dev_url: "http://localhost:5173",
+            build_dir: "dist",
+        });
+    }
+    if has_dep(pkg, "@sveltejs/kit") {
+        return Some(DetectedFrontend {
+            framework: "SvelteKit",
+            dev_url: "http://localhost:5173",
+            build_dir: "build",
+        });
+    }
+    if app_dir.join("index.html").is_file() {
+        return Some(DetectedFrontend {
+            framework: "Web App",
+            dev_url: "http://localhost:5173",
+            build_dir: "dist",
+        });
+    }
+    None
+}
+
+fn detect_build_command(app_dir: &Path, pkg: Option<&Value>) -> Option<String> {
+    let has_build_script = pkg
+        .and_then(|p| p.get("scripts"))
+        .and_then(|s| s.get("build"))
+        .and_then(Value::as_str)
+        .is_some();
+    if !has_build_script {
+        return None;
+    }
+    let cmd = if app_dir.join("pnpm-lock.yaml").is_file() {
+        "pnpm run build"
+    } else if app_dir.join("yarn.lock").is_file() {
+        "yarn build"
+    } else if app_dir.join("bun.lock").is_file() || app_dir.join("bun.lockb").is_file() {
+        "bun run build"
+    } else {
+        "npm run build"
+    };
+    Some(cmd.to_string())
+}
+
+pub fn execute(args: &[String]) -> Result<(), String> {
+    let mut app_dir: Option<PathBuf> = None;
+    let mut force = false;
+    let mut force_webview = false;
+    let mut dev_url_override: Option<String> = None;
+    let mut build_dir_override: Option<String> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--force" => force = true,
+            "--webview" => force_webview = true,
+            "--dev-url" => {
+                i += 1;
+                dev_url_override = Some(
+                    args.get(i)
+                        .ok_or("Missing value for --dev-url")?
+                        .to_string(),
+                );
+            }
+            "--build-dir" => {
+                i += 1;
+                build_dir_override = Some(
+                    args.get(i)
+                        .ok_or("Missing value for --build-dir")?
+                        .to_string(),
+                );
+            }
+            other if !other.starts_with("--") && app_dir.is_none() => {
+                app_dir = Some(PathBuf::from(other));
+            }
+            other => return Err(format!("Unknown setup argument: {other}")),
+        }
+        i += 1;
+    }
+
+    let app_dir = app_dir.unwrap_or_else(|| PathBuf::from("."));
+    if !app_dir.is_dir() {
+        return Err(format!("Directory does not exist: {}", app_dir.display()));
+    }
+
+    let config_path = app_dir.join("prism.config.json");
+    if config_path.is_file() && !force {
+        return Err(format!(
+            "{} already exists. Re-run with `--force` to overwrite it.",
+            config_path.display()
+        ));
+    }
+
+    let pkg_json: Option<Value> = std::fs::read_to_string(app_dir.join("package.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok());
+
+    let folder_name = std::fs::canonicalize(&app_dir)
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "My Prism App".to_string());
+
+    let app_name = pkg_json
+        .as_ref()
+        .and_then(|p| p.get("name"))
+        .and_then(Value::as_str)
+        .map(title_case_slug)
+        .unwrap_or_else(|| title_case_slug(&folder_name));
+
+    let version = pkg_json
+        .as_ref()
+        .and_then(|p| p.get("version"))
+        .and_then(Value::as_str)
+        .unwrap_or("0.1.0")
+        .to_string();
+
+    let detected = pkg_json
+        .as_ref()
+        .and_then(|pkg| detect_framework(&app_dir, pkg))
+        .or_else(|| {
+            force_webview.then_some(DetectedFrontend {
+                framework: "WebView App",
+                dev_url: "http://localhost:5173",
+                build_dir: "dist",
+            })
+        });
+
+    let Some(frontend) = detected else {
+        return Err(format!(
+            "No Vite/React/Vue/web frontend detected in {}. Pass `--webview` to generate a WebView config anyway, or run `prism init <dir>` to create a new native GPU app.",
+            app_dir.display()
+        ));
+    };
+
+    let build_command = detect_build_command(&app_dir, pkg_json.as_ref());
+    let config = PrismConfig {
+        name: app_name.clone(),
+        version,
+        window: WindowConfig {
+            title: app_name,
+            width: 1024.0,
+            height: 720.0,
+        },
+        frontend: FrontendConfig {
+            mode: FrontendMode::Webview,
+            enabled: false,
+            adapters: Vec::new(),
+            dev_url: Some(dev_url_override.unwrap_or_else(|| frontend.dev_url.to_string())),
+            build_dir: build_dir_override.unwrap_or_else(|| frontend.build_dir.to_string()),
+            build_command,
+            devtools: true,
+        },
+        ..PrismConfig::default()
+    };
+
+    let json = serde_json::to_string_pretty(&config)
+        .map_err(|e| format!("Failed to serialize prism.config.json: {e}"))?;
+    std::fs::write(&config_path, format!("{json}\n"))
+        .map_err(|e| format!("Failed to write {}: {e}", config_path.display()))?;
+
+    println!(
+        "Detected {} — wrote {}",
+        frontend.framework,
+        config_path.display()
+    );
+    println!();
+    println!("Next steps:");
+    println!("  1. Start your frontend dev server (e.g. `npm run dev`)");
+    println!("  2. Run Prism:  prism dev {}", app_dir.display());
+    println!("  3. Build app:  prism build {} --single-file --installer", app_dir.display());
+    println!();
+    println!("Tip: set `frontend.devtools` to `false` in prism.config.json before shipping.");
+    Ok(())
+}

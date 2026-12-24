@@ -17,6 +17,8 @@ prism-js.workspace = true
 prism-runtime.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true
 
 [features]
 default = []

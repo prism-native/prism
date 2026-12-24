@@ -52,7 +52,7 @@ const ARTIFACT_MAP: Record<string, { native: string; webview: string }> = {
 
 const FLAGS_WITH_VALUE = new Set(["--target", "--runtime", "--out"]);
 const COMMANDS_WITH_DIR = new Set(["run", "dev", "build"]);
-const NON_APP_COMMANDS = new Set(["-h", "--help", "help", "init", "clean", "test"]);
+const NON_APP_COMMANDS = new Set(["-h", "--help", "help", "init", "setup", "upgrade", "clean", "test"]);
 
 function getArtifacts(): { native: string; webview: string } {
   const key = `${process.platform}-${process.arch}`;
@@ -220,6 +220,99 @@ function parseChecksums(text: string): Map<string, string> {
     fs.renameSync(tmpPath, destination);
   }
 
+  function getRepo(): string {
+    const repo = process.env.PRISM_REPO || pkg.prism?.repository;
+    if (!repo || repo === "OWNER/prism") {
+      console.error(
+        "Prism GitHub repository is not configured. Update packages/cli/package.json -> prism.repository (or set PRISM_REPO)."
+      );
+      process.exit(1);
+    }
+    return repo;
+  }
+
+  async function fetchLatestReleaseTag(repo: string): Promise<string> {
+    const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+      redirect: "follow",
+      headers: { "User-Agent": "@prism-native/cli" },
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to check latest Prism release (HTTP ${res.status})`);
+    }
+    const data = (await res.json()) as { tag_name?: string };
+    if (!data.tag_name) {
+      throw new Error("GitHub release response is missing tag_name");
+    }
+    return data.tag_name;
+  }
+
+  async function runUpgrade(args: string[]): Promise<void> {
+    let versionOverride: string | null = null;
+    let includeWebview = false;
+    let force = false;
+
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === "--webview") includeWebview = true;
+      else if (arg === "--force") force = true;
+      else if (arg === "--version") {
+        versionOverride = args[++i] ?? null;
+        if (!versionOverride) {
+          console.error("[prism] Missing value for --version");
+          process.exit(1);
+        }
+      } else {
+        console.error(`[prism] Unknown upgrade argument: ${arg}`);
+        process.exit(1);
+      }
+    }
+
+    const local = findLocalWorkspaceBinary(false);
+    if (local && !force) {
+      console.log(`[prism] Using local workspace binary: ${local}`);
+      console.log("[prism] Upgrade from source with: git pull && cargo build --release -p prism-cli");
+      console.log("[prism] Or pass --force to download the latest published GitHub Release.");
+      return;
+    }
+
+    const repo = getRepo();
+    const tag = versionOverride
+      ? versionOverride.startsWith("v")
+        ? versionOverride
+        : `v${versionOverride}`
+      : await fetchLatestReleaseTag(repo);
+    const version = tag.replace(/^v/, "");
+    const artifacts = getArtifacts();
+    const cacheDir = getCacheDir(version);
+    const nativeDest = path.join(cacheDir, cachedBinaryName(false));
+    const webviewDest = path.join(cacheDir, cachedBinaryName(true));
+    const loaderDest = path.join(cacheDir, "WebView2Loader.dll");
+    const releaseBase = `https://github.com/${repo}/releases/download/${tag}`;
+
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const sumRes = await fetch(`${releaseBase}/SHA256SUMS`, { redirect: "follow" });
+    const checksums = sumRes.ok ? parseChecksums(await sumRes.text()) : new Map<string, string>();
+
+    console.log(`[prism] Downloading ${artifacts.native} (${tag})...`);
+    await downloadAsset(releaseBase, artifacts.native, nativeDest, checksums);
+
+    if (includeWebview) {
+      console.log(`[prism] Downloading ${artifacts.webview} (${tag})...`);
+      await downloadAsset(releaseBase, artifacts.webview, webviewDest, checksums);
+      if (process.platform === "win32") {
+        await downloadAsset(releaseBase, "WebView2Loader.dll", loaderDest, checksums);
+      }
+    }
+
+    console.log(`[prism] Installed Prism ${tag} to ${cacheDir}`);
+    const currentPin = pkg.prism?.binaryVersion || pkg.version;
+    if (version !== currentPin) {
+      console.log(
+        `[prism] Tip: update @prism-native/cli or set PRISM_BIN to ${nativeDest} to use ${tag}.`
+      );
+    }
+  }
+
   async function ensureBinary(argv: string[]): Promise<string> {
     const isWebview = detectWebviewMode(argv);
     const local = findLocalWorkspaceBinary(isWebview);
@@ -237,13 +330,7 @@ function parseChecksums(text: string): Map<string, string> {
       return cachePath;
     }
 
-    const repo = process.env.PRISM_REPO || pkg.prism?.repository;
-    if (!repo || repo === "OWNER/prism") {
-      console.error(
-        "Prism GitHub repository is not configured. Update packages/cli/package.json -> prism.repository (or set PRISM_REPO)."
-      );
-      process.exit(1);
-    }
+    const repo = getRepo();
 
     fs.mkdirSync(cacheDir, { recursive: true });
     const { releaseBase, checksums } = await resolveReleaseAndChecksums(repo, version);
@@ -263,6 +350,10 @@ function parseChecksums(text: string): Map<string, string> {
 
   async function main(): Promise<void> {
     const argv = process.argv.slice(2);
+    if (argv[0] === "upgrade") {
+      await runUpgrade(argv.slice(1));
+      return;
+    }
     const binPath = await ensureBinary(argv);
     const result = spawnSync(binPath, argv, { stdio: "inherit" });
     if (result.error) {

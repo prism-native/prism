@@ -15,10 +15,23 @@ USAGE:
   prism run [dir]                    Run a Prism app directory containing prism.config.json / app.ts
   prism dev [dir]                    Run with live hot-reload when the entry TS/JS file changes
   prism init <dir>                   Scaffold a new standalone Prism TypeScript app
+  prism setup [dir] [options]        Generate prism.config.json in an existing Vite/React/Vue app
+  prism upgrade [options]            Download and install the latest Prism runtime release
   prism build [dir] [options]        Package a standalone distributable app bundle
   prism clean [dir]                  Remove generated build, package, and docs outputs
   prism test [dir|file]              Run headless UI layout & interaction tests
   prism --help                       Show this help message
+
+SETUP OPTIONS:
+  --webview                          Force WebView config even if no framework is detected
+  --dev-url <url>                    Override detected dev server URL
+  --build-dir <dir>                  Override detected build output directory
+  --force                            Overwrite existing prism.config.json
+
+UPGRADE OPTIONS:
+  --version <vX.Y.Z>                 Install a specific Prism release tag
+  --webview                          Also download/update the WebView (wry) runtime
+  --force                            Reinstall even if already on the latest version or in workspace
 
 BUILD OPTIONS:
   --single-file                      Embed config + script into one self-contained executable
@@ -57,6 +70,8 @@ fn main() {
                 .unwrap_or_else(|| PathBuf::from("my-prism-app"));
             commands::init::execute(&target)
         }
+        Some("setup") => commands::setup::execute(&args[1..]),
+        Some("upgrade") => commands::upgrade::execute(&args[1..]),
         Some("build") => commands::build::execute(&args[1..]),
         Some("clean") => commands::clean::execute(args.get(1).map(PathBuf::from)),
         Some("test") => commands::test::execute(args.get(1).map(PathBuf::from)),
