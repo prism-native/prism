@@ -292,6 +292,63 @@ fn compress_runtime(runtime: &Path) -> Result<PathBuf, String> {
     }
 }
 
+fn detect_frontend_build_command(app_dir: &Path, config: &PrismConfig) -> Option<String> {
+    if let Some(cmd) = config
+        .frontend
+        .build_command
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(cmd.to_string());
+    }
+    let pkg_json = app_dir.join("package.json");
+    let raw = std::fs::read_to_string(pkg_json).ok()?;
+    let parsed: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    if parsed
+        .get("scripts")
+        .and_then(|s| s.get("build"))
+        .and_then(|v| v.as_str())
+        .is_none()
+    {
+        return None;
+    }
+    let cmd = if app_dir.join("pnpm-lock.yaml").is_file() {
+        "pnpm run build"
+    } else if app_dir.join("yarn.lock").is_file() {
+        "yarn build"
+    } else if app_dir.join("bun.lock").is_file() || app_dir.join("bun.lockb").is_file() {
+        "bun run build"
+    } else {
+        "npm run build"
+    };
+    Some(cmd.to_string())
+}
+
+fn run_frontend_build(app_dir: &Path, config: &PrismConfig) -> Result<(), String> {
+    let Some(command_str) = detect_frontend_build_command(app_dir, config) else {
+        return Ok(());
+    };
+    println!("Building WebView frontend: {command_str}");
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", &command_str]);
+        c
+    } else {
+        let mut c = std::process::Command::new("sh");
+        c.args(["-c", &command_str]);
+        c
+    };
+    let status = cmd
+        .current_dir(app_dir)
+        .status()
+        .map_err(|e| format!("Failed to run frontend build '{command_str}': {e}"))?;
+    if !status.success() {
+        return Err(format!("Frontend build '{command_str}' failed ({status})"));
+    }
+    Ok(())
+}
+
 fn runtime_bin_is_current_exe(runtime: &Path) -> bool {
     std::env::current_exe().map(|p| p == runtime).unwrap_or(false)
 }
@@ -311,7 +368,7 @@ pub(crate) fn copy_webview_loader(
     ];
     let Some(loader) = candidates.into_iter().flatten().find(|path| path.is_file()) else {
         return Err(format!(
-            "Windows build requires WebView2Loader.dll beside the runtime or in its parent directory. Runtime: {}",
+            "Windows WebView build requires WebView2Loader.dll beside the runtime or in its parent directory. Runtime: {}\nRebuild the runtime with WebView support: cargo build --release -p prism-cli --features webview",
             runtime_src.display()
         ));
     };
@@ -535,10 +592,11 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     }
     let config = PrismConfig::load_from_dir(&app_dir)?;
     if config.frontend.mode == prism_core::FrontendMode::Webview {
+        run_frontend_build(&app_dir, &config)?;
         let frontend_index = app_dir.join(&config.frontend.build_dir).join("index.html");
         if !frontend_index.is_file() {
             return Err(format!(
-                "WebView frontend build output not found: {}. Run the frontend build first (for example: npm run build).",
+                "WebView frontend build output not found: {}. Add `frontend.buildCommand` to prism.config.json or a `scripts.build` entry in package.json.",
                 frontend_index.display()
             ));
         }

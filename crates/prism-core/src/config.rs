@@ -87,6 +87,9 @@ pub struct FrontendConfig {
     /// Directory containing the production frontend index.html.
     #[serde(default = "default_frontend_build_dir")]
     pub build_dir: String,
+    /// Optional command run by `prism build` before packaging a WebView frontend.
+    #[serde(default)]
+    pub build_command: Option<String>,
     #[serde(default)]
     pub devtools: bool,
 }
@@ -111,6 +114,7 @@ impl Default for FrontendConfig {
             adapters: Vec::new(),
             dev_url: None,
             build_dir: default_frontend_build_dir(),
+            build_command: None,
             devtools: false,
         }
     }
