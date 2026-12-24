@@ -8,10 +8,22 @@ use super::fs::app_data_dir;
 use crate::SharedState;
 use crate::async_state::{HttpResult, ProcessResult};
 
-fn storage_file_path(app_name: &str) -> PathBuf {
+fn storage_file_path(app_id: &str) -> PathBuf {
+    let dir_name: String = app_id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let dir_name = dir_name.trim_matches('-');
+    let dir_name = if dir_name.is_empty() { "default" } else { dir_name };
     app_data_dir()
         .join("Prism")
-        .join(prism_core::slugify(app_name, "default"))
+        .join(dir_name)
         .join("storage.json")
 }
 
@@ -42,7 +54,7 @@ fn save_kv(path: &PathBuf, map: &HashMap<String, String>) {
 
 /// Returns the app's persistent key/value store for the browser WebView bridge.
 pub fn webview_storage_snapshot(state: &Arc<Mutex<SharedState>>) -> String {
-    let path = storage_file_path(&state.lock().unwrap().app_name);
+    let path = storage_file_path(&state.lock().unwrap().app_id);
     serde_json::to_string(&load_kv(&path)).unwrap_or_else(|_| "{}".to_string())
 }
 
@@ -57,7 +69,7 @@ pub fn apply_webview_storage_message(state: &Arc<Mutex<SharedState>>, message: &
     let Ok(message) = serde_json::from_str::<StorageMessage>(message) else {
         return;
     };
-    let path = storage_file_path(&state.lock().unwrap().app_name);
+    let path = storage_file_path(&state.lock().unwrap().app_id);
     let mut kv = load_kv(&path);
     match message.op.as_str() {
         "set" => {
@@ -202,7 +214,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_storage_get", move |key: String| -> String {
-            let path = storage_file_path(&s.lock().unwrap().app_name);
+            let path = storage_file_path(&s.lock().unwrap().app_id);
             let kv = load_kv(&path);
             kv.get(&key)
                 .map(|v| format!("__VAL__:{v}"))
@@ -216,7 +228,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             ctx,
             "__prism_storage_set",
             move |key: String, value: String| {
-                let path = storage_file_path(&s.lock().unwrap().app_name);
+                let path = storage_file_path(&s.lock().unwrap().app_id);
                 let mut kv = load_kv(&path);
                 kv.insert(key, value);
                 save_kv(&path, &kv);
@@ -227,7 +239,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_storage_remove", move |key: String| {
-            let path = storage_file_path(&s.lock().unwrap().app_name);
+            let path = storage_file_path(&s.lock().unwrap().app_id);
             let mut kv = load_kv(&path);
             kv.remove(&key);
             save_kv(&path, &kv);
@@ -237,7 +249,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_storage_clear", move || {
-            let path = storage_file_path(&s.lock().unwrap().app_name);
+            let path = storage_file_path(&s.lock().unwrap().app_id);
             save_kv(&path, &HashMap::new());
         });
     }
@@ -245,7 +257,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_storage_keys", move || -> String {
-            let path = storage_file_path(&s.lock().unwrap().app_name);
+            let path = storage_file_path(&s.lock().unwrap().app_id);
             let keys: Vec<String> = load_kv(&path).into_keys().collect();
             serde_json::to_string(&keys).unwrap_or_else(|_| "[]".to_string())
         });

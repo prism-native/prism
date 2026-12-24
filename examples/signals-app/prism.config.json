@@ -1,5 +1,6 @@
 {
-  "name": "Prism Signals Demo",
+  "name": "Prism Signals Demo","appId": "com.prism.signals-app",
+  
   "entry": "app.ts",
   "window": {
     "title": "Prism — Declarative Signals & Components",

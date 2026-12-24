@@ -22,11 +22,17 @@ pub fn slugify(name: &str, fallback: &str) -> String {
     }
 }
 
+/// Builds a reverse-DNS application ID from an app name (e.g. `"My App!"` -> `"com.prism.my-app"`).
+pub fn default_app_id(name: &str) -> String {
+    format!("com.prism.{}", slugify(name, "app"))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrismConfig {
     #[serde(default = "default_name")]
     pub name: String,
+    pub app_id: String,
     #[serde(default = "default_version")]
     pub version: String,
     #[serde(default = "default_entry")]
@@ -151,14 +157,21 @@ impl PrismConfig {
         }
         let raw = std::fs::read_to_string(&path)
             .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
-        serde_json::from_str(&raw).map_err(|e| format!("Invalid {}: {e}", path.display()))
+        let cfg: Self =
+            serde_json::from_str(&raw).map_err(|e| format!("Invalid {}: {e}", path.display()))?;
+        if cfg.app_id.trim().is_empty() {
+            return Err(format!("Invalid {}: `appId` must not be empty", path.display()));
+        }
+        Ok(cfg)
     }
 }
 
 impl Default for PrismConfig {
     fn default() -> Self {
+        let name = default_name();
         Self {
-            name: default_name(),
+            app_id: default_app_id(&name),
+            name,
             version: default_version(),
             entry: default_entry(),
             icon: None,

@@ -112,6 +112,7 @@ pub enum GlobalShortcutAction {
 }
 
 pub struct SharedState {
+    pub app_id: String,
     pub app_name: String,
     pub app_version: String,
     pub theme: String,
@@ -136,6 +137,7 @@ impl Default for SharedState {
         let mut plugins = PluginRegistry::new();
         builtin_plugins::register_builtin_plugins(&mut plugins);
         Self {
+            app_id: "com.prism.app".to_string(),
             app_name: "prism-app".to_string(),
             app_version: env!("CARGO_PKG_VERSION").to_string(),
             theme: "dark".to_string(),

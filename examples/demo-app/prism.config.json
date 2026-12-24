@@ -1,5 +1,6 @@
 {
-  "name": "Prism UI Showcase",
+  "name": "Prism UI Showcase","appId": "com.prism.demo-app",
+  
   "entry": "app.ts",
   "window": {
     "title": "Prism — Standalone Zero-WebView Desktop Runtime",

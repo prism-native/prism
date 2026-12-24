@@ -7,6 +7,7 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
 ```json
 {
   "name": "My Prism App",
+  "appId": "com.prism.my-app",
   "icon": "assets/icon.png",
   "version": "1.0.0",
   "singleInstance": false,
@@ -58,7 +59,8 @@ Every Prism app is configured by a `prism.config.json` file in the project root.
 
 | Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `name` | `string` | `"Prism App"` | App display name; also used for `prism.storage` directory slug and build output names. |
+| `appId` | `string` | *(required)* | Reverse-DNS application ID (e.g. `com.prism.my-app`). Used for OS notifications, macOS `CFBundleIdentifier`, storage folder, and Windows uninstall key. Generated automatically by `prism init` and `prism setup`. |
+| `name` | `string` | `"Prism App"` | App display name; also used for window/installer titles and build output names. |
 | `icon` | `string` | generated placeholder | Optional PNG/JPEG/WebP path relative to the app directory. |
 | `version` | `string` | current Prism version | Semver string exposed via `prism.app.version()` and used by `prism.updater.check()`. |
 | `singleInstance` | `boolean` | `false` | Prevents duplicate launches and forwards second-launch arguments through the `second-instance` event. |

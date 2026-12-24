@@ -1,5 +1,6 @@
 {
   "name": "Prism Vite React",
+  "appId": "com.prism.vite-react",
   "version": "0.1.0",
   "window": {
     "title": "Prism + Vite React",

@@ -1,5 +1,6 @@
 {
-  "name": "Prism Async Demo",
+  "name": "Prism Async Demo","appId": "com.prism.async-app",
+  
   "entry": "app.ts",
   "window": {
     "title": "Prism — Async Timers, Fetch & Persistent Storage",

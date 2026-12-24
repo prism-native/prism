@@ -1,5 +1,6 @@
 {
-  "name": "Prism High-Quality Video Compressor",
+  "name": "Prism High-Quality Video Compressor","appId": "com.prism.video-compressor",
+  
   "entry": "app.ts",
   "window": {
     "title": "Prism — Lossless Video Compressor",

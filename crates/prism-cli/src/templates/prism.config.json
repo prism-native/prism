@@ -1,5 +1,6 @@
 {
   "name": "My Prism App",
+  "appId": "com.prism.my-app",
   "singleInstance": false,
   "protocols": [],
   "fileAssociations": [],

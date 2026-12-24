@@ -1,9 +1,21 @@
 {
   "name": "Prism API Showcase",
+  "appId": "com.prism.api-showcase",
   "version": "0.3.0",
   "singleInstance": true,
-  "protocols": [{ "scheme": "prismshowcase" }],
-  "fileAssociations": [{ "extensions": [".prismdemo"], "mimeType": "application/x-prismdemo" }],
+  "protocols": [
+    {
+      "scheme": "prismshowcase"
+    }
+  ],
+  "fileAssociations": [
+    {
+      "extensions": [
+        ".prismdemo"
+      ],
+      "mimeType": "application/x-prismdemo"
+    }
+  ],
   "entry": "src/app.ts",
   "window": {
     "title": "Prism API Showcase — Native Desktop Control Room",
@@ -14,16 +26,31 @@
     {
       "label": "&Navigate",
       "items": [
-        { "id": "nav.ui", "label": "UI & Signals" },
-        { "id": "nav.native", "label": "Native OS" },
-        { "id": "nav.runtime", "label": "Runtime & Plugins" }
+        {
+          "id": "nav.ui",
+          "label": "UI & Signals"
+        },
+        {
+          "id": "nav.native",
+          "label": "Native OS"
+        },
+        {
+          "id": "nav.runtime",
+          "label": "Runtime & Plugins"
+        }
       ]
     },
     {
       "label": "&App",
       "items": [
-        { "id": "app.about", "label": "About Prism" },
-        { "id": "app.quit", "label": "Quit" }
+        {
+          "id": "app.about",
+          "label": "About Prism"
+        },
+        {
+          "id": "app.quit",
+          "label": "Quit"
+        }
       ]
     }
   ],
@@ -31,9 +58,15 @@
     "dialog": true,
     "fs": true,
     "http": true,
-    "httpAllowlist": ["api.github.com", "example.com"],
+    "httpAllowlist": [
+      "api.github.com",
+      "example.com"
+    ],
     "process": true,
-    "processAllowlist": ["where", "where.exe"],
+    "processAllowlist": [
+      "where",
+      "where.exe"
+    ],
     "shell": true,
     "clipboard": true,
     "notifications": true,
@@ -41,11 +74,35 @@
     "secrets": true
   },
   "plugins": [
-    { "name": "logger", "path": "../../packages/plugins/src/logger.ts", "enabled": true },
-    { "name": "store", "path": "../../packages/plugins/src/store.ts", "enabled": true },
-    { "name": "cache", "path": "../../packages/plugins/src/cache.ts", "enabled": true },
-    { "name": "i18n", "path": "../../packages/plugins/src/i18n.ts", "enabled": true },
-    { "name": "markdown", "path": "../../packages/plugins/src/markdown.ts", "enabled": true },
-    { "name": "commands", "path": "../../packages/plugins/src/commands.ts", "enabled": true }
+    {
+      "name": "logger",
+      "path": "../../packages/plugins/src/logger.ts",
+      "enabled": true
+    },
+    {
+      "name": "store",
+      "path": "../../packages/plugins/src/store.ts",
+      "enabled": true
+    },
+    {
+      "name": "cache",
+      "path": "../../packages/plugins/src/cache.ts",
+      "enabled": true
+    },
+    {
+      "name": "i18n",
+      "path": "../../packages/plugins/src/i18n.ts",
+      "enabled": true
+    },
+    {
+      "name": "markdown",
+      "path": "../../packages/plugins/src/markdown.ts",
+      "enabled": true
+    },
+    {
+      "name": "commands",
+      "path": "../../packages/plugins/src/commands.ts",
+      "enabled": true
+    }
   ]
 }

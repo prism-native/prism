@@ -4,13 +4,9 @@ use rquickjs::Ctx;
 
 use crate::{GlobalShortcutAction, NotificationEvent, SharedState, TrayAction};
 
-fn notification_app_id(app_name: &str) -> String {
-    format!("com.prism.{}", prism_core::slugify(app_name, "app"))
-}
-
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     // Native OS Notifications
-    let notification_app_id = notification_app_id(&state.lock().unwrap().app_name);
+    let notification_app_id = state.lock().unwrap().app_id.clone();
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_notify", move |title: String,

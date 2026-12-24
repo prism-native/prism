@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use prism_core::PrismConfig;
+use prism_core::{PrismConfig, default_app_id};
 use serde_json::Value;
 
 struct DetectedFrontend {
@@ -226,6 +226,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     };
 
     let build_command = detect_build_command(&app_dir, pkg_json.as_ref());
+    let app_id = default_app_id(&app_name);
     let dev_url = dev_url_override.unwrap_or_else(|| frontend.dev_url.to_string());
     let build_dir = build_dir_override.unwrap_or_else(|| frontend.build_dir.to_string());
 
@@ -242,25 +243,44 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             .insert("buildCommand".to_string(), Value::String(cmd));
     }
 
-    let compact = serde_json::json!({
-        "name": app_name,
-        "version": version,
-        "window": {
-            "title": app_name,
-            "width": 1024,
-            "height": 720,
-            "minWidth": 640,
-            "minHeight": 420
-        },
-        "frontend": frontend_obj
-    });
+    let window_json = serde_json::to_string_pretty(&serde_json::json!({
+        "title": app_name,
+        "width": 1024,
+        "height": 720,
+        "minWidth": 640,
+        "minHeight": 420
+    }))
+    .map_err(|e| format!("Failed to serialize window config: {e}"))?;
+    let frontend_json = serde_json::to_string_pretty(&frontend_obj)
+        .map_err(|e| format!("Failed to serialize frontend config: {e}"))?;
+
+    let indent = |block: &str| {
+        block
+            .lines()
+            .enumerate()
+            .map(|(idx, line)| {
+                if idx == 0 {
+                    line.to_string()
+                } else {
+                    format!("  {line}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    let json = format!(
+        "{{\n  \"name\": {},\n  \"appId\": {},\n  \"version\": {},\n  \"window\": {},\n  \"frontend\": {}\n}}",
+        serde_json::to_string(&app_name).unwrap(),
+        serde_json::to_string(&app_id).unwrap(),
+        serde_json::to_string(&version).unwrap(),
+        indent(&window_json),
+        indent(&frontend_json),
+    );
 
     // Validate against PrismConfig schema before writing
-    let _parsed: PrismConfig = serde_json::from_value(compact.clone())
+    let _parsed: PrismConfig = serde_json::from_str(&json)
         .map_err(|e| format!("Failed to validate prism.config.json: {e}"))?;
-
-    let json = serde_json::to_string_pretty(&compact)
-        .map_err(|e| format!("Failed to serialize prism.config.json: {e}"))?;
     std::fs::write(&config_path, format!("{json}\n"))
         .map_err(|e| format!("Failed to write {}: {e}", config_path.display()))?;
 

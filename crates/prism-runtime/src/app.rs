@@ -125,6 +125,7 @@ struct PrismApp {
 impl PrismApp {
     fn new(app_config: PrismAppConfig, waker: WakeCallback) -> Result<Self, String> {
         let initial_state = SharedState {
+            app_id: app_config.config.app_id.clone(),
             app_name: app_config.config.name.clone(),
             app_version: app_config.config.version.clone(),
             permissions: app_config.config.permissions.clone(),
@@ -253,15 +254,17 @@ impl PrismApp {
 
         let base_dir = path.parent().map(PathBuf::from);
         let plugin_root = self.app_config.app_dir.clone().or_else(|| base_dir.clone());
-        let (app_name, app_version, permissions, waker) = {
+        let (app_id, app_name, app_version, permissions, waker) = {
             let guard = self.state.lock().unwrap();
+            let app_id = guard.app_id.clone();
             let app_name = guard.app_name.clone();
             let app_version = guard.app_version.clone();
             let permissions = guard.permissions.clone();
             let waker = guard.async_queue.lock().unwrap().waker();
-            (app_name, app_version, permissions, waker)
+            (app_id, app_name, app_version, permissions, waker)
         };
         let staged_state = Arc::new(Mutex::new(SharedState {
+            app_id,
             app_name,
             app_version,
             permissions,

@@ -51,6 +51,7 @@ fn render_nsis_script(
     slug: &str,
 ) -> String {
     let app_name = nsi_escape(&config.name);
+    let app_id_esc = nsi_escape(&config.app_id);
     let version = nsi_escape(&config.version);
     let slug_esc = nsi_escape(slug);
     let exe_name = format!("{slug}.exe");
@@ -90,10 +91,11 @@ fn render_nsis_script(
 !include "MUI2.nsh"
 
 !define APP_NAME "{app_name}"
+!define APP_ID "{app_id_esc}"
 !define APP_SLUG "{slug_esc}"
 !define APP_VERSION "{version}"
 !define EXE_NAME "{exe_esc}"
-!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${{APP_SLUG}}"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${{APP_ID}}"
 
 Name "${{APP_NAME}} ${{APP_VERSION}}"
 OutFile "{out_file}"

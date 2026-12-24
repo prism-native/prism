@@ -530,7 +530,7 @@ fn render_macos_plist(config: &PrismConfig, slug: &str) -> String {
   <key>CFBundleDisplayName</key>
   <string>{name}</string>
   <key>CFBundleIdentifier</key>
-  <string>com.prism.{slug}</string>
+  <string>{app_id}</string>
   <key>CFBundleVersion</key>
   <string>{version}</string>
   <key>CFBundleShortVersionString</key>
@@ -546,6 +546,7 @@ fn render_macos_plist(config: &PrismConfig, slug: &str) -> String {
 </plist>
 "#,
         name = config.name,
+        app_id = config.app_id,
         version = config.version
     )
 }

@@ -1,5 +1,6 @@
 {
-  "name": "Prism Smoke App",
+  "name": "Prism Smoke App","appId": "com.prism.smoke-app",
+  
   "entry": "app.ts",
   "window": {
     "title": "Prism Smoke App",
