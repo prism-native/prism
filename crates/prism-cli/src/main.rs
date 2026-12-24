@@ -16,6 +16,7 @@ USAGE:
   prism dev [dir]                    Run with live hot-reload when the entry TS/JS file changes
   prism init <dir>                   Scaffold a new standalone Prism TypeScript app
   prism setup [dir] [options]        Generate prism.config.json in an existing Vite/React/Vue app
+  prism doctor [dir] [--fix]          Check and repair Prism app alignment
   prism upgrade [options]            Download and install the latest Prism runtime release
   prism build [dir] [options]        Package a standalone distributable app bundle
   prism clean [dir]                  Remove generated build, package, and docs outputs
@@ -27,6 +28,9 @@ SETUP OPTIONS:
   --dev-url <url>                    Override detected dev server URL
   --build-dir <dir>                  Override detected build output directory
   --force                            Overwrite existing prism.config.json
+
+DOCTOR OPTIONS:
+  --fix                              Create missing prism.d.ts and tsconfig.json
 
 UPGRADE OPTIONS:
   --version <vX.Y.Z>                 Install a specific Prism release tag
@@ -71,6 +75,7 @@ fn main() {
             commands::init::execute(&target)
         }
         Some("setup") => commands::setup::execute(&args[1..]),
+        Some("doctor") => commands::doctor::execute(&args[1..]),
         Some("upgrade") => commands::upgrade::execute(&args[1..]),
         Some("build") => commands::build::execute(&args[1..]),
         Some("clean") => commands::clean::execute(args.get(1).map(PathBuf::from)),

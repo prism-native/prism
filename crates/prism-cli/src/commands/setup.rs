@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use prism_core::{PrismConfig, default_app_id};
 use serde_json::Value;
 
+use super::project::provision_sdk_files;
+
 struct DetectedFrontend {
     framework: &'static str,
     dev_url: &'static str,
@@ -281,6 +283,9 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("Failed to validate prism.config.json: {e}"))?;
     std::fs::write(&config_path, format!("{json}\n"))
         .map_err(|e| format!("Failed to write {}: {e}", config_path.display()))?;
+    for change in provision_sdk_files(&app_dir)? {
+        println!("{}", change);
+    }
 
     println!(
         "Detected {} — wrote {}",

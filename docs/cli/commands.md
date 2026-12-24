@@ -1,14 +1,14 @@
 # CLI Commands
 
 ## `prism init <dir>`
-Scaffolds a starter TypeScript Prism project (`prism.config.json`, `app.ts`, `tsconfig.json`, `prism.d.ts`) in `<dir>`.
+Scaffolds a starter TypeScript Prism project (`prism.config.json`, `app.ts`, `tsconfig.json`, `prism.d.ts`) in `<dir>`. If the directory already contains `tsconfig.json`, Prism updates it to include the local SDK types without replacing the rest of the compiler settings.
 
 ```bash
 prism init my-app
 ```
 
 ## `prism setup [dir] [options]`
-Detects an existing **Vite, React, Vue, Svelte, Solid, Next.js, Nuxt, Astro, Angular, or CRA** project in `[dir]` (defaults to `.`) and writes a ready-to-run `prism.config.json` configured with `"frontend": { "mode": "webview" }`, matching `devUrl`, `buildDir`, and `buildCommand`.
+Detects an existing **Vite, React, Vue, Svelte, Solid, Next.js, Nuxt, Astro, Angular, or CRA** project in `[dir]` (defaults to `.`), writes a ready-to-run `prism.config.json` configured with `"frontend": { "mode": "webview" }`, and provisions local `prism.d.ts` types. Existing `tsconfig.json` files are updated in place to include those types.
 
 ```bash
 cd my-existing-vite-app
@@ -21,6 +21,20 @@ npx @prism-native/cli setup
 | `--dev-url <url>` | Override the detected dev server URL. |
 | `--build-dir <dir>` | Override the detected build output directory. |
 | `--force` | Overwrite an existing `prism.config.json`. |
+
+## `prism doctor [dir] [options]`
+
+Checks an app's Prism alignment: configuration, entry file, local `prism.d.ts`,
+TypeScript configuration, permissions, updater settings, and stale repository-relative
+type references.
+
+```bash
+prism doctor my-app
+prism doctor my-app --fix
+```
+
+`--fix` creates missing `prism.d.ts` and `tsconfig.json` files and removes stale
+`/// <reference ... prism.d.ts>` directives that point back into the Prism repository.
 
 ## `prism upgrade [options]`
 Downloads and installs the latest published Prism runtime release from GitHub Releases (verifying `SHA256SUMS`). Works in both the standalone Rust binary and `npx @prism-native/cli`.
