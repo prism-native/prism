@@ -61,6 +61,7 @@ SIGN OPTIONS:
   --secret-name <name>               Secret name for --print-secret
   --password-env <name>              Environment variable containing the PFX password
   --timestamp-url <url>              RFC 3161 timestamp server
+  --allow-untrusted                  Accept a valid self-signed certificate chain
   --no-verify                        Skip post-signature verification
 
 BUILD OPTIONS:

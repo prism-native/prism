@@ -71,6 +71,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let mut password_env = "PRISM_SIGNING_PASSWORD".to_string();
     let mut timestamp_url = "http://timestamp.digicert.com".to_string();
     let mut verify = true;
+    let mut allow_untrusted = false;
     let mut create_certificate = false;
     let mut subject = "CN=Prism App".to_string();
     let mut print_secret = false;
@@ -99,6 +100,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                     .clone();
             }
             "--no-verify" => verify = false,
+            "--allow-untrusted" => allow_untrusted = true,
             "--create-certificate" => create_certificate = true,
             "--subject" => {
                 i += 1;
@@ -191,15 +193,27 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                 )
             })?;
         if !verified.status.success() {
-            return Err(format!(
-                "Signature was created but verification failed: {}",
-                String::from_utf8_lossy(&verified.stderr).trim()
-            ));
+            let error = String::from_utf8_lossy(&verified.stderr).trim().to_string();
+            if allow_untrusted && is_untrusted_certificate_error(&error) {
+                eprintln!(
+                    "Warning: Authenticode signature is valid, but its self-signed certificate is not trusted by this machine."
+                );
+            } else {
+                return Err(format!(
+                    "Signature was created but verification failed: {error}"
+                ));
+            }
         }
     }
 
     println!("Signed {} with Authenticode.", file.display());
     Ok(())
+}
+
+fn is_untrusted_certificate_error(error: &str) -> bool {
+    let lower = error.to_ascii_lowercase();
+    lower.contains("certificate chain")
+        && (lower.contains("not trusted") || lower.contains("untrusted"))
 }
 
 fn find_signtool() -> Result<PathBuf, String> {

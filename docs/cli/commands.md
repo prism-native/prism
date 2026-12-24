@@ -98,7 +98,9 @@ prism sign dist\pulse-studio.exe --certificate pulse-code-signing.pfx
 ```
 
 The password is read from `PRISM_SIGNING_PASSWORD` by default and is never written to
-the command line. Install the Windows SDK and ensure `signtool.exe` is on `PATH`.
+the command line. Prism locates `signtool.exe` from the Windows SDK automatically. For a
+self-signed certificate, add `--allow-untrusted`; this accepts the signature while warning that
+the certificate is not trusted by the current machine.
 
 To create a self-signed certificate once and print the GitHub Actions PFX secret:
 
