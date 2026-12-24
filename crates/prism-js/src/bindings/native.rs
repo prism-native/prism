@@ -595,6 +595,18 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
+        bind!(ctx, "__prism_menu_set_bar", move |menus_json: String| {
+            let menus: Vec<prism_core::MenuBarItemConfig> =
+                serde_json::from_str(&menus_json).unwrap_or_default();
+            let mut g = s.lock().unwrap();
+            g.pending_window_actions
+                .push(WindowAction::SetMenuBar(menus));
+            g.async_queue.lock().unwrap().wake();
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
         bind!(
             ctx,
             "__prism_window_create",

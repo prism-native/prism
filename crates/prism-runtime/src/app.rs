@@ -357,9 +357,14 @@ impl PrismApp {
             }
         }
 
-        if let Some(main_win) = self.windows.values().find(|w| w.is_main) {
+        if let Some(main_win) = self.windows.values_mut().find(|w| w.is_main) {
             for act in actions {
-                apply_window_action(&main_win.window, act);
+                match act {
+                    prism_js::WindowAction::SetMenuBar(menus) => {
+                        main_win._menu = build_native_menu(&main_win.window, &menus);
+                    }
+                    other => apply_window_action(&main_win.window, other),
+                }
             }
         }
 

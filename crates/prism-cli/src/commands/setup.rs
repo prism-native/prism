@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use prism_core::{FrontendConfig, FrontendMode, PrismConfig, WindowConfig};
+use prism_core::PrismConfig;
 use serde_json::Value;
 
 struct DetectedFrontend {
@@ -226,29 +226,40 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     };
 
     let build_command = detect_build_command(&app_dir, pkg_json.as_ref());
-    let config = PrismConfig {
-        name: app_name.clone(),
-        version,
-        window: WindowConfig {
-            title: app_name,
-            width: 1024.0,
-            height: 720.0,
-            min_width: 640.0,
-            min_height: 420.0,
-        },
-        frontend: FrontendConfig {
-            mode: FrontendMode::Webview,
-            enabled: false,
-            adapters: Vec::new(),
-            dev_url: Some(dev_url_override.unwrap_or_else(|| frontend.dev_url.to_string())),
-            build_dir: build_dir_override.unwrap_or_else(|| frontend.build_dir.to_string()),
-            build_command,
-            devtools: true,
-        },
-        ..PrismConfig::default()
-    };
+    let dev_url = dev_url_override.unwrap_or_else(|| frontend.dev_url.to_string());
+    let build_dir = build_dir_override.unwrap_or_else(|| frontend.build_dir.to_string());
 
-    let json = serde_json::to_string_pretty(&config)
+    let mut frontend_obj = serde_json::json!({
+        "mode": "webview",
+        "devUrl": dev_url,
+        "buildDir": build_dir,
+        "devtools": true
+    });
+    if let Some(cmd) = build_command {
+        frontend_obj
+            .as_object_mut()
+            .unwrap()
+            .insert("buildCommand".to_string(), Value::String(cmd));
+    }
+
+    let compact = serde_json::json!({
+        "name": app_name,
+        "version": version,
+        "window": {
+            "title": app_name,
+            "width": 1024,
+            "height": 720,
+            "minWidth": 640,
+            "minHeight": 420
+        },
+        "frontend": frontend_obj
+    });
+
+    // Validate against PrismConfig schema before writing
+    let _parsed: PrismConfig = serde_json::from_value(compact.clone())
+        .map_err(|e| format!("Failed to validate prism.config.json: {e}"))?;
+
+    let json = serde_json::to_string_pretty(&compact)
         .map_err(|e| format!("Failed to serialize prism.config.json: {e}"))?;
     std::fs::write(&config_path, format!("{json}\n"))
         .map_err(|e| format!("Failed to write {}: {e}", config_path.display()))?;

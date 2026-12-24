@@ -89,8 +89,20 @@ prism.tray.create({
 prism.tray.setTooltip("Prism — Running");
 // Tray & context menu clicks fire prism.app.onMenu(id => ...)
 
+prism.menu.setBar([
+  {
+    label: "&File",
+    items: [
+      { label: "Open...", onClick: () => console.log("Open") },
+      "---",
+      { label: "Quit", onClick: () => prism.app.quit() },
+    ],
+  },
+]);
+
 prism.menu.popup([
-  { id: "copy", label: "Copy" },
+  { id: "copy", label: "Copy", onClick: () => console.log("Copy") },
+  "---",
   { id: "paste", label: "Paste" },
 ]);
 

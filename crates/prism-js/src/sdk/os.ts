@@ -76,7 +76,33 @@
     },
     menu: {
       popup(items = []) {
-        __prism_menu_popup(JSON.stringify(items));
+        const normalized = (Array.isArray(items) ? items : []).map((entry: any) => {
+          if (entry === "---" || entry?.separator) {
+            return { id: "", label: "---" };
+          }
+          const id = entry?.id ? String(entry.id) : `__menu_ctx_${internal.nextMenuId++}`;
+          if (typeof entry?.onClick === "function") {
+            internal.menuItemHandlers.set(id, entry.onClick);
+          }
+          return { id, label: String(entry?.label || "") };
+        });
+        __prism_menu_popup(JSON.stringify(normalized));
+      },
+      setBar(menus = []) {
+        const normalized = (Array.isArray(menus) ? menus : []).map((top: any) => ({
+          label: String(top?.label || ""),
+          items: (Array.isArray(top?.items) ? top.items : []).map((entry: any) => {
+            if (entry === "---" || entry?.separator) {
+              return { id: "", label: "", separator: true };
+            }
+            const id = entry?.id ? String(entry.id) : `__menu_bar_${internal.nextMenuId++}`;
+            if (typeof entry?.onClick === "function") {
+              internal.menuItemHandlers.set(id, entry.onClick);
+            }
+            return { id, label: String(entry?.label || ""), separator: false };
+          }),
+        }));
+        __prism_menu_set_bar(JSON.stringify(normalized));
       },
     },
     notifications: {
@@ -543,6 +569,8 @@
       if (fn) fn(value);
     },
     _dispatchMenu(menuId) {
+      const itemHandler = internal.menuItemHandlers.get(menuId);
+      if (itemHandler) itemHandler();
       for (const fn of internal.menuHandlers) fn(menuId);
     },
     _dispatchTimer(id) {

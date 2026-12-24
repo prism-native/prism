@@ -378,7 +378,23 @@ declare const prism: {
     onChange(fn: (theme: "dark" | "light") => void): void;
   };
   menu: {
-    popup(items: Array<{ id: string; label: string }>): void;
+    popup(
+      items: Array<
+        | "---"
+        | { separator: true }
+        | { id?: string; label: string; onClick?: () => void }
+      >
+    ): void;
+    setBar(
+      menus: Array<{
+        label: string;
+        items: Array<
+          | "---"
+          | { separator: true }
+          | { id?: string; label: string; onClick?: () => void }
+        >;
+      }>
+    ): void;
   };
   notifications: {
     show(opts: string | { title: string; body?: string }): boolean;

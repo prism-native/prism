@@ -77,6 +77,7 @@ declare function __prism_path_get(kind: string): string;
 // Window, Theme, Menus & App
 declare function __prism_theme_current(): "dark" | "light";
 declare function __prism_menu_popup(itemsJson: string): void;
+declare function __prism_menu_set_bar(menusJson: string): void;
 declare function __prism_env_os(): string;
 declare function __prism_env_get(name: string): string;
 declare function __prism_env_args(): string;

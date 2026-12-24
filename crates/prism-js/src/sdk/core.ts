@@ -5,6 +5,8 @@
     changeHandlers: new Map(),
     submitHandlers: new Map(),
     menuHandlers: [],
+    menuItemHandlers: new Map(),
+    nextMenuId: 1,
     fileDropHandlers: [],
     themeHandlers: [],
     resizeHandlers: [],

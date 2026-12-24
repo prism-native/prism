@@ -43,6 +43,7 @@ pub(crate) fn apply_window_action(window: &Window, action: WindowAction) {
         WindowAction::Hide => window.set_visible(false),
         WindowAction::Focus => window.focus_window(),
         WindowAction::PopupContextMenu(items) => show_context_menu(window, &items),
+        WindowAction::SetMenuBar(_) => {}
     }
 }
 
