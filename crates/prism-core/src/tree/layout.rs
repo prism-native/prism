@@ -304,6 +304,7 @@ impl UiTree {
             selected_index: node_snapshot.selected_index,
             dropdown_open: node_snapshot.dropdown_open,
             aria_label: node_snapshot.aria_label.clone(),
+            canvas_commands: node_snapshot.canvas_commands.clone(),
         });
 
         let child_clip = if is_clip {

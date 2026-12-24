@@ -79,6 +79,7 @@ declare interface PrismElement {
   setChecked(checked: boolean): this;
   setPlaceholder(text: string): this;
   setSrc(src: string): this;
+  setCommands(commands: PrismCanvasCommand[]): this;
   setOptions(options: string[]): this;
   setSelectedIndex(index: number): this;
   setStyle(style: PrismStyle): this;
@@ -161,6 +162,62 @@ declare class WebSocket {
   close(): void;
 }
 
+declare type PrismCanvasCommand =
+  | {
+      type: "rect";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      color: string;
+      radius?: number;
+      borderColor?: string;
+      borderWidth?: number;
+    }
+  | {
+      type: "circle";
+      cx: number;
+      cy: number;
+      r: number;
+      color: string;
+      borderColor?: string;
+      borderWidth?: number;
+    }
+  | {
+      type: "line";
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      thickness?: number;
+      color: string;
+    }
+  | {
+      type: "text";
+      x: number;
+      y: number;
+      text: string;
+      color?: string;
+      fontSize?: number;
+    };
+
+declare interface PrismDisplayInfo {
+  name: string;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  x: number;
+  y: number;
+  isPrimary: boolean;
+}
+
+declare interface PrismSpawnedProcess {
+  readonly id: number;
+  readonly pid: number;
+  write(data: string): boolean;
+  kill(): boolean;
+}
+
 declare interface PrismFsStat {
   isFile: boolean;
   isDir: boolean;
@@ -235,6 +292,10 @@ declare const prism: {
       onChange?: (val: string) => void;
     }): PrismElement;
     image(opts?: { src?: MaybeReactive<string>; style?: PrismStyle }): PrismElement;
+    canvas(opts?: {
+      commands?: MaybeReactive<PrismCanvasCommand[]>;
+      style?: PrismStyle;
+    }): PrismElement;
     webview(opts?: { url?: string; style?: PrismStyle; onClick?: (url: string) => void }): PrismElement;
     select(opts?: {
       options?: string[];
@@ -281,7 +342,9 @@ declare const prism: {
   dialog: {
     openFile(title?: string | { title?: string; defaultPath?: string; filters?: PrismFileFilter[] }): string | null;
     openFiles(options?: { title?: string; defaultPath?: string; filters?: PrismFileFilter[] }): string[];
-    saveFile(title?: string): string | null;
+    saveFile(
+      title?: string | { title?: string; defaultPath?: string; filters?: PrismFileFilter[] }
+    ): string | null;
     openFolder(title?: string): string | null;
     alert(title?: string, message?: string): void;
     confirm(title?: string, message?: string): boolean;
@@ -356,7 +419,10 @@ declare const prism: {
     args(): string[];
     cwd(): string;
     arch(): string;
+    family(): string;
     hostname(): string;
+    locale(): string;
+    cpus(): number;
   };
   clipboard: {
     readText(): string;
@@ -375,11 +441,55 @@ declare const prism: {
   process: {
     run(cmd: string, args?: string[]): { status: number; stdout: string; stderr: string };
     runAsync(cmd: string, args?: string[]): Promise<{ status: number; stdout: string; stderr: string }>;
+    spawn(
+      cmd: string,
+      args?: string[],
+      opts?: {
+        cwd?: string;
+        env?: Record<string, string>;
+        onStdout?: (line: string) => void;
+        onStderr?: (line: string) => void;
+        onExit?: (code: number) => void;
+        onError?: (err: Error) => void;
+      }
+    ): PrismSpawnedProcess;
   };
   openUrl(url: string): boolean;
   shell: {
     openPath(path: string): boolean;
     showInFolder(path: string): boolean;
+    trash(path: string): boolean;
+  };
+  screen: {
+    displays(): PrismDisplayInfo[];
+    primary(): PrismDisplayInfo | null;
+  };
+  fonts: {
+    load(path: string): boolean;
+    families(): string[];
+  };
+  crypto: {
+    sha256(text: string): string;
+    sha256Bytes(base64: string): string;
+    hmacSha256(key: string, data: string): string;
+    randomBytes(length?: number): string;
+    uuid(): string;
+    verifyEd25519(payload: string, signatureBase64: string, publicKeyBase64: string): boolean;
+  };
+  network: {
+    isOnline(): boolean;
+    localIp(): string | null;
+    checkPort(host: string, port: number, timeoutMs?: number): boolean;
+    onChange(fn: (online: boolean) => void): () => void;
+  };
+  archive: {
+    zip(srcPath: string, destZip: string): boolean;
+    unzip(zipPath: string, destDir: string): boolean;
+  };
+  audio: {
+    beep(): boolean;
+    play(path: string, opts?: { loop?: boolean }): boolean;
+    stop(): boolean;
   };
   permissions: {
     get(): {
@@ -399,6 +509,8 @@ declare const prism: {
     on(name: string, handler: (payload: any) => void): () => void;
     off<K extends keyof PrismEventMap>(name: K, handler: (payload: PrismEventMap[K]) => void): void;
     off(name: string, handler: (payload: any) => void): void;
+    once<K extends keyof PrismEventMap>(name: K, handler: (payload: PrismEventMap[K]) => void): () => void;
+    once(name: string, handler: (payload: any) => void): () => void;
     emit(name: string, payload?: any): void;
   };
   window: {
@@ -412,6 +524,7 @@ declare const prism: {
     setResizable(on: boolean): void;
     setSize(width: number, height: number): void;
     setPosition(x: number, y: number): void;
+    center(): void;
     show(): void;
     hide(): void;
     focus(): void;
@@ -431,6 +544,7 @@ declare const prism: {
     quit(): void;
     onMenu(fn: (menuId: string) => void): void;
     onShortcut(combo: string, fn: () => void): void;
+    onSecondInstance(fn: (args: string[]) => void): () => void;
   };
   updater: {
     check(manifestUrl: string): Promise<PrismUpdateInfo & { sha256: string; signatureVerified: boolean }>;

@@ -12,8 +12,8 @@ use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
 use rquickjs::{Context, Module, Runtime};
 
 pub use async_state::{
-    AsyncQueue, FsWatchEvent, HttpResult, NotificationEvent, ProcessResult, WakeCallback, WsEvent,
-    WsEventKind,
+    AsyncQueue, FsWatchEvent, HttpResult, NotificationEvent, ProcessResult, ProcessStreamEvent,
+    ProcessStreamKind, WakeCallback, WsEvent, WsEventKind,
 };
 pub use bindings::{apply_webview_storage_message, webview_storage_snapshot};
 pub use module_loader::normalize_virtual_path;
@@ -63,6 +63,18 @@ pub struct WindowSpawnRequest {
     pub root_id: ElementId,
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayInfo {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub scale_factor: f64,
+    pub x: i32,
+    pub y: i32,
+    pub is_primary: bool,
+}
+
 #[derive(Debug, Clone)]
 pub enum WindowAction {
     SetTitle(String),
@@ -75,6 +87,7 @@ pub enum WindowAction {
     SetResizable(bool),
     SetSize(f64, f64),
     SetPosition(f64, f64),
+    Center,
     Show,
     Hide,
     Focus,
@@ -110,6 +123,9 @@ pub struct SharedState {
     pub should_quit: bool,
     pub permissions: PermissionsConfig,
     pub plugins: PluginRegistry,
+    pub displays: Vec<DisplayInfo>,
+    pub pending_fonts: Vec<String>,
+    pub loaded_font_families: Vec<String>,
     pub async_queue: Arc<Mutex<AsyncQueue>>,
     pub fs_watchers: Arc<Mutex<HashSet<u64>>>,
 }
@@ -131,6 +147,9 @@ impl Default for SharedState {
             should_quit: false,
             permissions: PermissionsConfig::default(),
             plugins,
+            displays: Vec::new(),
+            pending_fonts: Vec::new(),
+            loaded_font_families: Vec::new(),
             async_queue: Arc::new(Mutex::new(AsyncQueue::default())),
             fs_watchers: Arc::new(Mutex::new(HashSet::new())),
         }
@@ -297,6 +316,20 @@ impl JsEngine {
         self.eval_and_log(&format!(
             "prism._dispatchProcess({}, {}, {}, {}, {});",
             res.id, res.status, stdout, stderr, error
+        ));
+    }
+
+    pub fn dispatch_process_stream(&self, ev: &ProcessStreamEvent) {
+        let (kind, text, code) = match &ev.kind {
+            ProcessStreamKind::Stdout(s) => ("stdout", s.as_str(), 0),
+            ProcessStreamKind::Stderr(s) => ("stderr", s.as_str(), 0),
+            ProcessStreamKind::Exit(c) => ("exit", "", *c),
+            ProcessStreamKind::Error(e) => ("error", e.as_str(), -1),
+        };
+        let text_json = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string());
+        self.eval_and_log(&format!(
+            "prism._dispatchProcessStream({}, \"{}\", {}, {});",
+            ev.id, kind, text_json, code
         ));
     }
 

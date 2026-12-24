@@ -141,6 +141,9 @@ pub fn build_scene(
             NodeKind::WebView => {
                 media::emit_webview_card(item, x, y, w, h, scale, scissor, font_system, &mut scene)
             }
+            NodeKind::Canvas => {
+                media::emit_canvas(item, x, y, w, h, scale, scissor, font_system, &mut scene)
+            }
             _ => text_input::emit_generic_text(
                 item,
                 x,

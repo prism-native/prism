@@ -201,3 +201,63 @@ test.run("official plugins in plugins/ (logger, store, cache, i18n, markdown, co
   test.assertEqual(matches.length, 1, "commands.search fuzzy matches subsequence");
   test.assertEqual(prism.plugins.invoke("commands", "run", { id: "build.release", args: 5 }), 5, "commands.run executes handler");
 });
+
+test.run("Phase 14 & 15 APIs (crypto, canvas, screen, fonts, network, archive, audio, streaming process) work", () => {
+  // Standard FIPS 180-4 SHA-256 & RFC 2104 HMAC-SHA256 & CSPRNG
+  test.assertEqual(
+    prism.crypto.sha256("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "SHA-256('abc') matches FIPS 180-4 vector"
+  );
+  test.assertEqual(
+    prism.crypto.hmacSha256("key", "The quick brown fox jumps over the lazy dog"),
+    "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
+    "HMAC-SHA256 matches RFC vector"
+  );
+  const randHex = prism.crypto.randomBytes(16);
+  test.assertEqual(randHex.length, 32, "16 CSPRNG bytes -> 32 hex chars");
+  const uuid = prism.crypto.uuid();
+  test.assert(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(uuid), "CSPRNG UUID v4 format");
+
+  // Extended env & events.once
+  test.assert(prism.env.cpus() >= 1, "prism.env.cpus() >= 1");
+  test.assert(prism.env.family().length > 0, "prism.env.family()");
+  test.assert(prism.env.locale().length > 0, "prism.env.locale()");
+
+  let onceCount = 0;
+  prism.events.once("custom-once", () => {
+    onceCount++;
+  });
+  prism.events.emit("custom-once");
+  prism.events.emit("custom-once");
+  test.assertEqual(onceCount, 1, "prism.events.once fires only once");
+
+  // GPU 2D Vector Canvas primitive
+  const chart = ui.canvas({
+    style: { width: 320, height: 140 },
+    commands: [
+      { type: "rect", x: 10, y: 80, width: 28, height: 50, color: "#38bdf8", radius: 4 },
+      { type: "circle", cx: 90, cy: 60, r: 16, color: "#34d399" },
+      { type: "line", x1: 120, y1: 110, x2: 260, y2: 30, thickness: 3, color: "#f59e0b" },
+      { type: "text", x: 12, y: 12, text: "120fps GPU Canvas", color: "#f8fafc", fontSize: 13 },
+    ],
+  });
+  chart.setAriaLabel("Metrics Chart");
+  ui.mount(ui.box({ width: 400, height: 200, padding: 10 }, [chart]));
+  test.layout(400, 200);
+  const chartRect = test.getRect(chart);
+  test.assert(chartRect !== null && chartRect.width === 320 && chartRect.height === 140, "canvas layout dimensions");
+  const canvasA11y = test.a11yTree().find((n) => n.name === "Metrics Chart");
+  test.assert(canvasA11y !== undefined && canvasA11y.role === "Canvas", "canvas exposes Canvas semantic role");
+
+  // Screen, fonts, network, archive, audio, shell.trash, process.spawn, window.center surfaces
+  test.assert(Array.isArray(prism.screen.displays()), "prism.screen.displays() returns array");
+  test.assert(Array.isArray(prism.fonts.families()), "prism.fonts.families() returns array");
+  test.assertEqual(typeof prism.network.isOnline(), "boolean", "prism.network.isOnline() returns boolean");
+  test.assertEqual(typeof prism.archive.zip, "function", "prism.archive.zip");
+  test.assertEqual(typeof prism.archive.unzip, "function", "prism.archive.unzip");
+  test.assertEqual(typeof prism.audio.play, "function", "prism.audio.play");
+  test.assertEqual(typeof prism.shell.trash, "function", "prism.shell.trash");
+  test.assertEqual(typeof prism.process.spawn, "function", "prism.process.spawn");
+  test.assertEqual(typeof prism.window.center, "function", "prism.window.center");
+});

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use taffy::prelude::*;
 
 use crate::animation::{AnimProp, Animator, Easing};
-use crate::node::{ElementId, NodeKind, PaintItem, UiNode};
+use crate::node::{CanvasCmd, ElementId, NodeKind, PaintItem, UiNode};
 use crate::style::NodeStyle;
 
 pub const SELECT_OPTION_HEIGHT: f32 = 34.0;
@@ -110,6 +110,7 @@ impl UiTree {
                 dropdown_open: false,
                 aria_label: None,
                 role: None,
+                canvas_commands: Vec::new(),
             },
         );
         self.dirty = true;
@@ -246,6 +247,13 @@ impl UiTree {
     pub fn set_role(&mut self, id: ElementId, role: String) {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.role = Some(role);
+        }
+    }
+
+    pub fn set_canvas_commands(&mut self, id: ElementId, commands: Vec<CanvasCmd>) {
+        if let Some(node) = self.nodes.get_mut(&id) {
+            node.canvas_commands = commands;
+            self.dirty = true;
         }
     }
 

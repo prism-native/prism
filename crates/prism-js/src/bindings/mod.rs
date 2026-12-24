@@ -10,9 +10,11 @@ macro_rules! bind {
 mod async_os;
 mod db;
 mod desktop;
+mod extra_apis;
 mod fs;
 mod native;
 mod plugins;
+mod stream_proc;
 mod system_os;
 mod test;
 mod ui;
@@ -31,6 +33,8 @@ pub fn register_all(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<()
     native::register(ctx, state)?;
     fs::register(ctx, state)?;
     async_os::register(ctx, state)?;
+    stream_proc::register(ctx, state)?;
+    extra_apis::register(ctx, state)?;
     desktop::register(ctx, state)?;
     db::register(ctx, state)?;
     ws::register(ctx, state)?;

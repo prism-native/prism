@@ -29,6 +29,20 @@ pub struct ProcessResult {
 }
 
 #[derive(Debug, Clone)]
+pub enum ProcessStreamKind {
+    Stdout(String),
+    Stderr(String),
+    Exit(i32),
+    Error(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct ProcessStreamEvent {
+    pub id: u64,
+    pub kind: ProcessStreamKind,
+}
+
+#[derive(Debug, Clone)]
 pub struct FsWatchEvent {
     pub id: u64,
     pub path: String,
@@ -60,6 +74,7 @@ pub struct AsyncQueue {
     timers: Vec<ScheduledTimer>,
     http_results: Vec<HttpResult>,
     process_results: Vec<ProcessResult>,
+    process_stream_events: Vec<ProcessStreamEvent>,
     fs_events: Vec<FsWatchEvent>,
     ws_events: Vec<WsEvent>,
     notification_events: Vec<NotificationEvent>,
@@ -96,6 +111,7 @@ impl AsyncQueue {
         self.timers.clear();
         self.http_results.clear();
         self.process_results.clear();
+        self.process_stream_events.clear();
         self.fs_events.clear();
         self.ws_events.clear();
         self.notification_events.clear();
@@ -156,6 +172,15 @@ impl AsyncQueue {
 
     pub fn take_process_results(&mut self) -> Vec<ProcessResult> {
         std::mem::take(&mut self.process_results)
+    }
+
+    pub fn push_process_stream_event(&mut self, ev: ProcessStreamEvent) {
+        Self::push_bounded(&mut self.process_stream_events, ev);
+        self.wake();
+    }
+
+    pub fn take_process_stream_events(&mut self) -> Vec<ProcessStreamEvent> {
+        std::mem::take(&mut self.process_stream_events)
     }
 
     pub fn push_fs_event(&mut self, ev: FsWatchEvent) {

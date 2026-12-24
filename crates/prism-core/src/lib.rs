@@ -17,7 +17,7 @@ pub use config::{
     FileAssociationConfig, FrontendConfig, FrontendMode, MenuBarItemConfig, MenuItemConfig,
     PermissionsConfig, PluginDeclaration, PrismConfig, ProtocolConfig, WindowConfig, slugify,
 };
-pub use node::{ElementId, NodeKind, PaintItem, UiNode};
+pub use node::{CanvasCmd, ElementId, NodeKind, PaintItem, UiNode};
 pub use plugin::{PluginInfo, PluginRegistry, PrismPlugin};
 pub use style::{Color, DimensionValue, NodeStyle};
 pub use tree::UiTree;

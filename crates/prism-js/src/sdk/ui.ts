@@ -36,6 +36,10 @@
         __prism_set_image_src(id, String(src));
         return this;
       },
+      setCommands(commands = []) {
+        __prism_set_canvas_commands(id, JSON.stringify(commands || []));
+        return this;
+      },
       setOptions(options) {
         __prism_set_options(id, JSON.stringify(options || []));
         return this;
@@ -165,6 +169,13 @@
       const id = __prism_create_node("image", JSON.stringify(style), "");
       const el = makeElement(id);
       bindReactive(opts.src, (s) => el.setSrc(s));
+      return el;
+    },
+    canvas(opts: any = {}) {
+      const style = opts.style || {};
+      const id = __prism_create_node("canvas", JSON.stringify(style), "");
+      const el = makeElement(id);
+      bindReactive(opts.commands, (cmds) => el.setCommands(cmds));
       return el;
     },
     webview(opts: any = {}) {

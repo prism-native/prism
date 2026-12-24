@@ -268,6 +268,23 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         let s = Arc::clone(state);
         bind!(
             ctx,
+            "__prism_save_file_dialog_ex",
+            move |title: String, options_json: String| -> String {
+                if !s.lock().unwrap().permissions.dialog {
+                    return String::new();
+                }
+                configure_dialog(rfd::FileDialog::new().set_title(&title), &options_json)
+                    .save_file()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
             "__prism_save_file_dialog",
             move |title: String| -> String {
                 if !s.lock().unwrap().permissions.dialog {
@@ -400,6 +417,41 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             std::env::var("COMPUTERNAME")
                 .or_else(|_| std::env::var("HOSTNAME"))
                 .unwrap_or_default()
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_env_family", move || -> String {
+            if !s.lock().unwrap().permissions.env {
+                return String::new();
+            }
+            std::env::consts::FAMILY.to_string()
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_env_locale", move || -> String {
+            if !s.lock().unwrap().permissions.env {
+                return "en-US".to_string();
+            }
+            std::env::var("LC_ALL")
+                .or_else(|_| std::env::var("LANG"))
+                .map(|v| v.split('.').next().unwrap_or("en-US").replace('_', "-"))
+                .unwrap_or_else(|_| "en-US".to_string())
+        });
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(ctx, "__prism_env_cpus", move || -> f64 {
+            if !s.lock().unwrap().permissions.env {
+                return 1.0;
+            }
+            std::thread::available_parallelism()
+                .map(|n| n.get() as f64)
+                .unwrap_or(1.0)
         });
     }
 
@@ -548,6 +600,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     "resizable" => WindowAction::SetResizable(a != 0.0),
                     "size" => WindowAction::SetSize(a, b),
                     "position" => WindowAction::SetPosition(a, b),
+                    "center" => WindowAction::Center,
                     "show" => WindowAction::Show,
                     "hide" => WindowAction::Hide,
                     "focus" => WindowAction::Focus,
@@ -664,6 +717,65 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     .arg(Path::new(&path).parent().unwrap_or_else(|| Path::new(".")))
                     .spawn();
                 result.is_ok()
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
+            "__prism_shell_trash",
+            move |path: String| -> bool {
+                if !s.lock().unwrap().permissions.shell {
+                    return false;
+                }
+                let target = std::path::Path::new(&path);
+                if !target.exists() {
+                    return false;
+                }
+                #[cfg(target_os = "windows")]
+                {
+                    use std::os::windows::process::CommandExt;
+                    const CREATE_NO_WINDOW: u32 = 0x08000000;
+                    let escaped = path.replace('\'', "''");
+                    let ps = if target.is_dir() {
+                        format!(
+                            "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
+                        )
+                    } else {
+                        format!(
+                            "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
+                        )
+                    };
+                    let mut cmd = Command::new("powershell");
+                    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                    cmd.status().map(|st| st.success()).unwrap_or(false)
+                }
+                #[cfg(target_os = "macos")]
+                {
+                    let Some(home) = std::env::var_os("HOME") else {
+                        return false;
+                    };
+                    let Some(name) = target.file_name() else {
+                        return false;
+                    };
+                    let trash_dest = PathBuf::from(home).join(".Trash").join(name);
+                    std::fs::rename(target, trash_dest).is_ok()
+                }
+                #[cfg(all(unix, not(target_os = "macos")))]
+                {
+                    let Some(home) = std::env::var_os("HOME") else {
+                        return false;
+                    };
+                    let Some(name) = target.file_name() else {
+                        return false;
+                    };
+                    let trash_dir = PathBuf::from(home).join(".local/share/Trash/files");
+                    let _ = std::fs::create_dir_all(&trash_dir);
+                    std::fs::rename(target, trash_dir.join(name)).is_ok()
+                }
             }
         );
     }

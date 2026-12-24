@@ -48,6 +48,9 @@
       case "image":
         el = ui.image(p);
         break;
+      case "canvas":
+        el = ui.canvas(p);
+        break;
       case "webview":
         el = ui.webview(p);
         break;

@@ -19,8 +19,10 @@
           __prism_open_files_dialog(String(options.title || "Select files"), JSON.stringify(options))
         );
       },
-      saveFile(title = "Save file") {
-        const result = __prism_save_file_dialog(String(title));
+      saveFile(title: any = "Save file") {
+        const options: any = typeof title === "object" && title !== null ? title : {};
+        const label = typeof title === "string" ? title : String(options.title || "Save file");
+        const result = __prism_save_file_dialog_ex(label, JSON.stringify(options));
         return result.length > 0 ? result : null;
       },
       openFolder(title = "Select a folder") {
@@ -176,8 +178,17 @@
       arch() {
         return __prism_env_arch();
       },
+      family() {
+        return __prism_env_family();
+      },
       hostname() {
         return __prism_env_hostname();
+      },
+      locale() {
+        return __prism_env_locale();
+      },
+      cpus() {
+        return __prism_env_cpus();
       },
     },
     clipboard: {
@@ -236,6 +247,38 @@
           __prism_process_run_async(id, String(cmd), JSON.stringify(stringArgs));
         });
       },
+      spawn(cmd, args = [], opts: any = {}) {
+        const id = internal.nextStreamProcId++;
+        const stringArgs = args.map(String);
+        const spawnOpts = {
+          cwd: opts.cwd || undefined,
+          env: opts.env || {},
+        };
+        const pid = Number(
+          unwrap(
+            __prism_process_spawn(
+              id,
+              String(cmd),
+              JSON.stringify(stringArgs),
+              JSON.stringify(spawnOpts)
+            )
+          )
+        );
+        internal.processStreams.set(id, {
+          cmd: String(cmd),
+          args: stringArgs,
+          onStdout: opts.onStdout,
+          onStderr: opts.onStderr,
+          onExit: opts.onExit,
+          onError: opts.onError,
+        });
+        return {
+          id,
+          pid,
+          write: (data: string) => __prism_process_write(id, String(data)),
+          kill: () => __prism_process_kill(id),
+        };
+      },
     },
     openUrl(url) {
       return __prism_open_url(String(url));
@@ -247,6 +290,62 @@
       showInFolder(path) {
         return __prism_shell_show_in_folder(String(path));
       },
+      trash(path) {
+        return __prism_shell_trash(String(path));
+      },
+    },
+    screen: {
+      displays() {
+        return JSON.parse(__prism_screen_displays());
+      },
+      primary() {
+        const all = JSON.parse(__prism_screen_displays());
+        return all.find((d: any) => d.isPrimary) || all[0] || null;
+      },
+    },
+    fonts: {
+      load(path) {
+        unwrap(__prism_fonts_load(String(path)));
+        return true;
+      },
+      families() {
+        return JSON.parse(__prism_fonts_families());
+      },
+    },
+    crypto: {
+      sha256: (text) => __prism_sha256(String(text)),
+      sha256Bytes: (base64) => unwrap(__prism_crypto_sha256_bytes(String(base64))),
+      hmacSha256: (key, data) => __prism_crypto_hmac_sha256(String(key), String(data)),
+      randomBytes: (length = 32) => unwrap(__prism_crypto_random_bytes(Number(length))),
+      uuid: () => __prism_crypto_uuid(),
+      verifyEd25519: (payload, signatureBase64, publicKeyBase64) =>
+        __prism_verify_update_signature(
+          String(payload),
+          String(signatureBase64),
+          String(publicKeyBase64)
+        ),
+    },
+    network: {
+      isOnline: () => __prism_network_is_online(),
+      localIp: () => {
+        const ip = __prism_network_local_ip();
+        return ip.length > 0 ? ip : null;
+      },
+      checkPort: (host, port, timeoutMs = 1500) =>
+        __prism_network_check_port(String(host), Number(port), Number(timeoutMs)),
+      onChange(fn) {
+        return globalThis.prism.events.on("network-status", (ev: any) => fn(Boolean(ev?.online)));
+      },
+    },
+    archive: {
+      zip: (srcPath, destZip) => (unwrap(__prism_archive_zip(String(srcPath), String(destZip))), true),
+      unzip: (zipPath, destDir) =>
+        (unwrap(__prism_archive_unzip(String(zipPath), String(destDir))), true),
+    },
+    audio: {
+      beep: () => __prism_audio_beep(),
+      play: (path, opts: any = {}) => __prism_audio_play(String(path), Boolean(opts?.loop)),
+      stop: () => __prism_audio_stop(),
     },
     events: {
       on(name, handler) {
@@ -269,6 +368,14 @@
         handlers.delete(handler);
         if (handlers.size === 0) internal.eventHandlers.delete(String(name));
       },
+      once(name, handler) {
+        if (typeof handler !== "function") return () => {};
+        const unsub = globalThis.prism.events.on(name, (payload: any) => {
+          unsub();
+          handler(payload);
+        });
+        return unsub;
+      },
       emit(name, payload = null) {
         const handlers = internal.eventHandlers.get(String(name));
         if (handlers) {
@@ -289,6 +396,7 @@
       setResizable: (on) => __prism_window_action("resizable", on ? 1 : 0, 0),
       setSize: (w, h) => __prism_window_action("size", Number(w), Number(h)),
       setPosition: (x, y) => __prism_window_action("position", Number(x), Number(y)),
+      center: () => __prism_window_action("center", 0, 0),
       show: () => __prism_window_action("show", 0, 0),
       hide: () => __prism_window_action("hide", 0, 0),
       focus: () => __prism_window_action("focus", 0, 0),
@@ -330,6 +438,9 @@
         if (typeof fn === "function") {
           internal.shortcutHandlers.set(String(combo).toLowerCase(), fn);
         }
+      },
+      onSecondInstance(fn) {
+        return globalThis.prism.events.on("second-instance", fn);
       },
     },
     permissions: {
@@ -468,6 +579,26 @@
         pending.reject(new Error(error));
       } else {
         pending.resolve({ status, stdout, stderr });
+      }
+    },
+    _dispatchProcessStream(id, kind, text, code) {
+      const entry = internal.processStreams.get(id);
+      if (!entry) return;
+      if (kind === "stdout") {
+        if (typeof entry.onStdout === "function") entry.onStdout(text);
+      } else if (kind === "stderr") {
+        if (typeof entry.onStderr === "function") entry.onStderr(text);
+      } else if (kind === "exit") {
+        internal.processStreams.delete(id);
+        globalThis.prism.events.emit("process-exit", {
+          command: entry.cmd,
+          args: entry.args,
+          status: code,
+        });
+        if (typeof entry.onExit === "function") entry.onExit(code);
+      } else if (kind === "error") {
+        internal.processStreams.delete(id);
+        if (typeof entry.onError === "function") entry.onError(new Error(text));
       }
     },
     _dispatchFileDrop(path) {

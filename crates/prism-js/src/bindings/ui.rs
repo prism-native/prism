@@ -147,6 +147,22 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
         let s = Arc::clone(state);
         bind!(
             ctx,
+            "__prism_set_canvas_commands",
+            move |id: f64, cmds_json: String| {
+                let cmds: Vec<prism_core::CanvasCmd> =
+                    serde_json::from_str(&cmds_json).unwrap_or_default();
+                s.lock()
+                    .unwrap()
+                    .tree
+                    .set_canvas_commands(id as ElementId, cmds);
+            }
+        );
+    }
+
+    {
+        let s = Arc::clone(state);
+        bind!(
+            ctx,
             "__prism_set_options",
             move |id: f64, options_json: String| {
                 let options: Vec<String> = serde_json::from_str(&options_json).unwrap_or_default();

@@ -38,6 +38,7 @@ declare function __prism_set_checked(id: number, checked: boolean): void;
 declare function __prism_set_placeholder(id: number, text: string): void;
 declare function __prism_set_secure(id: number, secure: boolean): void;
 declare function __prism_set_image_src(id: number, src: string): void;
+declare function __prism_set_canvas_commands(id: number, commandsJson: string): void;
 declare function __prism_set_options(id: number, optionsJson: string): void;
 declare function __prism_set_selected_index(id: number, index: number): void;
 declare function __prism_set_range(id: number, min: number, max: number, step: number): void;
@@ -56,6 +57,7 @@ declare function __prism_open_file_dialog(title: string): string;
 declare function __prism_open_file_dialog_ex(title: string, optionsJson: string): string;
 declare function __prism_open_files_dialog(title: string, optionsJson: string): string;
 declare function __prism_save_file_dialog(title: string): string;
+declare function __prism_save_file_dialog_ex(title: string, optionsJson: string): string;
 declare function __prism_open_folder_dialog(title: string): string;
 declare function __prism_show_message(title: string, message: string): void;
 declare function __prism_confirm(title: string, message: string): boolean;
@@ -83,6 +85,9 @@ declare function __prism_env_args(): string;
 declare function __prism_env_cwd(): string;
 declare function __prism_env_arch(): string;
 declare function __prism_env_hostname(): string;
+declare function __prism_env_family(): string;
+declare function __prism_env_locale(): string;
+declare function __prism_env_cpus(): number;
 declare function __prism_clipboard_read(): string;
 declare function __prism_clipboard_write(text: string): boolean;
 declare function __prism_clipboard_read_image(): string;
@@ -95,9 +100,18 @@ declare function __prism_storage_clear(): void;
 declare function __prism_storage_keys(): string;
 declare function __prism_process_run(cmd: string, argsJson: string): string;
 declare function __prism_process_run_async(id: number, cmd: string, argsJson: string): void;
+declare function __prism_process_spawn(
+  id: number,
+  cmd: string,
+  argsJson: string,
+  optsJson: string
+): string;
+declare function __prism_process_write(id: number, data: string): boolean;
+declare function __prism_process_kill(id: number): boolean;
 declare function __prism_open_url(url: string): boolean;
 declare function __prism_shell_open_path(path: string): boolean;
 declare function __prism_shell_show_in_folder(path: string): boolean;
+declare function __prism_shell_trash(path: string): boolean;
 declare function __prism_set_window_title(title: string): void;
 declare function __prism_window_action(action: string, a: number, b: number): void;
 declare function __prism_window_create(
@@ -143,6 +157,23 @@ declare function __prism_autostart_is_enabled(name: string): boolean;
 declare function __prism_deeplink_register(scheme: string): boolean;
 declare function __prism_deeplink_unregister(scheme: string): boolean;
 declare function __prism_power_prevent_sleep(prevent: boolean): boolean;
+
+// Screen, Fonts, Crypto, Network, Archive & Audio (Phases 14–15)
+declare function __prism_screen_displays(): string;
+declare function __prism_fonts_load(path: string): string;
+declare function __prism_fonts_families(): string;
+declare function __prism_crypto_sha256_bytes(base64: string): string;
+declare function __prism_crypto_hmac_sha256(key: string, data: string): string;
+declare function __prism_crypto_random_bytes(length: number): string;
+declare function __prism_crypto_uuid(): string;
+declare function __prism_network_is_online(): boolean;
+declare function __prism_network_local_ip(): string;
+declare function __prism_network_check_port(host: string, port: number, timeoutMs: number): boolean;
+declare function __prism_archive_zip(srcPath: string, destZip: string): string;
+declare function __prism_archive_unzip(zipPath: string, destDir: string): string;
+declare function __prism_audio_beep(): boolean;
+declare function __prism_audio_play(path: string, loopPlay: boolean): boolean;
+declare function __prism_audio_stop(): boolean;
 
 // Headless Test Harness
 declare function __prism_test_layout(width: number, height: number): void;

@@ -1,8 +1,59 @@
+use serde::{Deserialize, Serialize};
 use taffy::NodeId;
 
 use crate::style::{Color, DimensionValue, NodeStyle};
 
 pub type ElementId = u64;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum CanvasCmd {
+    Rect {
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        color: String,
+        #[serde(default)]
+        radius: f32,
+        #[serde(default)]
+        border_color: Option<String>,
+        #[serde(default)]
+        border_width: f32,
+    },
+    Circle {
+        cx: f32,
+        cy: f32,
+        r: f32,
+        color: String,
+        #[serde(default)]
+        border_color: Option<String>,
+        #[serde(default)]
+        border_width: f32,
+    },
+    Line {
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        #[serde(default = "default_line_thickness")]
+        thickness: f32,
+        color: String,
+    },
+    Text {
+        x: f32,
+        y: f32,
+        text: String,
+        #[serde(default)]
+        color: Option<String>,
+        #[serde(default)]
+        font_size: Option<f32>,
+    },
+}
+
+fn default_line_thickness() -> f32 {
+    2.0
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeKind {
@@ -21,6 +72,7 @@ pub enum NodeKind {
     Image,
     Select,
     WebView,
+    Canvas,
 }
 
 impl NodeKind {
@@ -40,6 +92,7 @@ impl NodeKind {
             "image" => Self::Image,
             "select" => Self::Select,
             "webview" => Self::WebView,
+            "canvas" => Self::Canvas,
             _ => Self::Box,
         }
     }
@@ -172,6 +225,16 @@ impl NodeKind {
                 style.border_radius.get_or_insert(10.0);
                 style.padding.get_or_insert(16.0);
             }
+            Self::Canvas => {
+                style
+                    .width
+                    .get_or_insert(DimensionValue::Str("100%".to_string()));
+                style.height.get_or_insert(DimensionValue::Px(160.0));
+                style
+                    .background_color
+                    .get_or_insert_with(|| "#0f172a".to_string());
+                style.border_radius.get_or_insert(8.0);
+            }
             _ => {}
         }
     }
@@ -204,6 +267,7 @@ pub struct UiNode {
     pub dropdown_open: bool,
     pub aria_label: Option<String>,
     pub role: Option<String>,
+    pub canvas_commands: Vec<CanvasCmd>,
 }
 
 #[derive(Debug, Clone)]
@@ -252,4 +316,5 @@ pub struct PaintItem {
     pub selected_index: usize,
     pub dropdown_open: bool,
     pub aria_label: Option<String>,
+    pub canvas_commands: Vec<CanvasCmd>,
 }

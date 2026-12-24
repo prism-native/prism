@@ -124,6 +124,50 @@ prism.deepLink.onOpen((url) => console.log("Opened via deep link:", url));
 prism.power.preventSleep(true); // keep display & system awake
 ```
 
+## Streaming Processes (`prism.process.spawn`) & Shell Helpers (`prism.shell`)
+
+```ts
+const proc = prism.process.spawn("git", ["log", "--oneline", "-n", "5"], {
+  onStdout: (line) => console.log("[out]", line),
+  onStderr: (line) => console.warn("[err]", line),
+  onExit: (code) => console.log("Exited:", code),
+});
+// proc.write("input\n");
+// proc.kill();
+
+prism.shell.showInFolder("/path/to/report.pdf");
+prism.shell.openPath("/path/to/report.pdf");
+prism.shell.trash("/path/to/old-draft.txt"); // move safely to Recycle Bin / Trash
+```
+
+## Screen, Custom Fonts, Crypto, Network, ZIP Archive & Audio
+
+```ts
+const displays = prism.screen.displays(); // [{ name, width, height, scaleFactor, x, y, isPrimary }]
+const primary = prism.screen.primary();
+prism.window.center();
+
+prism.fonts.load("./assets/Inter-Regular.ttf");
+const loadedFamilies = prism.fonts.families();
+
+const hash = prism.crypto.sha256("hello");
+const mac = prism.crypto.hmacSha256("secret-key", "payload");
+const randomHex = prism.crypto.randomBytes(32);
+const id = prism.crypto.uuid();
+
+const online = prism.network.isOnline();
+const lanIp = prism.network.localIp();
+const reachable = prism.network.checkPort("127.0.0.1", 5432, 500);
+prism.network.onChange((isOnline) => console.log("Online:", isOnline));
+
+prism.archive.zip("./my-folder", "./backup.zip");
+prism.archive.unzip("./backup.zip", "./restored");
+
+prism.audio.beep();
+prism.audio.play("./assets/notify.wav", { loop: false });
+prism.audio.stop();
+```
+
 ## Clipboard (`prism.clipboard`)
 
 ```ts

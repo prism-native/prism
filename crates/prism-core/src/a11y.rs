@@ -29,6 +29,7 @@ pub fn default_role_for_kind(kind: NodeKind) -> &'static str {
         NodeKind::Divider => "Splitter",
         NodeKind::Scroll => "ScrollView",
         NodeKind::WebView => "WebView",
+        NodeKind::Canvas => "Canvas",
         NodeKind::Box => "GenericContainer",
     }
 }

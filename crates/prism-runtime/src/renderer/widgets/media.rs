@@ -1,5 +1,5 @@
 use glyphon::{Color as GlyphonColor, FontSystem, TextBounds};
-use prism_core::{Color, PaintItem};
+use prism_core::{CanvasCmd, Color, PaintItem};
 
 use crate::renderer::image::ImageDraw;
 use crate::renderer::quad::ClippedQuad;
@@ -157,4 +157,186 @@ pub(super) fn emit_scrollbar(
         bar_w * 0.5,
         0.0,
     );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn emit_canvas(
+    item: &PaintItem,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    scale: f32,
+    scissor: [u32; 4],
+    font_system: &mut FontSystem,
+    scene: &mut SceneData,
+) {
+    let canvas_scissor = super::resolve_scissor(
+        Some([item.x, item.y, item.width, item.height]),
+        scale,
+        scissor[0] + scissor[2],
+        scissor[1] + scissor[3],
+    );
+    let clipped = [
+        canvas_scissor[0].max(scissor[0]),
+        canvas_scissor[1].max(scissor[1]),
+        (canvas_scissor[0] + canvas_scissor[2])
+            .min(scissor[0] + scissor[2])
+            .saturating_sub(canvas_scissor[0].max(scissor[0])),
+        (canvas_scissor[1] + canvas_scissor[3])
+            .min(scissor[1] + scissor[3])
+            .saturating_sub(canvas_scissor[1].max(scissor[1])),
+    ];
+    if clipped[2] == 0 || clipped[3] == 0 {
+        return;
+    }
+
+    for cmd in &item.canvas_commands {
+        match cmd {
+            CanvasCmd::Rect {
+                x: rx,
+                y: ry,
+                width: rw,
+                height: rh,
+                color,
+                radius,
+                border_color,
+                border_width,
+            } => {
+                let fill = Color::from_hex(color)
+                    .unwrap_or(Color::TRANSPARENT)
+                    .with_opacity(item.opacity);
+                let border = border_color
+                    .as_deref()
+                    .and_then(Color::from_hex)
+                    .unwrap_or(Color::TRANSPARENT);
+                ClippedQuad::push_if_visible(
+                    &mut scene.quads,
+                    clipped,
+                    [x + rx * scale, y + ry * scale, rw * scale, rh * scale],
+                    fill,
+                    border,
+                    radius * scale,
+                    border_width * scale,
+                );
+            }
+            CanvasCmd::Circle {
+                cx,
+                cy,
+                r,
+                color,
+                border_color,
+                border_width,
+            } => {
+                let fill = Color::from_hex(color)
+                    .unwrap_or(Color::TRANSPARENT)
+                    .with_opacity(item.opacity);
+                let border = border_color
+                    .as_deref()
+                    .and_then(Color::from_hex)
+                    .unwrap_or(Color::TRANSPARENT);
+                let d = r * 2.0 * scale;
+                ClippedQuad::push_if_visible(
+                    &mut scene.quads,
+                    clipped,
+                    [x + (cx - r) * scale, y + (cy - r) * scale, d, d],
+                    fill,
+                    border,
+                    r * scale,
+                    border_width * scale,
+                );
+            }
+            CanvasCmd::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                thickness,
+                color,
+            } => {
+                let fill = Color::from_hex(color)
+                    .unwrap_or(Color::WHITE)
+                    .with_opacity(item.opacity);
+                let t = thickness.max(1.0) * scale;
+                let dx = (x2 - x1) * scale;
+                let dy = (y2 - y1) * scale;
+                if dy.abs() < 0.5 {
+                    let lx = x + x1.min(*x2) * scale;
+                    ClippedQuad::push_if_visible(
+                        &mut scene.quads,
+                        clipped,
+                        [lx, y + y1 * scale - t * 0.5, dx.abs().max(t), t],
+                        fill,
+                        Color::TRANSPARENT,
+                        t * 0.5,
+                        0.0,
+                    );
+                } else if dx.abs() < 0.5 {
+                    let ly = y + y1.min(*y2) * scale;
+                    ClippedQuad::push_if_visible(
+                        &mut scene.quads,
+                        clipped,
+                        [x + x1 * scale - t * 0.5, ly, t, dy.abs().max(t)],
+                        fill,
+                        Color::TRANSPARENT,
+                        t * 0.5,
+                        0.0,
+                    );
+                } else {
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    let step = (t * 0.45).max(1.5);
+                    let steps = ((dist / step).ceil() as usize).clamp(1, 512);
+                    for i in 0..=steps {
+                        let frac = i as f32 / steps as f32;
+                        let px = x + x1 * scale + dx * frac - t * 0.5;
+                        let py = y + y1 * scale + dy * frac - t * 0.5;
+                        ClippedQuad::push_if_visible(
+                            &mut scene.quads,
+                            clipped,
+                            [px, py, t, t],
+                            fill,
+                            Color::TRANSPARENT,
+                            t * 0.5,
+                            0.0,
+                        );
+                    }
+                }
+            }
+            CanvasCmd::Text {
+                x: tx,
+                y: ty,
+                text,
+                color,
+                font_size,
+            } => {
+                let fs = font_size.unwrap_or(12.0) * scale;
+                let lh = fs * 1.35;
+                let col = color
+                    .as_deref()
+                    .and_then(Color::from_hex)
+                    .unwrap_or(item.text_color);
+                let buf = shape_text(font_system, text, fs, lh, (w - tx * scale).max(20.0), lh * 2.0);
+                scene.texts.push(ShapedText {
+                    buffer: buf,
+                    left: x + tx * scale,
+                    top: y + ty * scale,
+                    bounds: intersect_text_bounds(
+                        TextBounds {
+                            left: x as i32,
+                            top: y as i32,
+                            right: (x + w) as i32,
+                            bottom: (y + h) as i32,
+                        },
+                        clipped,
+                    ),
+                    color: GlyphonColor::rgba(
+                        (col.r * 255.0) as u8,
+                        (col.g * 255.0) as u8,
+                        (col.b * 255.0) as u8,
+                        (col.a * item.opacity * 255.0) as u8,
+                    ),
+                });
+            }
+        }
+    }
 }

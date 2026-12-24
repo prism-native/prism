@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use muda::{Menu, MenuEvent};
 use prism_core::{ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig};
 use prism_js::{
-    GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback, WindowAction,
-    apply_webview_storage_message, frontend_modules, webview_storage_snapshot,
+    DisplayInfo, GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback,
+    WindowAction, apply_webview_storage_message, frontend_modules, webview_storage_snapshot,
 };
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
@@ -359,17 +359,44 @@ impl PrismApp {
     }
 
     fn sync_window_actions(&mut self, event_loop: &ActiveEventLoop) {
-        let (actions, tray_actions, hotkey_actions, should_quit, to_spawn, to_close) = {
+        let (actions, tray_actions, hotkey_actions, pending_fonts, should_quit, to_spawn, to_close) = {
             let mut guard = self.state.lock().unwrap();
             (
                 std::mem::take(&mut guard.pending_window_actions),
                 std::mem::take(&mut guard.pending_tray_actions),
                 std::mem::take(&mut guard.pending_global_shortcuts),
+                std::mem::take(&mut guard.pending_fonts),
                 guard.should_quit,
                 std::mem::take(&mut guard.pending_windows),
                 std::mem::take(&mut guard.pending_close_windows),
             )
         };
+
+        if !pending_fonts.is_empty() {
+            let base = self.asset_base_dir();
+            let mut updated_families = None;
+            for mw in self.windows.values_mut() {
+                if let Some(renderer) = &mut mw.renderer {
+                    for font_rel in &pending_fonts {
+                        let candidate = std::path::Path::new(font_rel);
+                        let resolved = if candidate.is_absolute() || base.is_none() {
+                            candidate.to_path_buf()
+                        } else {
+                            base.as_ref().unwrap().join(candidate)
+                        };
+                        renderer.load_font_file(&resolved);
+                    }
+                    if updated_families.is_none() {
+                        updated_families = Some(renderer.font_families());
+                    }
+                }
+            }
+            if let Some(fams) = updated_families {
+                let mut g = self.state.lock().unwrap();
+                g.loaded_font_families = fams;
+                g.tree.mark_dirty();
+            }
+        }
 
         for act in tray_actions {
             match act {
@@ -416,6 +443,22 @@ impl PrismApp {
                         main_win
                             .window
                             .set_outer_position(LogicalPosition::new(x, y));
+                    }
+                    WindowAction::Center => {
+                        if let Some(mon) = main_win
+                            .window
+                            .current_monitor()
+                            .or_else(|| main_win.window.primary_monitor())
+                        {
+                            let m_pos = mon.position();
+                            let m_size = mon.size();
+                            let w_size = main_win.window.outer_size();
+                            let cx = m_pos.x + (m_size.width as i32 - w_size.width as i32) / 2;
+                            let cy = m_pos.y + (m_size.height as i32 - w_size.height as i32) / 2;
+                            main_win
+                                .window
+                                .set_outer_position(winit::dpi::PhysicalPosition::new(cx, cy));
+                        }
                     }
                     WindowAction::Show => main_win.window.set_visible(true),
                     WindowAction::Hide => main_win.window.set_visible(false),
@@ -467,13 +510,22 @@ impl PrismApp {
     }
 
     fn pump_async_events(&mut self, event_loop: &ActiveEventLoop) {
-        let (due_timers, http_results, process_results, fs_events, ws_events, notification_events) = {
+        let (
+            due_timers,
+            http_results,
+            process_results,
+            process_stream_events,
+            fs_events,
+            ws_events,
+            notification_events,
+        ) = {
             let guard = self.state.lock().unwrap();
             let mut q = guard.async_queue.lock().unwrap();
             (
                 q.take_due_timers(),
                 q.take_http_results(),
                 q.take_process_results(),
+                q.take_process_stream_events(),
                 q.take_fs_events(),
                 q.take_ws_events(),
                 q.take_notification_events(),
@@ -491,6 +543,10 @@ impl PrismApp {
         }
         for res in process_results {
             self.js.dispatch_process_result(&res);
+            ran_any = true;
+        }
+        for ev in process_stream_events {
+            self.js.dispatch_process_stream(&ev);
             ran_any = true;
         }
         for ev in fs_events {
@@ -701,7 +757,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 key: "main".to_string(),
                 is_main: true,
                 root_id: None,
-                window,
+                window: Arc::clone(&window),
                 renderer,
                 _webview: webview,
                 pending_resize: None,
@@ -711,6 +767,36 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 _menu: menu,
             },
         );
+
+        // Populate connected monitor metadata & loaded font families into SharedState
+        {
+            let primary_pos = window.primary_monitor().map(|m| m.position());
+            let displays: Vec<DisplayInfo> = window
+                .available_monitors()
+                .map(|m| {
+                    let pos = m.position();
+                    let size = m.size();
+                    DisplayInfo {
+                        name: m.name().unwrap_or_else(|| "Display".to_string()),
+                        width: size.width,
+                        height: size.height,
+                        scale_factor: m.scale_factor(),
+                        x: pos.x,
+                        y: pos.y,
+                        is_primary: primary_pos == Some(pos),
+                    }
+                })
+                .collect();
+            let families = self
+                .windows
+                .get(&wid)
+                .and_then(|mw| mw.renderer.as_ref())
+                .map(|r| r.font_families())
+                .unwrap_or_default();
+            let mut g = self.state.lock().unwrap();
+            g.displays = displays;
+            g.loaded_font_families = families;
+        }
 
         self.sync_window_actions(event_loop);
         if !self.ready_emitted {

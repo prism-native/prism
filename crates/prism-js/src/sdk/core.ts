@@ -18,9 +18,11 @@
     timerCallbacks: new Map(),
     httpPending: new Map(),
     processPending: new Map(),
+    processStreams: new Map(),
     nextTimerId: 1,
     nextHttpId: 1,
     nextProcessId: 1,
+    nextStreamProcId: 1,
     nextWatchId: 1,
     nextWsId: 1,
   };

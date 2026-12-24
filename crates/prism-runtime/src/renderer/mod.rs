@@ -118,6 +118,26 @@ impl GpuRenderer {
             .update(&self.queue, Resolution { width, height });
     }
 
+    pub fn load_font_file(&mut self, path: &std::path::Path) -> bool {
+        let Ok(bytes) = std::fs::read(path) else {
+            return false;
+        };
+        self.font_system.db_mut().load_font_data(bytes);
+        true
+    }
+
+    pub fn font_families(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .font_system
+            .db()
+            .faces()
+            .filter_map(|face| face.families.first().map(|(n, _)| n.clone()))
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
     pub fn render(&mut self, items: &[PaintItem], scale_factor: f32) {
         let output = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(tex)

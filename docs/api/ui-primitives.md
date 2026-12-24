@@ -19,6 +19,7 @@
 | `prism.ui.badge` | `badge(label?, style?)` | Compact pill badge. |
 | `prism.ui.divider` | `divider(style?)` | Horizontal or vertical 1px separator. |
 | `prism.ui.image` | `image({ src?, style? })` | Cached GPU texture supporting PNG, JPEG, and WebP with rounded corners. |
+| `prism.ui.canvas` | `canvas({ commands?, style? })` | Hardware-accelerated 2D GPU vector canvas (`rect`, `circle`, `line`, `text` commands). |
 | `prism.ui.webview` | `webview({ url?, style?, onClick? })` | Zero-WebView escape hatch card that opens external/OAuth URLs in the OS browser. |
 | `prism.ui.each` | `each(listSignal, container, renderItem)` | Reactively reconciles children of `container` whenever `listSignal` updates. |
 | `prism.ui.mount` | `mount(rootElement)` | Mounts the root element into the main window. |
@@ -35,6 +36,7 @@ el.getValue(): string
 el.setChecked(checked: boolean)
 el.setPlaceholder(text: string)
 el.setSrc(src: string)
+el.setCommands(commands: PrismCanvasCommand[])
 el.setOptions(options: string[])
 el.setSelectedIndex(index: number)
 el.setStyle(style: PrismStyle)
