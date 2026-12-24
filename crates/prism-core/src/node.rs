@@ -207,6 +207,9 @@ impl NodeKind {
             }
             Self::Scroll => {
                 style.overflow.get_or_insert_with(|| "scroll".to_string());
+                // A scroll view used as a flex child must be allowed to shrink
+                // to the available viewport instead of expanding to its content.
+                style.min_height.get_or_insert(DimensionValue::Px(0.0));
             }
             Self::Image => {
                 style.width.get_or_insert(DimensionValue::Px(120.0));

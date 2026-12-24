@@ -398,7 +398,7 @@ mod tests {
             NodeKind::Scroll,
             NodeStyle {
                 width: Some(DimensionValue::Px(200.0)),
-                height: Some(DimensionValue::Px(100.0)),
+                flex_grow: Some(1.0),
                 ..Default::default()
             },
             None,
