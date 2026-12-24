@@ -51,6 +51,21 @@ prism upgrade --version v0.2.4     # Pin a specific release tag
 | `--webview` | Also download/update the WebView (`wry`) runtime (and `WebView2Loader.dll` on Windows). |
 | `--force` | Reinstall even if already on the latest version or running inside the Prism workspace. |
 
+## `prism release [dir] [options]`
+
+Bumps an app version, updates `prism.config.json` and `package.json` when present,
+commits the release, and pushes the current branch so the app's GitHub Actions release
+workflow can build and publish it.
+
+```bash
+prism release my-app --bump patch
+prism release my-app --bump minor
+prism release my-app --version 2.0.0
+```
+
+Use `--tag` for workflows that trigger from Git tags. Pulse Studio's workflow is
+branch-driven, so it uses the default mode without `--tag`.
+
 ## `prism dev [dir]`
 Runs the app in `[dir]` with **recursive live hot-reload** and the **in-window GPU error overlay**. Transpiles `.ts`/`.tsx` natively via OXC on every save.
 

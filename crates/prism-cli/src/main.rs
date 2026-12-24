@@ -18,6 +18,7 @@ USAGE:
   prism setup [dir] [options]        Generate prism.config.json in an existing Vite/React/Vue app
   prism doctor [dir] [--fix]          Check and repair Prism app alignment
   prism upgrade [options]            Download and install the latest Prism runtime release
+  prism release [dir] [options]      Bump, commit, and publish an app release
   prism build [dir] [options]        Package a standalone distributable app bundle
   prism clean [dir]                  Remove generated build, package, and docs outputs
   prism test [dir|file]              Run headless UI layout & interaction tests
@@ -36,6 +37,11 @@ UPGRADE OPTIONS:
   --version <vX.Y.Z>                 Install a specific Prism release tag
   --webview                          Also download/update the WebView (wry) runtime
   --force                            Reinstall even if already on the latest version or in workspace
+
+RELEASE OPTIONS:
+  --bump <patch|minor|major>         Bump the app version (default: patch)
+  --version <x.y.z>                  Set an exact app version
+  --tag                              Also create and push a v<version> Git tag
 
 BUILD OPTIONS:
   --single-file                      Embed config + script into one self-contained executable
@@ -77,6 +83,7 @@ fn main() {
         Some("setup") => commands::setup::execute(&args[1..]),
         Some("doctor") => commands::doctor::execute(&args[1..]),
         Some("upgrade") => commands::upgrade::execute(&args[1..]),
+        Some("release") => commands::release::execute(&args[1..]),
         Some("build") => commands::build::execute(&args[1..]),
         Some("clean") => commands::clean::execute(args.get(1).map(PathBuf::from)),
         Some("test") => commands::test::execute(args.get(1).map(PathBuf::from)),

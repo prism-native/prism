@@ -4,6 +4,7 @@ pub mod doctor;
 pub mod init;
 pub mod installer;
 pub mod project;
+pub mod release;
 pub mod run;
 pub mod setup;
 pub mod test;
