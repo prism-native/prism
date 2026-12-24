@@ -22,18 +22,22 @@ jobs:
             target: x86_64-pc-windows-msvc
             bin: target/x86_64-pc-windows-msvc/release/prism.exe
             artifact: prism-win-x64.exe
+            webview_artifact: prism-webview-win-x64.exe
           - os: macos-latest
             target: aarch64-apple-darwin
             bin: target/aarch64-apple-darwin/release/prism
             artifact: prism-macos-arm64
+            webview_artifact: prism-webview-macos-arm64
           - os: macos-15-intel
             target: x86_64-apple-darwin
             bin: target/x86_64-apple-darwin/release/prism
             artifact: prism-macos-x64
+            webview_artifact: prism-webview-macos-x64
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             bin: target/x86_64-unknown-linux-gnu/release/prism
             artifact: prism-linux-x64
+            webview_artifact: prism-webview-linux-x64
 
     steps:
       - name: Checkout repository
@@ -68,23 +72,37 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Build release runtime binary
-        run: cargo build --release --locked -p prism-cli --target ${{ matrix.target }}
+      - name: Build release runtime binary (native)
+        run: cargo build --release --locked -p prism-cli --no-default-features --target ${{ matrix.target }}
 
-      - name: Stage release artifact
+      - name: Stage native release artifact
         shell: bash
         run: |
           mkdir -p release-artifacts
           cp "${{ matrix.bin }}" "release-artifacts/${{ matrix.artifact }}"
-          if [ "${{ runner.os }}" = "Windows" ] && [ -f "target/${{ matrix.target }}/release/WebView2Loader.dll" ]; then
-            cp "target/${{ matrix.target }}/release/WebView2Loader.dll" release-artifacts/WebView2Loader.dll
+
+      - name: Build release runtime binary (webview)
+        run: cargo build --release --locked -p prism-cli --features webview --target ${{ matrix.target }}
+
+      - name: Stage webview release artifact
+        shell: bash
+        run: |
+          cp "${{ matrix.bin }}" "release-artifacts/${{ matrix.webview_artifact }}"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            loader="target/${{ matrix.target }}/release/WebView2Loader.dll"
+            if [ ! -f "$loader" ]; then
+              loader=$(find "target/${{ matrix.target }}/release/build" -path "*/webview2-com-sys-*/out/x64/WebView2Loader.dll" | head -n 1)
+            fi
+            test -f "$loader"
+            cp "$loader" release-artifacts/WebView2Loader.dll
           fi
 
-      - name: Verify artifact is reproducible input
+      - name: Verify artifacts are reproducible inputs
         shell: bash
         run: |
           test -s "release-artifacts/${{ matrix.artifact }}"
-          sha256sum "release-artifacts/${{ matrix.artifact }}"
+          test -s "release-artifacts/${{ matrix.webview_artifact }}"
+          sha256sum "release-artifacts/${{ matrix.artifact }}" "release-artifacts/${{ matrix.webview_artifact }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

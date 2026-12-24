@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,12 @@ interface PrismPackageJson {
   prism?: {
     repository?: string;
     binaryVersion?: string;
+  };
+}
+
+interface PrismAppConfig {
+  frontend?: {
+    mode?: string;
   };
 }
 
@@ -24,33 +31,85 @@ const __dirname: string = path.dirname(fileURLToPath(import.meta.url));
 const pkgPath: string = path.resolve(__dirname, "..", "package.json");
 const pkg: PrismPackageJson = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 
-const ARTIFACT_MAP: Record<string, string> = {
-  "win32-x64": "prism-win-x64.exe",
-  "darwin-arm64": "prism-macos-arm64",
-  "darwin-x64": "prism-macos-x64",
-  "linux-x64": "prism-linux-x64",
+const ARTIFACT_MAP: Record<string, { native: string; webview: string }> = {
+  "win32-x64": {
+    native: "prism-win-x64.exe",
+    webview: "prism-webview-win-x64.exe",
+  },
+  "darwin-arm64": {
+    native: "prism-macos-arm64",
+    webview: "prism-webview-macos-arm64",
+  },
+  "darwin-x64": {
+    native: "prism-macos-x64",
+    webview: "prism-webview-macos-x64",
+  },
+  "linux-x64": {
+    native: "prism-linux-x64",
+    webview: "prism-webview-linux-x64",
+  },
 };
 
-function getArtifactName(): string {
+const FLAGS_WITH_VALUE = new Set(["--target", "--runtime", "--out"]);
+const COMMANDS_WITH_DIR = new Set(["run", "dev", "build"]);
+const NON_APP_COMMANDS = new Set(["-h", "--help", "help", "init", "clean", "test"]);
+
+function getArtifacts(): { native: string; webview: string } {
   const key = `${process.platform}-${process.arch}`;
-  const artifact = ARTIFACT_MAP[key];
-  if (!artifact) {
+  const artifacts = ARTIFACT_MAP[key];
+  if (!artifacts) {
     console.error(`Prism does not have a prebuilt binary for ${key} yet.`);
     console.error(`Supported targets: ${Object.keys(ARTIFACT_MAP).join(", ")}`);
     process.exit(1);
   }
-  return artifact;
+  return artifacts;
 }
 
-function getCachePath(version: string, artifact: string): string {
+function getCacheDir(version: string): string {
   const baseDir =
     process.platform === "win32"
       ? process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local")
       : process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
-  return path.join(baseDir, "prism", `v${version}`, artifact);
+  return path.join(baseDir, "prism", `v${version}`);
 }
 
-function findLocalWorkspaceBinary(): string | null {
+function cachedBinaryName(isWebview: boolean): string {
+  const ext = process.platform === "win32" ? ".exe" : "";
+  return isWebview ? `prism-webview${ext}` : `prism-native${ext}`;
+}
+
+function resolveTargetAppDir(argv: string[]): string | null {
+  const first = argv[0];
+  if (!first) return process.cwd();
+  if (NON_APP_COMMANDS.has(first)) return null;
+
+  const rest = COMMANDS_WITH_DIR.has(first) ? argv.slice(1) : argv;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (FLAGS_WITH_VALUE.has(arg)) {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) continue;
+    return path.resolve(arg);
+  }
+  return process.cwd();
+}
+
+function detectWebviewMode(argv: string[]): boolean {
+  const appDir = resolveTargetAppDir(argv);
+  if (!appDir) return false;
+  const configPath = path.join(appDir, "prism.config.json");
+  if (!fs.existsSync(configPath)) return false;
+  try {
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as PrismAppConfig;
+    return config.frontend?.mode?.toLowerCase() === "webview";
+  } catch {
+    return false;
+  }
+}
+
+function findLocalWorkspaceBinary(isWebview: boolean): string | null {
   if (process.env.PRISM_BIN && fs.existsSync(process.env.PRISM_BIN)) {
     return process.env.PRISM_BIN;
   }
@@ -67,25 +126,114 @@ function findLocalWorkspaceBinary(): string | null {
 
   for (const repoRoot of roots) {
     if (!fs.existsSync(path.join(repoRoot, "Cargo.toml"))) continue;
-    for (const profile of ["release", "debug"]) {
-      const candidate = path.join(repoRoot, "target", profile, exe);
-      if (fs.existsSync(candidate)) {
-        return candidate;
-      }
+    const candidates = isWebview
+      ? [
+          path.join(repoRoot, "target", "webview", "release", exe),
+          path.join(repoRoot, "target", "webview", "debug", exe),
+          path.join(repoRoot, "target", "release", exe),
+          path.join(repoRoot, "target", "debug", exe),
+        ]
+      : [
+          path.join(repoRoot, "target", "release", exe),
+          path.join(repoRoot, "target", "debug", exe),
+        ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) return candidate;
     }
   }
   return null;
 }
 
-async function ensureBinary(): Promise<string> {
-  const local = findLocalWorkspaceBinary();
+function parseChecksums(text: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const match = line.match(/^([a-fA-F0-9]{64})\s+\*?(.+)$/);
+    if (!match) continue;
+    const hash = match[1].toLowerCase();
+    const name = path.basename(match[2].trim());
+    map.set(name, hash);
+  }
+  return map;
+}
+
+function sha256Hex(bytes: Uint8Array): string {
+  return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+async function resolveReleaseAndChecksums(
+  repo: string,
+  version: string
+): Promise<{ releaseBase: string; checksums: Map<string, string> }> {
+  const versionBase = `https://github.com/${repo}/releases/download/v${version}`;
+  const res = await fetch(`${versionBase}/SHA256SUMS`, { redirect: "follow" });
+  if (res.ok) {
+    return { releaseBase: versionBase, checksums: parseChecksums(await res.text()) };
+  }
+  if (res.status !== 404) {
+    return { releaseBase: versionBase, checksums: new Map() };
+  }
+  const latestBase = `https://github.com/${repo}/releases/latest/download`;
+  const latestRes = await fetch(`${latestBase}/SHA256SUMS`, { redirect: "follow" });
+  return {
+    releaseBase: latestBase,
+    checksums: latestRes.ok ? parseChecksums(await latestRes.text()) : new Map(),
+  };
+}
+
+async function downloadAsset(
+  releaseBase: string,
+  artifact: string,
+  destination: string,
+  checksums: Map<string, string>,
+  optional = false
+): Promise<void> {
+  const url = `${releaseBase}/${artifact}`;
+  const res = await fetch(url, { redirect: "follow" });
+  if (!res.ok) {
+    if (optional) return;
+    console.error(`[prism] Failed to download ${artifact} (HTTP ${res.status})`);
+    process.exit(1);
+  }
+
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const expected = checksums.get(artifact);
+  if (expected) {
+    const actual = sha256Hex(bytes);
+    if (actual !== expected) {
+      console.error(
+        `[prism] SHA-256 verification failed for ${artifact} (expected ${expected}, got ${actual})`
+      );
+      process.exit(1);
+    }
+  } else if (checksums.size > 0 && !optional) {
+    console.error(`[prism] Missing SHA-256 entry for ${artifact} in SHA256SUMS`);
+    process.exit(1);
+  }
+
+  const tmpPath = `${destination}.tmp-${process.pid}`;
+  fs.writeFileSync(tmpPath, bytes);
+  if (process.platform !== "win32") {
+    fs.chmodSync(tmpPath, 0o755);
+  }
+  fs.renameSync(tmpPath, destination);
+}
+
+async function ensureBinary(argv: string[]): Promise<string> {
+  const isWebview = detectWebviewMode(argv);
+  const local = findLocalWorkspaceBinary(isWebview);
   if (local) return local;
 
-  const artifact = getArtifactName();
+  const artifacts = getArtifacts();
+  const artifact = isWebview ? artifacts.webview : artifacts.native;
   const version = pkg.prism?.binaryVersion || pkg.version;
-  const cachePath = getCachePath(version, artifact);
+  const cacheDir = getCacheDir(version);
+  const cachePath = path.join(cacheDir, cachedBinaryName(isWebview));
+  const loaderPath = path.join(cacheDir, "WebView2Loader.dll");
+  const needLoader = isWebview && process.platform === "win32" && !fs.existsSync(loaderPath);
 
-  if (fs.existsSync(cachePath)) {
+  if (fs.existsSync(cachePath) && !needLoader) {
     return cachePath;
   }
 
@@ -97,52 +245,26 @@ async function ensureBinary(): Promise<string> {
     process.exit(1);
   }
 
-  console.log(`[prism] Downloading ${artifact} (v${version})...`);
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const { releaseBase, checksums } = await resolveReleaseAndChecksums(repo, version);
 
-  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-  await downloadAsset(repo, version, artifact, cachePath);
+  if (!fs.existsSync(cachePath)) {
+    const modeLabel = isWebview ? "webview" : "native";
+    console.log(`[prism] Downloading ${artifact} (${modeLabel}, v${version})...`);
+    await downloadAsset(releaseBase, artifact, cachePath, checksums);
+  }
 
-  if (process.platform === "win32") {
-    const loaderPath = path.join(path.dirname(cachePath), "WebView2Loader.dll");
-    if (!fs.existsSync(loaderPath)) {
-      await downloadAsset(repo, version, "WebView2Loader.dll", loaderPath, true);
-    }
+  if (needLoader) {
+    await downloadAsset(releaseBase, "WebView2Loader.dll", loaderPath, checksums);
   }
 
   return cachePath;
 }
 
-async function downloadAsset(
-  repo: string,
-  version: string,
-  artifact: string,
-  destination: string,
-  optional = false
-): Promise<void> {
-  const versionUrl = `https://github.com/${repo}/releases/download/v${version}/${artifact}`;
-  const latestUrl = `https://github.com/${repo}/releases/latest/download/${artifact}`;
-  let res = await fetch(versionUrl, { redirect: "follow" });
-  if (res.status === 404) {
-    res = await fetch(latestUrl, { redirect: "follow" });
-  }
-  if (!res.ok) {
-    if (optional) return;
-    console.error(`[prism] Failed to download ${artifact} (HTTP ${res.status})`);
-    process.exit(1);
-  }
-
-  const bytes = Buffer.from(await res.arrayBuffer());
-  const tmpPath = `${destination}.tmp-${process.pid}`;
-  fs.writeFileSync(tmpPath, bytes);
-  if (process.platform !== "win32") {
-    fs.chmodSync(tmpPath, 0o755);
-  }
-  fs.renameSync(tmpPath, destination);
-}
-
 async function main(): Promise<void> {
-  const binPath = await ensureBinary();
-  const result = spawnSync(binPath, process.argv.slice(2), { stdio: "inherit" });
+  const argv = process.argv.slice(2);
+  const binPath = await ensureBinary(argv);
+  const result = spawnSync(binPath, argv, { stdio: "inherit" });
   if (result.error) {
     console.error(`[prism] Failed to execute ${binPath}: ${result.error.message}`);
     process.exit(1);

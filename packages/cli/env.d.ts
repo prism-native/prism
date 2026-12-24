@@ -3,6 +3,17 @@
 // Zero-dependency Node.js 22+ ambient declarations for `@prism-native/cli`
 // so editor type-checking works cleanly without requiring `@types/node`.
 
+declare module "node:crypto" {
+  const crypto: {
+    createHash(algorithm: string): {
+      update(data: Uint8Array | string): {
+        digest(encoding: "hex"): string;
+      };
+    };
+  };
+  export default crypto;
+}
+
 declare module "node:fs" {
   const fs: {
     existsSync(path: string): boolean;
@@ -24,6 +35,7 @@ declare module "node:os" {
 
 declare module "node:path" {
   const path: {
+    basename(p: string): string;
     dirname(p: string): string;
     resolve(...paths: string[]): string;
     join(...paths: string[]): string;
@@ -90,4 +102,5 @@ declare function fetch(
   readonly ok: boolean;
   readonly status: number;
   arrayBuffer(): Promise<ArrayBuffer>;
+  text(): Promise<string>;
 }>;
