@@ -7,5 +7,6 @@ pub mod project;
 pub mod release;
 pub mod run;
 pub mod setup;
+pub mod sign;
 pub mod test;
 pub mod upgrade;

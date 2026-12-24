@@ -66,6 +66,33 @@ prism release my-app --version 2.0.0
 Use `--tag` for workflows that trigger from Git tags. Pulse Studio's workflow is
 branch-driven, so it uses the default mode without `--tag`.
 
+## `prism sign <file> [options]`
+
+Signs a Windows executable or installer with Authenticode using a `.pfx` certificate,
+adds an RFC 3161 timestamp, and verifies the result.
+
+```powershell
+$env:PRISM_SIGNING_PASSWORD = "your-pfx-password"
+prism sign dist\pulse-studio.exe --certificate pulse-code-signing.pfx
+```
+
+The password is read from `PRISM_SIGNING_PASSWORD` by default and is never written to
+the command line. Install the Windows SDK and ensure `signtool.exe` is on `PATH`.
+
+To create a self-signed certificate once and print the GitHub Actions PFX secret:
+
+```powershell
+$env:PRISM_SIGNING_PASSWORD = "choose-a-long-password"
+prism sign --create-certificate `
+  --certificate pulse-code-signing.pfx `
+  --subject "CN=Prism Pulse Studio" `
+  --print-secret
+```
+
+Store the printed `PULSE_CODESIGN_PFX_BASE64` and
+`PRISM_SIGNING_PASSWORD` as GitHub repository secrets. Keep the generated `.pfx`
+file private and reuse the same certificate for future releases.
+
 ## `prism dev [dir]`
 Runs the app in `[dir]` with **recursive live hot-reload** and the **in-window GPU error overlay**. Transpiles `.ts`/`.tsx` natively via OXC on every save.
 

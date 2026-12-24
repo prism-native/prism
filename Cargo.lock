@@ -3887,6 +3887,7 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 name = "prism-cli"
 version = "0.2.4"
 dependencies = [
+ "base64 0.22.1",
  "prism-core",
  "prism-js",
  "prism-runtime",

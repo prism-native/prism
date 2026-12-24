@@ -19,6 +19,7 @@ USAGE:
   prism doctor [dir] [--fix]          Check and repair Prism app alignment
   prism upgrade [options]            Download and install the latest Prism runtime release
   prism release [dir] [options]      Bump, commit, and publish an app release
+  prism sign <file> [options]         Sign a Windows executable with Authenticode
   prism build [dir] [options]        Package a standalone distributable app bundle
   prism clean [dir]                  Remove generated build, package, and docs outputs
   prism test [dir|file]              Run headless UI layout & interaction tests
@@ -42,6 +43,16 @@ RELEASE OPTIONS:
   --bump <patch|minor|major>         Bump the app version (default: patch)
   --version <x.y.z>                  Set an exact app version
   --tag                              Also create and push a v<version> Git tag
+
+SIGN OPTIONS:
+  --certificate <file.pfx>           Authenticode PFX certificate
+  --create-certificate               Create a self-signed PFX instead of signing
+  --subject <name>                   Certificate subject (with --create-certificate)
+  --print-secret                     Print the Base64 GitHub secret value
+  --secret-name <name>               Secret name for --print-secret
+  --password-env <name>              Environment variable containing the PFX password
+  --timestamp-url <url>              RFC 3161 timestamp server
+  --no-verify                        Skip post-signature verification
 
 BUILD OPTIONS:
   --single-file                      Embed config + script into one self-contained executable
@@ -84,6 +95,7 @@ fn main() {
         Some("doctor") => commands::doctor::execute(&args[1..]),
         Some("upgrade") => commands::upgrade::execute(&args[1..]),
         Some("release") => commands::release::execute(&args[1..]),
+        Some("sign") => commands::sign::execute(&args[1..]),
         Some("build") => commands::build::execute(&args[1..]),
         Some("clean") => commands::clean::execute(args.get(1).map(PathBuf::from)),
         Some("test") => commands::test::execute(args.get(1).map(PathBuf::from)),
