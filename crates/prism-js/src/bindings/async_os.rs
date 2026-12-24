@@ -20,7 +20,11 @@ fn storage_file_path(app_id: &str) -> PathBuf {
         })
         .collect();
     let dir_name = dir_name.trim_matches('-');
-    let dir_name = if dir_name.is_empty() { "default" } else { dir_name };
+    let dir_name = if dir_name.is_empty() {
+        "default"
+    } else {
+        dir_name
+    };
     app_data_dir()
         .join("Prism")
         .join(dir_name)

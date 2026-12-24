@@ -32,11 +32,14 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 Ok(handle) => {
                     std::thread::spawn(move || {
                         handle.wait_for_action(|action| {
-                            queue.lock().unwrap().push_notification_event(NotificationEvent {
-                                title,
-                                body,
-                                action: action.to_string(),
-                            });
+                            queue
+                                .lock()
+                                .unwrap()
+                                .push_notification_event(NotificationEvent {
+                                    title,
+                                    body,
+                                    action: action.to_string(),
+                                });
                         });
                     });
                     true

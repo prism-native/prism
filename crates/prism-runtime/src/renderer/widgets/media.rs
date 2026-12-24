@@ -315,7 +315,14 @@ pub(super) fn emit_canvas(
                     .as_deref()
                     .and_then(Color::from_hex)
                     .unwrap_or(item.text_color);
-                let buf = shape_text(font_system, text, fs, lh, (w - tx * scale).max(20.0), lh * 2.0);
+                let buf = shape_text(
+                    font_system,
+                    text,
+                    fs,
+                    lh,
+                    (w - tx * scale).max(20.0),
+                    lh * 2.0,
+                );
                 scene.texts.push(ShapedText {
                     buffer: buf,
                     left: x + tx * scale,

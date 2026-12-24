@@ -91,7 +91,10 @@ fn collect_frontend_assets(
     walk_files(
         cur_dir,
         |path| {
-            let name = path.file_name().and_then(|value| value.to_str()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or_default();
             name.ends_with("-windows")
                 || name.ends_with("-linux")
                 || name.ends_with(".app")
@@ -348,7 +351,9 @@ fn run_frontend_build(app_dir: &Path, config: &PrismConfig) -> Result<(), String
 }
 
 fn runtime_bin_is_current_exe(runtime: &Path) -> bool {
-    std::env::current_exe().map(|p| p == runtime).unwrap_or(false)
+    std::env::current_exe()
+        .map(|p| p == runtime)
+        .unwrap_or(false)
 }
 
 pub(crate) fn copy_webview_loader(
@@ -446,12 +451,20 @@ fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
         src_dir,
         dst_dir,
         |path| {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            matches!(name, "dist" | "target" | "node_modules" | ".git" | ".DS_Store")
-                || name.ends_with(".WebView2")
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            matches!(
+                name,
+                "dist" | "target" | "node_modules" | ".git" | ".DS_Store"
+            ) || name.ends_with(".WebView2")
         },
         |path| {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
             name.ends_with(".exe") || name.ends_with(".dll") || name == ".DS_Store"
         },
     )
@@ -655,7 +668,9 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     } else {
         runtime_src
     };
-    let runtime_mb = std::fs::metadata(&runtime_src).map(|m| m.len() >> 20).unwrap_or(0);
+    let runtime_mb = std::fs::metadata(&runtime_src)
+        .map(|m| m.len() >> 20)
+        .unwrap_or(0);
     if cfg!(debug_assertions) && runtime_bin_is_current_exe(&runtime_src) || runtime_mb > 100 {
         eprintln!(
             "warning: bundling a {runtime_mb} MB debug runtime. For a small build use the release runtime:\n  cargo build --release -p prism-cli\n  target\\release\\prism build <app> --single-file"

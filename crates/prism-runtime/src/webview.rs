@@ -67,21 +67,21 @@ pub(crate) fn create_webview(
     state: &Arc<Mutex<SharedState>>,
     window: &Window,
 ) -> Option<WebViewHandle> {
-    use std::borrow::Cow;
     use prism_js::{apply_webview_storage_message, webview_storage_snapshot};
+    use std::borrow::Cow;
     use wry::WebViewBuilder;
     use wry::http::Response;
 
     let frontend = &app_config.config.frontend;
-    let packaged_frontend_root =
-        if !app_config.hot_reload && app_config.frontend_assets.is_empty() {
-            app_config
-                .app_dir
-                .as_ref()
-                .map(|dir| dir.join(&frontend.build_dir))
-        } else {
-            None
-        };
+    let packaged_frontend_root = if !app_config.hot_reload && app_config.frontend_assets.is_empty()
+    {
+        app_config
+            .app_dir
+            .as_ref()
+            .map(|dir| dir.join(&frontend.build_dir))
+    } else {
+        None
+    };
     let url = embedded_frontend_url(app_config)
         .or_else(|| {
             packaged_frontend_root

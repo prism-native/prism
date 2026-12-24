@@ -50,7 +50,10 @@ pub(crate) fn encode_bytes(bytes: &[u8]) -> String {
 
 pub(crate) fn decode_bytes(s: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
-    let cleaned: String = s.chars().filter(|c| !matches!(c, ' ' | '\n' | '\r')).collect();
+    let cleaned: String = s
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '\n' | '\r'))
+        .collect();
     base64::engine::general_purpose::STANDARD
         .decode(cleaned)
         .map_err(|e| format!("Invalid base64: {e}"))

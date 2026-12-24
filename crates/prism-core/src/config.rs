@@ -160,7 +160,10 @@ impl PrismConfig {
         let cfg: Self =
             serde_json::from_str(&raw).map_err(|e| format!("Invalid {}: {e}", path.display()))?;
         if cfg.app_id.trim().is_empty() {
-            return Err(format!("Invalid {}: `appId` must not be empty", path.display()));
+            return Err(format!(
+                "Invalid {}: `appId` must not be empty",
+                path.display()
+            ));
         }
         Ok(cfg)
     }

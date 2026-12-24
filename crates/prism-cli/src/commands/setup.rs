@@ -30,9 +30,7 @@ fn title_case_slug(raw: &str) -> String {
 }
 
 fn has_dep(pkg: &Value, name: &str) -> bool {
-    pkg.get("dependencies")
-        .and_then(|d| d.get(name))
-        .is_some()
+    pkg.get("dependencies").and_then(|d| d.get(name)).is_some()
         || pkg
             .get("devDependencies")
             .and_then(|d| d.get(name))
@@ -293,7 +291,10 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     println!("Next steps:");
     println!("  1. Start your frontend dev server (e.g. `npm run dev`)");
     println!("  2. Run Prism:  prism dev {}", app_dir.display());
-    println!("  3. Build app:  prism build {} --single-file --installer", app_dir.display());
+    println!(
+        "  3. Build app:  prism build {} --single-file --installer",
+        app_dir.display()
+    );
     println!();
     println!("Tip: set `frontend.devtools` to `false` in prism.config.json before shipping.");
     Ok(())

@@ -132,12 +132,19 @@ impl UiTree {
         let Some(child_taffy) = self.nodes.get(&child_id).map(|n| n.taffy_node) else {
             return;
         };
-        let Some(parent) = self.nodes.get_mut(&parent_id) else {
+        let Some(parent_taffy) = self.nodes.get(&parent_id).map(|n| n.taffy_node) else {
             return;
         };
-        if !parent.children.contains(&child_id) {
+        let should_append = self
+            .nodes
+            .get(&parent_id)
+            .map(|parent| !parent.children.contains(&child_id))
+            .unwrap_or(false);
+        if should_append {
+            let parent = self.nodes.get_mut(&parent_id).expect("parent exists");
             parent.children.push(child_id);
-            let _ = self.taffy.add_child(parent.taffy_node, child_taffy);
+            let _ = self.taffy.add_child(parent_taffy, child_taffy);
+            self.sync_taffy_style(child_id);
             self.dirty = true;
         }
     }
@@ -146,12 +153,18 @@ impl UiTree {
         let Some(child_taffy) = self.nodes.get(&child_id).map(|n| n.taffy_node) else {
             return;
         };
-        let Some(parent) = self.nodes.get_mut(&parent_id) else {
+        let Some(parent_taffy) = self.nodes.get(&parent_id).map(|n| n.taffy_node) else {
             return;
         };
-        if let Some(pos) = parent.children.iter().position(|&c| c == child_id) {
+        let position = self
+            .nodes
+            .get(&parent_id)
+            .and_then(|parent| parent.children.iter().position(|&c| c == child_id));
+        if let Some(pos) = position {
+            let parent = self.nodes.get_mut(&parent_id).expect("parent exists");
             parent.children.remove(pos);
-            let _ = self.taffy.remove_child(parent.taffy_node, child_taffy);
+            let _ = self.taffy.remove_child(parent_taffy, child_taffy);
+            self.sync_taffy_style(child_id);
             self.dirty = true;
         }
     }
@@ -260,10 +273,27 @@ impl UiTree {
     pub fn update_style(&mut self, id: ElementId, patch: NodeStyle) {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.style.merge_from(patch);
-            let taffy_style = node.style.to_taffy_style();
-            let _ = self.taffy.set_style(node.taffy_node, taffy_style);
             self.dirty = true;
         }
+        self.sync_taffy_style(id);
+    }
+
+    /// Scroll content must keep its natural main-axis size. Taffy's default
+    /// flex-shrink of 1 otherwise compresses rows to the viewport, leaving no
+    /// overflow for the native scroll model to consume.
+    fn sync_taffy_style(&mut self, id: ElementId) {
+        let Some(node) = self.nodes.get(&id) else {
+            return;
+        };
+        let mut style = node.style.to_taffy_style();
+        let is_scroll_child = self
+            .nodes
+            .values()
+            .any(|parent| parent.kind == NodeKind::Scroll && parent.children.contains(&id));
+        if is_scroll_child {
+            style.flex_shrink = 0.0;
+        }
+        let _ = self.taffy.set_style(node.taffy_node, style);
     }
 
     pub fn set_clickable(&mut self, id: ElementId, clickable: bool) {
@@ -344,5 +374,57 @@ impl UiTree {
 
     pub fn is_dirty(&self) -> bool {
         self.dirty
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::style::{DimensionValue, NodeStyle};
+
+    #[test]
+    fn scroll_content_keeps_natural_height() {
+        let mut tree = UiTree::new();
+        let root = tree.create_node(
+            NodeKind::Box,
+            NodeStyle {
+                width: Some(DimensionValue::Px(200.0)),
+                height: Some(DimensionValue::Px(100.0)),
+                ..Default::default()
+            },
+            None,
+        );
+        let scroll = tree.create_node(
+            NodeKind::Scroll,
+            NodeStyle {
+                width: Some(DimensionValue::Px(200.0)),
+                height: Some(DimensionValue::Px(100.0)),
+                ..Default::default()
+            },
+            None,
+        );
+        tree.append_child(root, scroll);
+        for _ in 0..5 {
+            let row = tree.create_node(
+                NodeKind::Text,
+                NodeStyle {
+                    width: Some(DimensionValue::Px(180.0)),
+                    height: Some(DimensionValue::Px(40.0)),
+                    ..Default::default()
+                },
+                Some("row".to_string()),
+            );
+            tree.append_child(scroll, row);
+        }
+        tree.set_root(root);
+        tree.compute_layout(200.0, 100.0);
+
+        let item = tree
+            .paint_items()
+            .iter()
+            .find(|item| item.id == scroll)
+            .expect("scroll item should be painted");
+        assert!(item.content_height > item.height);
+        assert!(tree.scroll_at(10.0, 50.0, -20.0));
     }
 }

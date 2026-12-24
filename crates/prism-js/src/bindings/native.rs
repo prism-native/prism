@@ -693,60 +693,56 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     {
         let s = Arc::clone(state);
-        bind!(
-            ctx,
-            "__prism_shell_trash",
-            move |path: String| -> bool {
-                if !s.lock().unwrap().permissions.shell {
-                    return false;
-                }
-                let target = std::path::Path::new(&path);
-                if !target.exists() {
-                    return false;
-                }
-                #[cfg(target_os = "windows")]
-                {
-                    let escaped = path.replace('\'', "''");
-                    let ps = if target.is_dir() {
-                        format!(
-                            "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
-                        )
-                    } else {
-                        format!(
-                            "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
-                        )
-                    };
-                    super::no_window_command("powershell")
-                        .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
-                        .status()
-                        .map(|st| st.success())
-                        .unwrap_or(false)
-                }
-                #[cfg(target_os = "macos")]
-                {
-                    let Some(home) = std::env::var_os("HOME") else {
-                        return false;
-                    };
-                    let Some(name) = target.file_name() else {
-                        return false;
-                    };
-                    let trash_dest = PathBuf::from(home).join(".Trash").join(name);
-                    std::fs::rename(target, trash_dest).is_ok()
-                }
-                #[cfg(all(unix, not(target_os = "macos")))]
-                {
-                    let Some(home) = std::env::var_os("HOME") else {
-                        return false;
-                    };
-                    let Some(name) = target.file_name() else {
-                        return false;
-                    };
-                    let trash_dir = PathBuf::from(home).join(".local/share/Trash/files");
-                    let _ = std::fs::create_dir_all(&trash_dir);
-                    std::fs::rename(target, trash_dir.join(name)).is_ok()
-                }
+        bind!(ctx, "__prism_shell_trash", move |path: String| -> bool {
+            if !s.lock().unwrap().permissions.shell {
+                return false;
             }
-        );
+            let target = std::path::Path::new(&path);
+            if !target.exists() {
+                return false;
+            }
+            #[cfg(target_os = "windows")]
+            {
+                let escaped = path.replace('\'', "''");
+                let ps = if target.is_dir() {
+                    format!(
+                        "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
+                    )
+                } else {
+                    format!(
+                        "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
+                    )
+                };
+                super::no_window_command("powershell")
+                    .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+                    .status()
+                    .map(|st| st.success())
+                    .unwrap_or(false)
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let Some(home) = std::env::var_os("HOME") else {
+                    return false;
+                };
+                let Some(name) = target.file_name() else {
+                    return false;
+                };
+                let trash_dest = PathBuf::from(home).join(".Trash").join(name);
+                std::fs::rename(target, trash_dest).is_ok()
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                let Some(home) = std::env::var_os("HOME") else {
+                    return false;
+                };
+                let Some(name) = target.file_name() else {
+                    return false;
+                };
+                let trash_dir = PathBuf::from(home).join(".local/share/Trash/files");
+                let _ = std::fs::create_dir_all(&trash_dir);
+                std::fs::rename(target, trash_dir.join(name)).is_ok()
+            }
+        });
     }
 
     {

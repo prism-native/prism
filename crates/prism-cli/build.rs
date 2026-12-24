@@ -15,14 +15,25 @@ fn write_default_icon(path: &std::path::Path) -> std::io::Result<()> {
     ico.extend_from_slice(&40u32.to_le_bytes());
     ico.extend_from_slice(&size.to_le_bytes());
     ico.extend_from_slice(&(size * 2).to_le_bytes());
-    ico.extend_from_slice(&[1, 0, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    ico.extend_from_slice(&[
+        1, 0, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
     for y in (0..size).rev() {
         for x in 0..size {
             let dx = (x as i32 - 7).abs();
             let dy = (y as i32 - 7).abs();
             let inside = dx + dy <= 6;
-            let boost = if inside { ((6 - dx - dy) * 14) as u8 } else { 0 };
-            ico.extend_from_slice(&[241, 102u8.saturating_add(boost), 99u8.saturating_add(boost), if inside { 255 } else { 0 }]);
+            let boost = if inside {
+                ((6 - dx - dy) * 14) as u8
+            } else {
+                0
+            };
+            ico.extend_from_slice(&[
+                241,
+                102u8.saturating_add(boost),
+                99u8.saturating_add(boost),
+                if inside { 255 } else { 0 },
+            ]);
         }
     }
     ico.extend(std::iter::repeat_n(0u8, mask_bytes as usize));

@@ -178,8 +178,13 @@ pub fn generate_windows_installer(
         .map_err(|e| format!("Failed to write {}: {e}", nsi_path_file.display()))?;
 
     let Some(makensis) = find_makensis() else {
-        println!("Generated native Windows NSIS script: {}", nsi_path_file.display());
-        println!("Install NSIS to compile it into a setup .exe: winget install NSIS.NSIS (or `choco install nsis` / `scoop install nsis`)");
+        println!(
+            "Generated native Windows NSIS script: {}",
+            nsi_path_file.display()
+        );
+        println!(
+            "Install NSIS to compile it into a setup .exe: winget install NSIS.NSIS (or `choco install nsis` / `scoop install nsis`)"
+        );
         return Ok(());
     };
 

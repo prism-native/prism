@@ -30,7 +30,10 @@ pub(crate) fn apply_window_action(window: &Window, action: WindowAction) {
             window.set_outer_position(LogicalPosition::new(x, y));
         }
         WindowAction::Center => {
-            if let Some(mon) = window.current_monitor().or_else(|| window.primary_monitor()) {
+            if let Some(mon) = window
+                .current_monitor()
+                .or_else(|| window.primary_monitor())
+            {
                 let m_pos = mon.position();
                 let m_size = mon.size();
                 let w_size = window.outer_size();

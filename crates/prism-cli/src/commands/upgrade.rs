@@ -85,15 +85,16 @@ fn download_verified(
             ));
         }
     } else if !checksums.is_empty() {
-        return Err(format!("Missing SHA-256 entry for {artifact} in SHA256SUMS"));
+        return Err(format!(
+            "Missing SHA-256 entry for {artifact} in SHA256SUMS"
+        ));
     }
     Ok(bytes)
 }
 
 fn replace_binary(dest: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = dest.with_extension("prism-new");
-    std::fs::write(&tmp, bytes)
-        .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
+    std::fs::write(&tmp, bytes).map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -138,7 +139,10 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let current_exe = std::env::current_exe()
         .map_err(|e| format!("Failed to locate current prism binary: {e}"))?;
     if !force && crate::runtime_select::find_workspace_root().is_some() {
-        println!("You are running a local Prism workspace build ({}).", current_exe.display());
+        println!(
+            "You are running a local Prism workspace build ({}).",
+            current_exe.display()
+        );
         println!("To upgrade from source:  git pull && cargo build --release -p prism-cli");
         println!("Or re-run with `--force` to download a published GitHub Release binary.");
         return Ok(());
@@ -196,8 +200,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     #[cfg(windows)]
     if include_webview || primary_is_webview || sibling_webview.is_file() {
         let loader_dst = exe_dir.join("WebView2Loader.dll");
-        if let Ok(loader_bytes) =
-            download_verified(&release_base, "WebView2Loader.dll", &checksums)
+        if let Ok(loader_bytes) = download_verified(&release_base, "WebView2Loader.dll", &checksums)
         {
             std::fs::write(&loader_dst, loader_bytes)
                 .map_err(|e| format!("Failed to write {}: {e}", loader_dst.display()))?;

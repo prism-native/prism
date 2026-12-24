@@ -77,7 +77,9 @@ fn main() {
         Some("test") => commands::test::execute(args.get(1).map(PathBuf::from)),
         Some("dev") => {
             let dir = args.get(1).map(PathBuf::from);
-            let target = dir.clone().unwrap_or_else(commands::run::resolve_default_dir);
+            let target = dir
+                .clone()
+                .unwrap_or_else(commands::run::resolve_default_dir);
             if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
                 res
             } else {
@@ -86,7 +88,9 @@ fn main() {
         }
         Some("run") => {
             let dir = args.get(1).map(PathBuf::from);
-            let target = dir.clone().unwrap_or_else(commands::run::resolve_default_dir);
+            let target = dir
+                .clone()
+                .unwrap_or_else(commands::run::resolve_default_dir);
             if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
                 res
             } else {

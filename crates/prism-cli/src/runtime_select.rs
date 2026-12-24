@@ -19,7 +19,11 @@ pub(crate) fn find_workspace_root() -> Option<PathBuf> {
     let mut cur = exe.parent();
     while let Some(dir) = cur {
         if dir.join("Cargo.toml").is_file()
-            && dir.join("crates").join("prism-cli").join("Cargo.toml").is_file()
+            && dir
+                .join("crates")
+                .join("prism-cli")
+                .join("Cargo.toml")
+                .is_file()
         {
             return Some(dir.to_path_buf());
         }
@@ -174,9 +178,7 @@ pub fn maybe_delegate_for_run(app_dir: &Path, args: &[String]) -> Option<Result<
         .status();
     match status {
         Ok(s) if s.success() => Some(Ok(())),
-        Ok(s) => Some(Err(format!(
-            "WebView runtime exited with status {s}"
-        ))),
+        Ok(s) => Some(Err(format!("WebView runtime exited with status {s}"))),
         Err(e) => Some(Err(format!(
             "Failed to launch WebView runtime {}: {e}",
             runtime.display()
