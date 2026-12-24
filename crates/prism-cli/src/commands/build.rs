@@ -270,6 +270,24 @@ pub(crate) fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Copies the runtime to a temp file and packs it with UPX (`--compress`).
+fn compress_runtime(runtime: &Path) -> Result<PathBuf, String> {
+    let tmp = std::env::temp_dir().join(format!("prism-runtime-upx-{}.exe", std::process::id()));
+    std::fs::copy(runtime, &tmp).map_err(|e| format!("Failed to stage runtime: {e}"))?;
+    let mut cmd = std::process::Command::new("upx");
+    cmd.args(["--best", "--lzma", "-q"]).arg(&tmp);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    match cmd.status() {
+        Ok(s) if s.success() => Ok(tmp),
+        Ok(s) => Err(format!("upx failed with {s}")),
+        Err(_) => Err("--compress needs UPX on PATH. Install it: https://upx.github.io (or `scoop install upx` / `choco install upx`).".to_string()),
+    }
+}
+
 fn runtime_bin_is_current_exe(runtime: &Path) -> bool {
     std::env::current_exe().map(|p| p == runtime).unwrap_or(false)
 }
@@ -461,12 +479,16 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let mut out_dir: Option<PathBuf> = None;
     let mut single_file = false;
     let mut with_installer = false;
+    let mut compress = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--single-file" => {
                 single_file = true;
+            }
+            "--compress" => {
+                compress = true;
             }
             "--installer" => {
                 with_installer = true;
@@ -539,6 +561,13 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         ));
     }
 
+    let compressed_tmp;
+    let runtime_src = if compress {
+        compressed_tmp = compress_runtime(&runtime_src)?;
+        compressed_tmp.clone()
+    } else {
+        runtime_src
+    };
     let runtime_mb = std::fs::metadata(&runtime_src).map(|m| m.len() >> 20).unwrap_or(0);
     if cfg!(debug_assertions) && runtime_bin_is_current_exe(&runtime_src) || runtime_mb > 100 {
         eprintln!(

@@ -21,6 +21,7 @@ USAGE:
 
 BUILD OPTIONS:
   --single-file                      Embed config + script into one self-contained executable
+  --compress                         Pack the runtime with UPX (needs `upx` on PATH; ~50% smaller)
   --installer                        Generate platform installer (NSIS / DMG / AppDir + .deb)
   --target <windows|macos|linux>     Target bundle format (defaults to current OS)
   --runtime <path>                   Prebuilt prism runtime binary to bundle (defaults to current exe)
