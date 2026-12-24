@@ -224,8 +224,6 @@ pub(crate) fn build_embedded_app_bundle(
         preload_modules,
         frontend_assets,
         icon_bytes,
-        installer_runtime_bytes: None,
-        installer_assets: HashMap::new(),
     })
 }
 
@@ -630,6 +628,16 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             ));
         }
     }
+    let target_os = match target_os.as_str() {
+        "windows" | "win" => "windows",
+        "macos" | "mac" | "darwin" => "macos",
+        "linux" => "linux",
+        other => {
+            return Err(format!(
+                "Unsupported --target '{other}'. Expected windows, macos, or linux."
+            ));
+        }
+    };
     let is_webview = config.frontend.mode == prism_core::FrontendMode::Webview;
     let runtime_src = crate::runtime_select::resolve_runtime(is_webview, runtime_bin)?;
     if !runtime_src.exists() {
@@ -659,15 +667,11 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     if single_file {
         let bundle = build_embedded_app_bundle(&app_dir, &config)?;
 
-        let out_exe = match target_os.as_str() {
-            "windows" | "win" => out_root.join(format!("{slug}.exe")),
-            "macos" | "mac" | "darwin" => out_root.join(format!("{slug}-macos")),
+        let out_exe = match target_os {
+            "windows" => out_root.join(format!("{slug}.exe")),
+            "macos" => out_root.join(format!("{slug}-macos")),
             "linux" => out_root.join(format!("{slug}-linux")),
-            other => {
-                return Err(format!(
-                    "Unsupported --target '{other}'. Expected windows, macos, or linux."
-                ));
-            }
+            _ => unreachable!("target_os validated"),
         };
 
         write_single_file_executable(&runtime_src, &out_exe, &bundle)?;
@@ -676,7 +680,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             copy_webview_loader(&runtime_src, &out_root)?;
         }
 
-        if matches!(target_os.as_str(), "windows" | "win") {
+        if target_os == "windows" {
             patch_pe_subsystem_gui(&out_exe)?;
             if with_installer {
                 installer::generate_windows_installer(
@@ -702,8 +706,8 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
-    match target_os.as_str() {
-        "windows" | "win" => {
+    match target_os {
+        "windows" => {
             let bundle_dir = out_root.join(format!("{slug}-windows"));
             copy_app_assets(&app_dir, &bundle_dir)?;
             if config.frontend.mode == prism_core::FrontendMode::Webview {
@@ -733,7 +737,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                 )?;
             }
         }
-        "macos" | "mac" | "darwin" => {
+        "macos" => {
             let app_bundle = out_root.join(format!("{}.app", config.name));
             let contents = app_bundle.join("Contents");
             let macos_dir = contents.join("MacOS");

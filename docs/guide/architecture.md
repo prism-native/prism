@@ -1,11 +1,10 @@
 # Architecture
 
-Prism separates platform-agnostic UI logic, JavaScript/TypeScript execution, GPU rendering, CLI packaging, and the standalone Windows installer into five cleanly layered Rust crates with zero circular dependencies.
+Prism separates platform-agnostic UI logic, JavaScript/TypeScript execution, GPU rendering, and CLI packaging into four cleanly layered Rust crates with zero circular dependencies.
 
 ```mermaid
 flowchart TD
-    CLI["prism-cli\ninit • dev • run • build • clean • test\nPRISMAPP single-file + UPX + installers"]
-    INST["prism-installer\nStandalone Windows GUI setup host"]
+    CLI["prism-cli\ninit • dev • run • build • clean • test\nauto native/webview • PRISMAPP • NSIS/UPX"]
     RT["prism-runtime\nwinit multi-window • wgpu 29 SDF, canvas & images\nglyphon 0.11 • muda/tray/hotkeys • optional wry"]
     JS["prism-js\nrquickjs 0.15 • OXC 0.163 • ES module loader\nsdk/*.ts • ureq • ws • rusqlite • crypto"]
     CORE["prism-core (Platform-Agnostic)\nTaffy 0.16 Flexbox • UiTree • Animator\nA11y tree • PluginRegistry • PRISMAPP bundle"]
@@ -13,7 +12,6 @@ flowchart TD
     CLI --> RT
     CLI --> JS
     CLI --> CORE
-    INST --> CORE
     RT --> JS
     RT --> CORE
     JS --> CORE
@@ -42,5 +40,4 @@ Each frame executes in a single `wgpu` render pass:
 | **`prism-core`** | `config`, `style`, `node`, `tree/{mod,focus,text_edit,layout}`, `animation`, `a11y`, `plugin`, `bundle` | Pure Rust UI engine, layout, animations, a11y, plugins, single-file format. |
 | **`prism-js`** | `lib`, `ts`, `module_loader`, `async_state`, `builtin_plugins`, `bindings/{mod,ui,native,fs,async_os,stream_proc,extra_apis,desktop,db,ws,system_os,plugins,test}`, `sdk/{core,signals,ui,jsx,os,test}.ts` | Embedded QuickJS runtime, OXC TypeScript compiler, native ES modules, host bindings, and JS SDK. |
 | **`prism-runtime`** | `app`, `webview` (feature-gated `wry`), `window_ops`, `menu`, `tray`, `hotkeys`, `instance`, `watcher`, `transpile`, `error_overlay`, `input/{mod,pointer,keyboard}`, `renderer/{mod,quad,image,widgets/*}` | Native OS windows, GPU rendering, input, tray/menus/hotkeys, single-instance lock, and recursive hot-reload. |
-| **`prism-cli`** | `main`, `commands/{init,run,build,installer,clean,test}`, `templates/` | Standalone `prism` binary, PE GUI patcher, optional UPX compression, and cross-platform packager. |
-| **`prism-installer`** | `main` | Minimal standalone Windows GUI installer host that extracts and launches embedded `PRISMAPP` apps. |
+| **`prism-cli`** | `main`, `runtime_select`, `commands/{init,run,build,installer,clean,test}`, `templates/` | Standalone `prism` binary, automatic `native`/`webview` runtime selection, PE GUI patcher, optional UPX compression, native NSIS/DMG/AppDir/.deb packager. |

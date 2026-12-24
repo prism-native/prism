@@ -1,5 +1,5 @@
 class Prism < Formula
-  desc "Zero-WebView, GPU-rendered JavaScript desktop runtime"
+  desc "Zero-WebView, GPU-rendered TypeScript application runtime"
   homepage "https://github.com/prism-native/prism"
   version "0.2.3"
   license "MIT"

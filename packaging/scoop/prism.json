@@ -1,6 +1,6 @@
 {
   "version": "0.2.3",
-  "description": "Zero-WebView, GPU-rendered JavaScript desktop runtime",
+  "description": "Zero-WebView, GPU-rendered TypeScript application runtime",
   "homepage": "https://github.com/prism-native/prism",
   "license": "MIT",
   "architecture": {

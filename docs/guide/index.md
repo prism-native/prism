@@ -13,7 +13,7 @@ Prism is a **zero-WebView, GPU-rendered TypeScript desktop runtime** written in 
   <a class="prism-card" href="/guide/architecture">
     <div>
       <div class="prism-card-head"><span class="prism-card-title">Architecture</span><span class="prism-card-badge">Internals</span></div>
-      <p class="prism-card-desc">Explore the 5-crate Rust workspace, retained UI tree, GPU SDF shader pipeline, optional wry WebView module, and OXC + QuickJS bridge.</p>
+      <p class="prism-card-desc">Explore the 4-crate Rust workspace, retained UI tree, GPU SDF shader pipeline, optional wry WebView module, and OXC + QuickJS bridge.</p>
     </div>
     <span class="prism-card-link">Explore architecture →</span>
   </a>

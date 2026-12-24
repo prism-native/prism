@@ -23,8 +23,8 @@ The following roadmap work is already implemented and documented:
 - Streaming background processes (`prism.process.spawn`), multi-monitor enumeration (`prism.screen`), custom bundled fonts (`prism.fonts`), GPU 2D vector canvas (`prism.ui.canvas`), native audio (`prism.audio`), ZIP archives (`prism.archive`), OS CSPRNG + SHA-256 + HMAC-SHA256 + Ed25519 crypto (`prism.crypto`), and network probes (`prism.network`).
 - Typed lifecycle events across native and WebView apps (`prism.events.{on, once, off, emit}`), including app, window, display, network-route, process, deep-link, and second-instance events.
 - Initial single-instance support (`prism.app.onSecondInstance`) with argument forwarding and main-window focus.
-- Generated fallback app/window/tray icons, configurable app icons, console-free Windows PE GUI patching, standalone `prism-installer` Windows setup executable, and optional UPX compression (`--compress`).
-- Clean 5-crate architecture with dead code stripped and `prism-runtime` modularized (`app.rs`, `webview.rs`, `window_ops.rs`).
+- Generated fallback app/window/tray icons, configurable app icons, console-free Windows PE GUI patching, native Win32 NSIS (MUI2) Windows setup installer with LZMA compression, automatic `native`/`webview` runtime selection, automatic WebView frontend build, and optional UPX compression (`--compress`).
+- Clean 4-crate architecture with dead code stripped and `prism-runtime` modularized (`app.rs`, `webview.rs`, `window_ops.rs`).
 - Multi-file showcase example `examples/pulse-studio` (GPU telemetry canvas, SQLite Markdown vault, crypto & network toolbox, headless tests).
 - Stable notification application identity derived from the app name.
 - Cargo-controlled versioning with `npm run version:bump`, package metadata synchronization, public npm configuration, and GitHub Pages documentation deployment.

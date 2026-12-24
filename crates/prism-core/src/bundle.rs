@@ -24,12 +24,6 @@ pub struct EmbeddedAppBundle {
     pub frontend_assets: HashMap<String, Vec<u8>>,
     #[serde(default)]
     pub icon_bytes: Option<Vec<u8>>,
-    /// Runtime payload used only by the standalone Windows installer bootstrapper.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub installer_runtime_bytes: Option<Vec<u8>>,
-    /// Additional files copied by the standalone installer.
-    #[serde(default)]
-    pub installer_assets: HashMap<String, Vec<u8>>,
 }
 
 /// Reads an embedded Prism app bundle appended to the end of an executable, if present.
@@ -60,51 +54,6 @@ pub fn read_embedded_bundle(exe_path: &Path) -> Option<EmbeddedAppBundle> {
     file.read_exact(&mut payload).ok()?;
 
     serde_json::from_slice(&payload).ok()
-}
-
-/// Returns the raw runtime executable bytes of `exe_path` with any trailing `PRISMAPP` bundle stripped.
-pub fn extract_clean_runtime_bytes(exe_path: &Path) -> Result<Vec<u8>, String> {
-    let bytes = std::fs::read(exe_path)
-        .map_err(|e| format!("Failed to read runtime {}: {e}", exe_path.display()))?;
-    let total = bytes.len();
-    let footer_usize = FOOTER_LEN as usize;
-    if total >= footer_usize
-        && &bytes[total - 8..total] == BUNDLE_MAGIC
-        && let Ok(len_arr) = bytes[total - 16..total - 8].try_into()
-    {
-        let payload_len = u64::from_le_bytes(len_arr) as usize;
-        if payload_len > 0 && payload_len + footer_usize <= total {
-            return Ok(bytes[..total - footer_usize - payload_len].to_vec());
-        }
-    }
-    Ok(bytes)
-}
-
-/// Writes a self-contained single-file executable from raw runtime bytes and an `EmbeddedAppBundle`.
-pub fn write_single_file_from_bytes(
-    runtime_bytes: &[u8],
-    out_exe: &Path,
-    bundle: &EmbeddedAppBundle,
-) -> Result<(), String> {
-    let payload = serde_json::to_vec(bundle)
-        .map_err(|e| format!("Failed to serialize embedded app bundle: {e}"))?;
-    if let Some(parent) = out_exe.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
-    }
-    let mut file = File::create(out_exe)
-        .map_err(|e| format!("Failed to create {}: {e}", out_exe.display()))?;
-    file.write_all(runtime_bytes)
-        .map_err(|e| format!("Failed to write runtime bytes: {e}"))?;
-    file.write_all(&payload)
-        .map_err(|e| format!("Failed to write bundle payload: {e}"))?;
-    file.write_all(&(payload.len() as u64).to_le_bytes())
-        .map_err(|e| format!("Failed to write bundle length: {e}"))?;
-    file.write_all(BUNDLE_MAGIC)
-        .map_err(|e| format!("Failed to write bundle magic: {e}"))?;
-    file.flush()
-        .map_err(|e| format!("Failed to flush output binary: {e}"))?;
-    Ok(())
 }
 
 /// Writes a self-contained single-file executable by copying `runtime_bin` and appending `bundle`.
@@ -168,8 +117,6 @@ mod tests {
             preload_modules: Vec::new(),
             frontend_assets: HashMap::new(),
             icon_bytes: None,
-            installer_runtime_bytes: None,
-            installer_assets: HashMap::new(),
         };
 
         write_single_file_executable(&tmp, &out, &bundle).unwrap();

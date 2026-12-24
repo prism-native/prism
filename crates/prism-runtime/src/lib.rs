@@ -12,4 +12,3 @@ mod webview;
 mod window_ops;
 
 pub use app::{PrismAppConfig, run};
-pub use prism_core::PrismConfig;
