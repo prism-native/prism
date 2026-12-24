@@ -270,6 +270,10 @@ pub(crate) fn patch_pe_subsystem_gui(exe_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn runtime_bin_is_current_exe(runtime: &Path) -> bool {
+    std::env::current_exe().map(|p| p == runtime).unwrap_or(false)
+}
+
 pub(crate) fn copy_webview_loader(
     runtime_src: &Path,
     destination_dir: &Path,
@@ -535,6 +539,14 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         ));
     }
 
+    let runtime_mb = std::fs::metadata(&runtime_src).map(|m| m.len() >> 20).unwrap_or(0);
+    if cfg!(debug_assertions) && runtime_bin_is_current_exe(&runtime_src) || runtime_mb > 100 {
+        eprintln!(
+            "warning: bundling a {runtime_mb} MB debug runtime. For a small build use the release runtime:\n  cargo build --release -p prism-cli\n  target\\release\\prism build <app> --single-file"
+        );
+    }
+    let is_webview = config.frontend.mode == prism_core::FrontendMode::Webview;
+
     let slug = slugify(&config.name, "prism-app");
     let out_root = out_dir.unwrap_or_else(|| app_dir.join("dist"));
 
@@ -554,7 +566,9 @@ pub fn execute(args: &[String]) -> Result<(), String> {
 
         write_single_file_executable(&runtime_src, &out_exe, &bundle)?;
 
-        copy_webview_loader(&runtime_src, &out_root)?;
+        if is_webview {
+            copy_webview_loader(&runtime_src, &out_root)?;
+        }
 
         if matches!(target_os.as_str(), "windows" | "win") {
             patch_pe_subsystem_gui(&out_exe)?;
@@ -598,7 +612,9 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             let exe_dst = bundle_dir.join(format!("{slug}.exe"));
             std::fs::copy(&runtime_src, &exe_dst)
                 .map_err(|e| format!("Failed to copy runtime binary: {e}"))?;
-            copy_webview_loader(&runtime_src, &bundle_dir)?;
+            if is_webview {
+                copy_webview_loader(&runtime_src, &bundle_dir)?;
+            }
             patch_pe_subsystem_gui(&exe_dst)?;
             println!("Built Windows bundle: {}", bundle_dir.display());
             println!("Executable: {}", exe_dst.display());
