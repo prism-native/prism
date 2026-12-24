@@ -13,7 +13,8 @@ npx @prism-native/cli dev my-app
 ### Option B — Build from Source (Rust)
 ```powershell
 cargo build --release -p prism-cli
-# Produces target/release/prism.exe (~8 MB)
+# Produces target/release/prism.exe (~11.6 MB, no wry by default)
+# Add --features webview only for frontend.mode = "webview" apps
 ```
 
 ## 2. Scaffold a New App
@@ -87,6 +88,8 @@ ui.mount(
 # Run headless layout, interaction, a11y, and plugin tests
 prism test my-app
 
-# Package a self-contained single-file executable (~8 MB)
-prism build my-app --single-file
+# Package a self-contained single-file executable (~12 MB, or ~5.6 MB with --compress)
+./target/release/prism build my-app --single-file
+# Or pack with UPX (requires `upx` on PATH):
+./target/release/prism build my-app --single-file --compress
 ```

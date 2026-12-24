@@ -6,14 +6,14 @@ All Prism runtime APIs are available on the global `prism` object, plus standard
   <a class="prism-card" href="/api/ui-primitives">
     <div>
       <div class="prism-card-head"><span class="prism-card-title">UI Primitives & Elements</span><span class="prism-card-badge">prism.ui</span></div>
-      <p class="prism-card-desc">All 15 primitives (box, scroll, input, textarea, select, slider, image, etc.), element methods, and prism.h().</p>
+      <p class="prism-card-desc">All 17 primitives (box, scroll, input, textarea, select, slider, image, canvas, etc.), element methods, and prism.h().</p>
     </div>
     <span class="prism-card-link">View UI API →</span>
   </a>
   <a class="prism-card" href="/api/native-os">
     <div>
       <div class="prism-card-head"><span class="prism-card-title">Native OS & Storage</span><span class="prism-card-badge">OS Bridge</span></div>
-      <p class="prism-card-desc">prism.dialog, prism.fs, prism.clipboard, prism.storage, prism.process, prism.window, and prism.app.</p>
+      <p class="prism-card-desc">dialogs, fs, SQLite, tray, keychain, crypto, network, archives, audio, screen, fonts, streaming processes, clipboard, window, and app.</p>
     </div>
     <span class="prism-card-link">View OS API →</span>
   </a>

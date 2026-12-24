@@ -21,6 +21,10 @@ const filePaths: string[] = prism.dialog.openFiles({
   filters: [{ name: "Documents", extensions: ["pdf", "txt"] }],
 });
 const savePath: string | null = prism.dialog.saveFile("Save report");
+const filteredSavePath: string | null = prism.dialog.saveFile({
+  title: "Export Markdown",
+  filters: [{ name: "Markdown", extensions: ["md"] }],
+});
 const folderPath: string | null = prism.dialog.openFolder("Choose workspace");
 prism.dialog.alert("Title", "Native OS message box");
 const accepted = prism.dialog.confirm("Delete file", "Move this file to the trash?");
@@ -151,9 +155,11 @@ prism.fonts.load("./assets/Inter-Regular.ttf");
 const loadedFamilies = prism.fonts.families();
 
 const hash = prism.crypto.sha256("hello");
+const fileHash = prism.crypto.sha256Bytes(b64);
 const mac = prism.crypto.hmacSha256("secret-key", "payload");
 const randomHex = prism.crypto.randomBytes(32);
 const id = prism.crypto.uuid();
+const valid = prism.crypto.verifyEd25519(payload, signatureB64, publicKeyB64);
 
 const online = prism.network.isOnline();
 const lanIp = prism.network.localIp();
@@ -225,18 +231,24 @@ For packaged production releases, keep the app identity and app directory stable
 
 ```ts
 prism.env.os();                   // "windows" | "macos" | "linux"
+prism.env.family();               // "windows" | "unix"
 prism.env.get("PATH");            // string | null
-prism.env.args();                  // process arguments
-prism.env.cwd();                   // current working directory
-prism.env.arch();                  // "x64", "arm64", ...
-prism.env.hostname();              // machine hostname
+prism.env.args();                 // process arguments
+prism.env.cwd();                  // current working directory
+prism.env.arch();                 // "x86_64", "aarch64", ...
+prism.env.hostname();             // machine hostname
+prism.env.locale();               // e.g. "en-US"
+prism.env.cpus();                 // logical CPU core count
 prism.openUrl("https://...");     // launches system default browser
 prism.shell.openPath("/path/to/report.pdf");
 prism.shell.showInFolder("/path/to/report.pdf");
 
 const off = prism.events.on("app-ready", (payload) => console.log(payload));
+prism.events.once("app-activate", () => console.log("Activated once"));
 prism.events.emit("custom-event", { source: "app" });
 off();
+
+prism.app.onSecondInstance((args: string[]) => console.log("Second launch:", args));
 
 // Runtime events: app-ready, app-activate, app-suspend, app-resume, app-quit,
 // second-instance, deep-link, display-changed, network-status, process-exit,

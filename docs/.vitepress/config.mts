@@ -48,6 +48,8 @@ const apiSidebar: DefaultTheme.SidebarItem[] = [
   { text: 'Clipboard', link: '/api/native-os#clipboard-prismclipboard' },
   { text: 'Persistent Storage', link: '/api/native-os#persistent-storage-prismstorage' },
   { text: 'Process Execution', link: '/api/native-os#process-execution-prismprocess-requires-permissionsprocess-true' },
+  { text: 'Streaming Processes & Shell', link: '/api/native-os#streaming-processes-prismprocessspawn-shell-helpers-prismshell' },
+  { text: 'Screen, Fonts, Crypto & Media', link: '/api/native-os#screen-custom-fonts-crypto-network-zip-archive-audio' },
   { text: 'Window, App & Environment', link: '/api/native-os#window-app-environment' },
   { text: 'Async, Fetch & Updater', link: '/api/async-and-http' },
   { text: 'Plugins & Test Harness', link: '/api/plugins-and-test' },
@@ -70,7 +72,7 @@ export default withMermaid(
     title: 'Prism',
     base: process.env.BASE_PATH || '/',
     description:
-      'Zero-WebView, GPU-rendered TypeScript desktop application runtime built in Rust (wgpu + Taffy + QuickJS + OXC).',
+      'Zero-WebView, GPU-rendered TypeScript application runtime built in Rust (wgpu + Taffy + QuickJS + OXC).',
     head: [
       ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
       ['meta', { property: 'og:type', content: 'website' }],

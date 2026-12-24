@@ -48,6 +48,7 @@ el.append(...children)
 el.remove(child)
 el.clear()
 el.onClick(fn)
+el.onContextMenu(fn)
 el.onChange(fn)
 el.onSubmit(fn)
 ```

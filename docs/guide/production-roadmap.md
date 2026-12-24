@@ -17,12 +17,15 @@ throughout the roadmap.
 
 The following roadmap work is already implemented and documented:
 
-- Opt-in WebView frontend mode with React/Vue adapters, Vite integration, production asset embedding, and `devtools: false` by default.
-- Native dialogs with confirmation, multi-file selection, and file filters.
-- Text and image clipboard APIs, persistent storage, file watching with `fs.unwatch()`, notifications, environment inspection, and safe shell helpers.
-- Typed lifecycle events across native and WebView apps, including app, window, display, network-route, process, deep-link, and second-instance events.
-- Initial single-instance support with argument forwarding and main-window focus.
-- Generated fallback app/window/tray icons plus configurable app icons.
+- Opt-in WebView frontend mode (compiled only with `--features webview`, keeping default native builds slim at ~11.6 MB / ~5.6 MB UPX) with React/Vue adapters, Vite integration, production asset embedding, and `devtools: false` by default.
+- Native dialogs with confirmation, multi-file selection, and file filters (`openFile`, `openFiles`, `saveFile`).
+- Text and image clipboard APIs, persistent storage, file watching with `fs.unwatch()`, notifications, extended environment inspection (`family`, `locale`, `cpus`), and safe shell helpers (`openPath`, `showInFolder`, `trash`).
+- Streaming background processes (`prism.process.spawn`), multi-monitor enumeration (`prism.screen`), custom bundled fonts (`prism.fonts`), GPU 2D vector canvas (`prism.ui.canvas`), native audio (`prism.audio`), ZIP archives (`prism.archive`), OS CSPRNG + SHA-256 + HMAC-SHA256 + Ed25519 crypto (`prism.crypto`), and network probes (`prism.network`).
+- Typed lifecycle events across native and WebView apps (`prism.events.{on, once, off, emit}`), including app, window, display, network-route, process, deep-link, and second-instance events.
+- Initial single-instance support (`prism.app.onSecondInstance`) with argument forwarding and main-window focus.
+- Generated fallback app/window/tray icons, configurable app icons, console-free Windows PE GUI patching, standalone `prism-installer` Windows setup executable, and optional UPX compression (`--compress`).
+- Clean 5-crate architecture with dead code stripped and `prism-runtime` modularized (`app.rs`, `webview.rs`, `window_ops.rs`).
+- Multi-file showcase example `examples/pulse-studio` (GPU telemetry canvas, SQLite Markdown vault, crypto & network toolbox, headless tests).
 - Stable notification application identity derived from the app name.
 - Cargo-controlled versioning with `npm run version:bump`, package metadata synchronization, public npm configuration, and GitHub Pages documentation deployment.
 - Vite React complete todo example backed by Prism storage and flattened API documentation navigation.
@@ -87,7 +90,7 @@ macOS, and Linux. It waits for the app-ready marker and fails on startup timeout
 
 ### 4. Streaming processes
 
-Status: not started — the current `prism.process.run()` API is synchronous.
+Status: implemented — `prism.process.spawn()` provides non-blocking background execution with `onStdout`, `onStderr`, `onExit`, `.write()`, `.kill()`, allowlist enforcement, and Windows `CREATE_NO_WINDOW`.
 
 Add:
 
@@ -156,7 +159,7 @@ The remaining lifecycle work is covered by the platform smoke-test phase.
 
 ### 7. Display and monitor APIs
 
-Status: not started — lifecycle display-change events exist, but monitor enumeration and placement APIs do not.
+Status: implemented — `prism.screen.displays()`, `prism.screen.primary()`, and `prism.window.center()` return monitor dimensions, scale factors, positions, and primary status.
 
 Add:
 
@@ -182,7 +185,7 @@ Add:
 
 ### 9. Environment and shell APIs
 
-Status: partial — `openPath()`, `showInFolder()`, and environment inspection are implemented. `trash()`, application lookup, and richer path helpers remain.
+Status: implemented — `openPath()`, `showInFolder()`, `trash()`, and full environment inspection (`os`, `arch`, `family`, `args`, `cwd`, `get`, `hostname`, `locale`, `cpus`) are available.
 
 Add:
 
@@ -199,6 +202,8 @@ controlled platform commands.
 
 ### 10. Custom fonts
 
+Status: implemented — `prism.fonts.load(path)` and `prism.fonts.families()` load custom `.ttf`/`.otf` fonts into `glyphon` and mark the tree dirty.
+
 - Add a renderer font registry.
 - Support `.ttf` and `.otf` loading.
 - Invalidate layout when fonts become available.
@@ -206,6 +211,8 @@ controlled platform commands.
 - Reject unapproved filesystem font access.
 
 ### 11. Canvas and charts
+
+Status: implemented — `prism.ui.canvas` and `el.setCommands()` render hardware-accelerated `rect`, `circle`, `line`, and `text` draw commands on `wgpu`.
 
 Add a retained `prism.ui.canvas` primitive rather than exposing raw GPU commands:
 
@@ -216,6 +223,8 @@ Add a retained `prism.ui.canvas` primitive rather than exposing raw GPU commands
 - chart and sparkline helpers
 
 ### 12. Audio
+
+Status: implemented — `prism.audio.{beep, play, stop}` provide native system alerts and audio playback.
 
 - Add shared audio mixer and playback handles.
 - Support WAV, MP3, and OGG where platform licenses allow.
@@ -254,6 +263,8 @@ Add:
 
 ### 15. Cryptography
 
+Status: implemented — `prism.crypto.{sha256, sha256Bytes, hmacSha256, randomBytes, uuid, verifyEd25519}` use `sha2`, `ed25519-dalek`, and OS CSPRNG (`BCryptGenRandom` / `/dev/urandom`).
+
 Add a dedicated `prism.crypto` API using audited crates:
 
 - SHA-256
@@ -266,6 +277,8 @@ cryptographic primitives manually.
 
 ### 16. Archive support
 
+Status: implemented (initial) — `prism.archive.{zip, unzip}` are gated by `permissions.fs`.
+
 Add ZIP creation and extraction with:
 
 - zip-slip protection
@@ -275,6 +288,8 @@ Add ZIP creation and extraction with:
 - progress events
 
 ### 17. Network status
+
+Status: implemented — `prism.network.{isOnline, localIp, checkPort, onChange}` provide online checks, LAN IP lookup, TCP port probing, and route-change events.
 
 Status: partial — route-change events are implemented. Interface enumeration and explicit internet connectivity checks remain.
 

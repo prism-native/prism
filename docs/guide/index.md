@@ -13,7 +13,7 @@ Prism is a **zero-WebView, GPU-rendered TypeScript desktop runtime** written in 
   <a class="prism-card" href="/guide/architecture">
     <div>
       <div class="prism-card-head"><span class="prism-card-title">Architecture</span><span class="prism-card-badge">Internals</span></div>
-      <p class="prism-card-desc">Explore the 4-crate Rust workspace, retained UI tree, GPU SDF shader pipeline, and OXC + QuickJS bridge.</p>
+      <p class="prism-card-desc">Explore the 5-crate Rust workspace, retained UI tree, GPU SDF shader pipeline, optional wry WebView module, and OXC + QuickJS bridge.</p>
     </div>
     <span class="prism-card-link">Explore architecture →</span>
   </a>
@@ -29,7 +29,7 @@ Prism is a **zero-WebView, GPU-rendered TypeScript desktop runtime** written in 
       <div class="prism-card-head"><span class="prism-card-title">Frontend Frameworks</span><span class="prism-card-badge">Opt-in</span></div>
       <p class="prism-card-desc">Use React-shaped or Vue-shaped APIs while keeping the native Prism SDK as the default.</p>
     </div>
-    <span class="prism-card-link">Read compatibility guide â†’</span>
+    <span class="prism-card-link">Read compatibility guide →</span>
   </a>
   <a class="prism-card" href="/guide/multi-file-apps">
     <div>
@@ -55,7 +55,7 @@ Prism is a **zero-WebView, GPU-rendered TypeScript desktop runtime** written in 
   <a class="prism-card" href="/cli/packaging">
     <div>
       <div class="prism-card-head"><span class="prism-card-title">Packaging & Installers</span><span class="prism-card-badge">Ship</span></div>
-      <p class="prism-card-desc">Build ~8 MB single-file executables, macOS .app/.dmg bundles, Windows NSIS, and Linux AppDir/.deb.</p>
+      <p class="prism-card-desc">Build ~11.6 MB (~5.6 MB UPX) single-file executables, standalone Windows installers, macOS .app/.dmg, and Linux AppDir/.deb.</p>
     </div>
     <span class="prism-card-link">Package apps →</span>
   </a>

@@ -38,7 +38,7 @@ Closing a secondary window closes only that window; closing the main window exit
 
 ## Optional WebView Escape Hatch
 
-Prism intentionally avoids bundling Chromium or WebView2 so apps stay ~8 MB. When an app occasionally needs an external web page (e.g., OAuth login, payment checkout, or documentation), use `prism.ui.webview` or `prism.openUrl`:
+Prism excludes `wry` / WebView2 by default so native apps stay slim (~11.6 MB release / ~5.6 MB with `--compress`). When an app occasionally needs an external web page (e.g., OAuth login, payment checkout, or documentation), use `prism.ui.webview` or `prism.openUrl`:
 
 ```ts
 prism.ui.webview({
@@ -48,4 +48,10 @@ prism.ui.webview({
 
 // Or launch directly from any click handler:
 prism.openUrl("https://example.com");
+```
+
+If you want to host a Vite/React/Vue app inside an embedded WebView (`frontend.mode: "webview"`), rebuild the runtime with the optional feature flag:
+
+```bash
+cargo build --release -p prism-cli --features webview
 ```
