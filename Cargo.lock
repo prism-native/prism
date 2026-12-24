@@ -3885,7 +3885,7 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "prism-cli"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "prism-core",
  "prism-js",
@@ -3899,7 +3899,7 @@ dependencies = [
 
 [[package]]
 name = "prism-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -3908,7 +3908,7 @@ dependencies = [
 
 [[package]]
 name = "prism-js"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -3930,7 +3930,7 @@ dependencies = [
 
 [[package]]
 name = "prism-runtime"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "arboard",
  "bytemuck",
