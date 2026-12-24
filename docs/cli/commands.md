@@ -68,16 +68,24 @@ branch-driven, so it uses the default mode without `--tag`.
 
 ## `prism keys [options]`
 
-Generates the Ed25519 key pair used to sign update manifests without requiring OpenSSL.
-The private key is written as `pulse-update-private.pem`; the public key is written as
-`pulse-update-public.der`, and its Base64 value is printed for `PULSE_UPDATE_PUBLIC_KEY`.
+Interactively generates the signing secrets for an app. Enter `1,2` to generate both the
+Ed25519 update-manifest key pair and the Windows code-signing PFX. This does not require OpenSSL.
 
 ```powershell
-prism keys --output-dir .
+prism keys
 ```
 
-Use the private PEM file contents as `PULSE_UPDATE_SIGNING_KEY`. Keep it secret and do not
-commit it. Use `--force` only when intentionally replacing an existing key pair.
+The update private key is written as `pulse-update-private.pem`; the public key is written as
+`pulse-update-public.der`. The code-signing certificate is written as `pulse-code-signing.pfx`.
+The command prints the values for all four GitHub secrets. Keep the PEM and PFX private and do
+not commit them. Pass `--github` to upload the generated secrets with the GitHub CLI (`gh`); it
+defaults to the current Git repository's `origin`. An explicit `--github owner/repository` may
+override that. Use `--all` for non-interactive generation and `--force` only when intentionally
+replacing existing keys.
+
+```powershell
+prism keys --all --github
+```
 
 ## `prism sign <file> [options]`
 

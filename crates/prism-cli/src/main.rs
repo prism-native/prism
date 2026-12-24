@@ -19,7 +19,7 @@ USAGE:
   prism doctor [dir] [--fix]          Check and repair Prism app alignment
   prism upgrade [options]            Download and install the latest Prism runtime release
   prism release [dir] [options]      Bump, commit, and publish an app release
-  prism keys [options]                Generate update signing keys
+  prism keys [options]                Interactively generate signing secrets
   prism sign <file> [options]         Sign a Windows executable with Authenticode
   prism build [dir] [options]        Package a standalone distributable app bundle
   prism clean [dir]                  Remove generated build, package, and docs outputs
@@ -47,6 +47,10 @@ RELEASE OPTIONS:
 
 KEY OPTIONS:
   --output-dir <dir>                 Directory for key files (defaults to current directory)
+  --update                           Generate update-manifest signing keys
+  --code-signing                     Generate a Windows code-signing PFX
+  --all                              Generate both signing systems
+  --github [owner/repository]        Upload with gh (defaults to current origin)
   --force                            Replace existing key files
 
 SIGN OPTIONS:

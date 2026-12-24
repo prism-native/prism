@@ -1,6 +1,66 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+pub fn create_self_signed_certificate(
+    output: &std::path::Path,
+    subject: &str,
+    password: &str,
+) -> Result<(), String> {
+    let output = std::fs::canonicalize(output.parent().unwrap_or(std::path::Path::new(".")))
+        .map_err(|e| format!("Failed to resolve certificate output directory: {e}"))?
+        .join(
+            output
+                .file_name()
+                .ok_or("Certificate output must be a file path")?,
+        );
+    let script = r#"
+$rsa = [System.Security.Cryptography.RSA]::Create(3072)
+$request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+  $env:PRISM_CERT_SUBJECT,
+  $rsa,
+  [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+  [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+)
+$request.CertificateExtensions.Add(
+  [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true)
+)
+$request.CertificateExtensions.Add(
+  [System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+    [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature,
+    $true
+  )
+)
+$oids = [System.Security.Cryptography.OidCollection]::new()
+[void]$oids.Add([System.Security.Cryptography.Oid]::new("1.3.6.1.5.5.7.3.3", "Code Signing"))
+$request.CertificateExtensions.Add(
+  [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids, $true)
+)
+$cert = $request.CreateSelfSigned(
+  [DateTimeOffset]::UtcNow.AddMinutes(-5),
+  [DateTimeOffset]::UtcNow.AddYears(3)
+)
+$pfx = $cert.Export(
+  [System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx,
+  $env:PRISM_CERT_PASSWORD
+)
+[IO.File]::WriteAllBytes($env:PRISM_CERT_OUTPUT, $pfx)
+"#;
+    let result = Command::new("pwsh.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("PRISM_CERT_SUBJECT", subject)
+        .env("PRISM_CERT_PASSWORD", password)
+        .env("PRISM_CERT_OUTPUT", &output)
+        .output()
+        .map_err(|e| format!("Could not create a self-signed certificate: {e}"))?;
+    if !result.status.success() {
+        return Err(format!(
+            "Certificate creation failed: {}",
+            String::from_utf8_lossy(&result.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
 pub fn execute(args: &[String]) -> Result<(), String> {
     if !cfg!(windows) {
         return Err("`prism sign` currently supports Windows Authenticode signing only".into());
@@ -67,58 +127,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         let password = std::env::var(&password_env).map_err(|_| {
             format!("Set the certificate password in the {password_env} environment variable")
         })?;
-        let output = std::fs::canonicalize(output.parent().unwrap_or(std::path::Path::new(".")))
-            .map_err(|e| format!("Failed to resolve certificate output directory: {e}"))?
-            .join(
-                output
-                    .file_name()
-                    .ok_or("Certificate output must be a file path")?,
-            );
-        let script = r#"
-$rsa = [System.Security.Cryptography.RSA]::Create(3072)
-$request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
-  $env:PRISM_CERT_SUBJECT,
-  $rsa,
-  [System.Security.Cryptography.HashAlgorithmName]::SHA256,
-  [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
-)
-$request.CertificateExtensions.Add(
-  [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true)
-)
-$request.CertificateExtensions.Add(
-  [System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
-    [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature,
-    $true
-  )
-)
-$oids = [System.Security.Cryptography.OidCollection]::new()
-[void]$oids.Add([System.Security.Cryptography.Oid]::new("1.3.6.1.5.5.7.3.3", "Code Signing"))
-$request.CertificateExtensions.Add(
-  [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids, $true)
-)
-$cert = $request.CreateSelfSigned(
-  [DateTimeOffset]::UtcNow.AddMinutes(-5),
-  [DateTimeOffset]::UtcNow.AddYears(3)
-)
-$pfx = $cert.Export(
-  [System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx,
-  $env:PRISM_CERT_PASSWORD
-)
-[IO.File]::WriteAllBytes($env:PRISM_CERT_OUTPUT, $pfx)
-"#;
-        let result = Command::new("pwsh.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .env("PRISM_CERT_SUBJECT", subject)
-            .env("PRISM_CERT_PASSWORD", password)
-            .env("PRISM_CERT_OUTPUT", &output)
-            .output()
-            .map_err(|e| format!("Could not create a self-signed certificate: {e}"))?;
-        if !result.status.success() {
-            return Err(format!(
-                "Certificate creation failed: {}",
-                String::from_utf8_lossy(&result.stderr).trim()
-            ));
-        }
+        create_self_signed_certificate(&output, &subject, &password)?;
         println!("Created {}.", output.display());
         if print_secret {
             let encoded = base64::Engine::encode(
