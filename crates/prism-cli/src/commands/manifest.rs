@@ -23,8 +23,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let payload = std::fs::read(&payload).map_err(|e| format!("Failed to read payload: {e}"))?;
     let pem = std::fs::read_to_string(&key_path)
         .map_err(|e| format!("Failed to read signing key {}: {e}", key_path.display()))?;
-    let der = decode_pem_private_key(&pem)?;
-    let seed: [u8; 32] = der[16..48]
+    let seed: [u8; 32] = decode_pem_private_key(&pem)?
         .try_into()
         .map_err(|_| "Invalid Ed25519 private key length".to_string())?;
     let signature = SigningKey::from_bytes(&seed).sign(&payload);
@@ -47,8 +46,9 @@ fn decode_pem_private_key(pem: &str) -> Result<Vec<u8>, String> {
         0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04,
         0x20,
     ];
-    if der.len() != 48 || der[..16] != expected_prefix {
-        return Err("Unsupported private key: expected an Ed25519 PKCS#8 PEM".into());
+    if der.len() == 48 && der[..16] == expected_prefix {
+        return Ok(der[16..].to_vec());
     }
-    Ok(der)
+
+    Err("Unsupported private key: expected an Ed25519 PKCS#8 PEM".into())
 }
