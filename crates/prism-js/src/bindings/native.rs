@@ -1,7 +1,6 @@
 use std::borrow::Cow;
 #[cfg(all(unix, not(target_os = "macos")))]
 use std::path::Path;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::{fs, path::PathBuf};
 
@@ -67,7 +66,7 @@ fn schedule_update_replacement(staged: &std::path::Path) -> Result<(), String> {
             marker.display()
         );
         fs::write(&script, body).map_err(|e| e.to_string())?;
-        Command::new("cmd")
+        super::no_window_command("cmd")
             .args(["/C", "start", "", "/b", &script.display().to_string()])
             .current_dir(current_dir)
             .spawn()
@@ -96,7 +95,7 @@ fn schedule_update_replacement(staged: &std::path::Path) -> Result<(), String> {
         fs::write(&script, body).map_err(|e| e.to_string())?;
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700))
             .map_err(|e| e.to_string())?;
-        Command::new(&script)
+        super::no_window_command(&script.display().to_string())
             .current_dir(current_dir)
             .spawn()
             .map_err(|e| e.to_string())?;
@@ -106,24 +105,6 @@ fn schedule_update_replacement(staged: &std::path::Path) -> Result<(), String> {
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     // Native OS Dialogs
-    {
-        let s = Arc::clone(state);
-        bind!(
-            ctx,
-            "__prism_open_file_dialog",
-            move |title: String| -> String {
-                if !s.lock().unwrap().permissions.dialog {
-                    return String::new();
-                }
-                rfd::FileDialog::new()
-                    .set_title(&title)
-                    .pick_file()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_default()
-            }
-        );
-    }
-
     bind!(ctx, "__prism_sha256", move |value: String| -> String {
         let mut hasher = Sha256::new();
         hasher.update(value.as_bytes());
@@ -274,24 +255,6 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     return String::new();
                 }
                 configure_dialog(rfd::FileDialog::new().set_title(&title), &options_json)
-                    .save_file()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_default()
-            }
-        );
-    }
-
-    {
-        let s = Arc::clone(state);
-        bind!(
-            ctx,
-            "__prism_save_file_dialog",
-            move |title: String| -> String {
-                if !s.lock().unwrap().permissions.dialog {
-                    return String::new();
-                }
-                rfd::FileDialog::new()
-                    .set_title(&title)
                     .save_file()
                     .map(|p| p.display().to_string())
                     .unwrap_or_default()
@@ -660,18 +623,13 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
     bind!(ctx, "__prism_open_url", move |url: String| -> bool {
         #[cfg(target_os = "windows")]
-        let status = {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x08000000;
-            let mut c = Command::new("cmd");
-            c.args(["/C", "start", "", &url]);
-            c.creation_flags(CREATE_NO_WINDOW);
-            c.spawn()
-        };
+        let status = super::no_window_command("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn();
         #[cfg(target_os = "macos")]
-        let status = Command::new("open").arg(&url).spawn();
+        let status = super::no_window_command("open").arg(&url).spawn();
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-        let status = Command::new("xdg-open").arg(&url).spawn();
+        let status = super::no_window_command("xdg-open").arg(&url).spawn();
         status.is_ok()
     });
 
@@ -687,11 +645,11 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     return false;
                 }
                 #[cfg(target_os = "windows")]
-                let result = Command::new("explorer.exe").arg(&path).spawn();
+                let result = super::no_window_command("explorer.exe").arg(&path).spawn();
                 #[cfg(target_os = "macos")]
-                let result = Command::new("open").arg(&path).spawn();
+                let result = super::no_window_command("open").arg(&path).spawn();
                 #[cfg(all(unix, not(target_os = "macos")))]
-                let result = Command::new("xdg-open").arg(&path).spawn();
+                let result = super::no_window_command("xdg-open").arg(&path).spawn();
                 result.is_ok()
             }
         );
@@ -707,13 +665,13 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                     return false;
                 }
                 #[cfg(target_os = "windows")]
-                let result = Command::new("explorer.exe")
+                let result = super::no_window_command("explorer.exe")
                     .args(["/select,", &path])
                     .spawn();
                 #[cfg(target_os = "macos")]
-                let result = Command::new("open").args(["-R", &path]).spawn();
+                let result = super::no_window_command("open").args(["-R", &path]).spawn();
                 #[cfg(all(unix, not(target_os = "macos")))]
-                let result = Command::new("xdg-open")
+                let result = super::no_window_command("xdg-open")
                     .arg(Path::new(&path).parent().unwrap_or_else(|| Path::new(".")))
                     .spawn();
                 result.is_ok()
@@ -736,8 +694,6 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 }
                 #[cfg(target_os = "windows")]
                 {
-                    use std::os::windows::process::CommandExt;
-                    const CREATE_NO_WINDOW: u32 = 0x08000000;
                     let escaped = path.replace('\'', "''");
                     let ps = if target.is_dir() {
                         format!(
@@ -748,10 +704,11 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                             "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
                         )
                     };
-                    let mut cmd = Command::new("powershell");
-                    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);
-                    cmd.creation_flags(CREATE_NO_WINDOW);
-                    cmd.status().map(|st| st.success()).unwrap_or(false)
+                    super::no_window_command("powershell")
+                        .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+                        .status()
+                        .map(|st| st.success())
+                        .unwrap_or(false)
                 }
                 #[cfg(target_os = "macos")]
                 {

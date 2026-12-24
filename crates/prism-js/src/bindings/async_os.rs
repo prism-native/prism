@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use rquickjs::Ctx;
@@ -276,14 +275,8 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 return format!("__ERR__:Permission denied: {reason}");
             }
             let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
-            let mut command = Command::new(&cmd);
+            let mut command = super::no_window_command(&cmd);
             command.args(&args);
-            #[cfg(target_os = "windows")]
-            {
-                use std::os::windows::process::CommandExt;
-                const CREATE_NO_WINDOW: u32 = 0x08000000;
-                command.creation_flags(CREATE_NO_WINDOW);
-            }
             match command.output() {
                 Ok(out) => serde_json::json!({
                     "status": out.status.code().unwrap_or(-1),
@@ -312,10 +305,10 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                         Arc::clone(&guard.async_queue),
                     )
                 };
-                let allowed = allowed
+                let permitted = allowed
                     && (allowlist.is_empty() || allowlist.iter().any(|entry| entry == &cmd));
-                if !allowed {
-                    let reason = if allowlist.is_empty() {
+                if !permitted {
+                    let reason = if !allowed {
                         "enable permissions.process in prism.config.json".to_string()
                     } else {
                         format!("executable '{cmd}' is not in permissions.processAllowlist")
@@ -332,14 +325,8 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
 
                 let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
                 std::thread::spawn(move || {
-                    let mut command = Command::new(&cmd);
+                    let mut command = super::no_window_command(&cmd);
                     command.args(&args);
-                    #[cfg(target_os = "windows")]
-                    {
-                        use std::os::windows::process::CommandExt;
-                        const CREATE_NO_WINDOW: u32 = 0x08000000;
-                        command.creation_flags(CREATE_NO_WINDOW);
-                    }
                     let result = match command.output() {
                         Ok(out) => ProcessResult {
                             id: request_id,

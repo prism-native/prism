@@ -22,7 +22,11 @@ if (!match) {
 }
 
 const current = [Number(match[2]), Number(match[3]), Number(match[4])];
-if (bump === "major") current[0] += 1;
+if (bump === "major") {
+  current[0] += 1;
+  current[1] = 0;
+  current[2] = 0;
+}
 if (bump === "minor") {
   current[1] += 1;
   current[2] = 0;

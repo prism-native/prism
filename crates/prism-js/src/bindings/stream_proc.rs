@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Mutex};
 
 use rquickjs::Ctx;
@@ -55,7 +55,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
                 let opts: SpawnOptions = serde_json::from_str(&opts_json).unwrap_or_default();
 
-                let mut command = Command::new(&cmd);
+                let mut command = super::no_window_command(&cmd);
                 command
                     .args(&args)
                     .stdin(Stdio::piped())
@@ -67,13 +67,6 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 }
                 for (k, v) in &opts.env {
                     command.env(k, v);
-                }
-
-                #[cfg(target_os = "windows")]
-                {
-                    use std::os::windows::process::CommandExt;
-                    const CREATE_NO_WINDOW: u32 = 0x08000000;
-                    command.creation_flags(CREATE_NO_WINDOW);
                 }
 
                 let mut child = match command.spawn() {

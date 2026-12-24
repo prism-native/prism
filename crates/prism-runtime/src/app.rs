@@ -1,7 +1,5 @@
 #![allow(clippy::arc_with_non_send_sync)]
 
-#[cfg(feature = "webview")]
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -11,34 +9,25 @@ use muda::{Menu, MenuEvent};
 use prism_core::{ElementId, FrontendMode, PaintItem, PluginDeclaration, PrismConfig};
 use prism_js::{
     DisplayInfo, GlobalShortcutAction, JsEngine, SharedState, TrayAction, WakeCallback,
-    WindowAction, frontend_modules,
+    frontend_modules,
 };
-#[cfg(feature = "webview")]
-use prism_js::{apply_webview_storage_message, webview_storage_snapshot};
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalPosition, LogicalSize};
+use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
-use winit::window::{Fullscreen, Icon, Theme, Window, WindowId};
-#[cfg(feature = "webview")]
-use wry::http::Response;
-#[cfg(feature = "webview")]
-use wry::{WebView, WebViewBuilder};
-
-#[cfg(feature = "webview")]
-type WebViewHandle = WebView;
-#[cfg(not(feature = "webview"))]
-type WebViewHandle = ();
+use winit::window::{Theme, Window, WindowId};
 
 use crate::error_overlay::show_error_overlay;
 use crate::hotkeys::GlobalHotkeyManager;
 use crate::input;
-use crate::menu::{build_native_menu, show_context_menu};
+use crate::menu::build_native_menu;
 use crate::renderer::GpuRenderer;
 use crate::transpile::load_entry_script;
 use crate::tray::TrayManager;
 use crate::watcher::{PrismEvent, spawn_hot_reload_watcher, spawn_network_watcher};
+use crate::webview::{WebViewHandle, create_webview, dispatch_event as dispatch_webview_event};
+use crate::window_ops::{apply_window_action, load_window_icon};
 
 pub struct PrismAppConfig {
     pub config: PrismConfig,
@@ -223,17 +212,10 @@ impl PrismApp {
         self.js.dispatch_event(name, payload);
         let event_name = serde_json::to_string(name).unwrap_or_else(|_| "\"\"".to_string());
         let event_payload = serde_json::to_string(payload).unwrap_or_else(|_| "null".to_string());
-        #[cfg(feature = "webview")]
         let script = format!("globalThis.prism?.events?.emit({event_name}, {event_payload});");
-        #[cfg(not(feature = "webview"))]
-        let _ = (&event_name, &event_payload);
-        #[cfg(feature = "webview")]
         for window in self.windows.values() {
-            #[cfg(feature = "webview")]
-            if let Some(webview) = &window._webview
-                && let Err(error) = webview.evaluate_script(&script)
-            {
-                eprintln!("[Prism] lifecycle event dispatch failed: {error}");
+            if let Some(webview) = &window._webview {
+                dispatch_webview_event(webview, &script);
             }
         }
     }
@@ -243,176 +225,6 @@ impl PrismApp {
             self.quit_emitted = true;
             self.dispatch_runtime_event("app-quit", &serde_json::json!({}));
         }
-    }
-
-    #[cfg(feature = "webview")]
-    fn webview_url(&self) -> Result<String, String> {
-        let frontend = &self.app_config.config.frontend;
-        if self.app_config.hot_reload
-            && let Some(url) = &frontend.dev_url
-        {
-            return Ok(url.clone());
-        }
-        let root = self
-            .app_config
-            .app_dir
-            .as_ref()
-            .ok_or("WebView production mode requires an app directory")?;
-        let index = root.join(&frontend.build_dir).join("index.html");
-        if !index.is_file() {
-            return Err(format!(
-                "WebView frontend entry not found: {} (run your frontend build first)",
-                index.display()
-            ));
-        }
-        let path = index.to_string_lossy().replace('\\', "/");
-        Ok(if path.starts_with('/') {
-            format!("file://{path}")
-        } else {
-            format!("file:///{path}")
-        })
-    }
-
-    #[cfg(feature = "webview")]
-    fn create_webview(&self, window: &Window) -> Option<WebViewHandle> {
-            let frontend = &self.app_config.config.frontend;
-            let packaged_frontend_root = if !self.app_config.hot_reload
-                && self.app_config.frontend_assets.is_empty()
-            {
-                self.app_config
-                    .app_dir
-                    .as_ref()
-                    .map(|dir| dir.join(&frontend.build_dir))
-            } else {
-                None
-            };
-            let url = self
-                .embedded_frontend_url()
-                .or_else(|| packaged_frontend_root.as_ref().map(|_| "prism://frontend/index.html".to_string()))
-                .or_else(|| self.webview_url().ok())
-                .unwrap_or_else(|| "about:blank".to_string());
-            let mut builder = WebViewBuilder::new();
-            let disable_context_menu =
-                r#"document.addEventListener('contextmenu', (event) => event.preventDefault());"#;
-            builder = builder.with_initialization_script(disable_context_menu);
-            let storage = webview_storage_snapshot(&self.state);
-            let storage_script = format!(
-                r#"(() => {{
-                    const values = {storage};
-                    globalThis.__PRISM_STORAGE = values;
-                    globalThis.prism = globalThis.prism || {{}};
-                    globalThis.prism.storage = {{
-                      get: (key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null,
-                      set: (key, value) => {{ values[key] = String(value); window.ipc.postMessage(JSON.stringify({{ op: 'set', key, value: String(value) }})); }},
-                      remove: (key) => {{ delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'remove', key }})); }},
-                      clear: () => {{ for (const key of Object.keys(values)) delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'clear' }})); }},
-                      keys: () => Object.keys(values),
-                    }};
-                    const eventHandlers = new Map();
-                    globalThis.prism.events = {{
-                      on(name, handler) {{
-                        if (typeof handler !== 'function') return () => {{}};
-                        const key = String(name);
-                        let handlers = eventHandlers.get(key);
-                        if (!handlers) {{ handlers = new Set(); eventHandlers.set(key, handlers); }}
-                        handlers.add(handler);
-                        return () => {{ handlers.delete(handler); }};
-                      }},
-                      off(name, handler) {{ eventHandlers.get(String(name))?.delete(handler); }},
-                      emit(name, payload = null) {{
-                        for (const handler of eventHandlers.get(String(name)) || []) handler(payload);
-                      }},
-                    }};
-                }})();"#
-            );
-            builder = builder
-                .with_initialization_script(&storage_script)
-                .with_ipc_handler({
-                    let state = Arc::clone(&self.state);
-                    move |request| apply_webview_storage_message(&state, request.body())
-                });
-            if !self.app_config.frontend_assets.is_empty() {
-                let assets = self.app_config.frontend_assets.clone();
-                builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {
-                    let key = request.uri().path().trim_start_matches('/');
-                    let Some(bytes) = assets.get(key) else {
-                        return Response::builder()
-                            .status(404)
-                            .body(Cow::Owned(b"Not found".to_vec()))
-                            .unwrap();
-                    };
-                    Response::builder()
-                        .header("Content-Type", frontend_content_type(key))
-                        .body(Cow::Owned(bytes.clone()))
-                        .unwrap()
-                });
-            } else if let Some(frontend_root) = packaged_frontend_root {
-                builder = builder.with_custom_protocol("prism".to_string(), move |_id, request| {
-                    let key = request.uri().path().trim_start_matches('/');
-                    if key.is_empty() || key.contains("..") {
-                        return Response::builder()
-                            .status(400)
-                            .body(Cow::Owned(b"Invalid frontend path".to_vec()))
-                            .unwrap();
-                    }
-                    let path = frontend_root.join(key);
-                    let Ok(bytes) = std::fs::read(&path) else {
-                        return Response::builder()
-                            .status(404)
-                            .body(Cow::Owned(b"Not found".to_vec()))
-                            .unwrap();
-                    };
-                    Response::builder()
-                        .header("Content-Type", frontend_content_type(key))
-                        .body(Cow::Owned(bytes))
-                        .unwrap()
-                });
-            }
-            let built = builder
-                .with_url(&url)
-                .with_devtools(frontend.devtools)
-                .build(window)
-                .map_err(|err| format!("Failed to create WebView: {err}"));
-            match built {
-                Ok(view) => Some(view),
-                Err(err) => {
-                    eprintln!("[Prism] {err}");
-                    None
-                }
-            }
-    }
-
-    #[cfg(not(feature = "webview"))]
-    fn create_webview(&self, _window: &Window) -> Option<WebViewHandle> {
-        eprintln!("[Prism] This runtime was built without WebView support. Rebuild with: cargo build --release -p prism-cli --features webview");
-        None
-    }
-
-    #[cfg(feature = "webview")]
-    fn embedded_frontend_url(&self) -> Option<String> {
-        self.app_config
-            .frontend_assets
-            .contains_key("index.html")
-            .then(|| "prism://frontend/index.html".to_string())
-    }
-
-    fn window_icon(&self) -> Icon {
-        let bytes = self.app_config.icon_bytes.clone().or_else(|| {
-            self.app_config
-                .config
-                .icon
-                .as_ref()
-                .and_then(|path| self.app_config.app_dir.as_ref().map(|dir| dir.join(path)))
-                .and_then(|path| std::fs::read(path).ok())
-        });
-
-        if let Some(bytes) = bytes {
-            if let Ok(icon) = icon_from_bytes(&bytes) {
-                return icon;
-            }
-            eprintln!("[Prism] Failed to decode configured app icon; using default icon");
-        }
-        default_window_icon()
     }
 
     fn request_redraw_all(&self) {
@@ -547,58 +359,7 @@ impl PrismApp {
 
         if let Some(main_win) = self.windows.values().find(|w| w.is_main) {
             for act in actions {
-                match act {
-                    WindowAction::SetTitle(t) => main_win.window.set_title(&t),
-                    WindowAction::Minimize => main_win.window.set_minimized(true),
-                    WindowAction::Maximize => main_win.window.set_maximized(true),
-                    WindowAction::Unmaximize => main_win.window.set_maximized(false),
-                    WindowAction::SetFullscreen(on) => {
-                        main_win.window.set_fullscreen(if on {
-                            Some(Fullscreen::Borderless(None))
-                        } else {
-                            None
-                        });
-                    }
-                    WindowAction::SetAlwaysOnTop(on) => {
-                        main_win.window.set_window_level(if on {
-                            winit::window::WindowLevel::AlwaysOnTop
-                        } else {
-                            winit::window::WindowLevel::Normal
-                        });
-                    }
-                    WindowAction::SetDecorations(on) => main_win.window.set_decorations(on),
-                    WindowAction::SetResizable(on) => main_win.window.set_resizable(on),
-                    WindowAction::SetSize(w, h) => {
-                        let _ = main_win.window.request_inner_size(LogicalSize::new(w, h));
-                    }
-                    WindowAction::SetPosition(x, y) => {
-                        main_win
-                            .window
-                            .set_outer_position(LogicalPosition::new(x, y));
-                    }
-                    WindowAction::Center => {
-                        if let Some(mon) = main_win
-                            .window
-                            .current_monitor()
-                            .or_else(|| main_win.window.primary_monitor())
-                        {
-                            let m_pos = mon.position();
-                            let m_size = mon.size();
-                            let w_size = main_win.window.outer_size();
-                            let cx = m_pos.x + (m_size.width as i32 - w_size.width as i32) / 2;
-                            let cy = m_pos.y + (m_size.height as i32 - w_size.height as i32) / 2;
-                            main_win
-                                .window
-                                .set_outer_position(winit::dpi::PhysicalPosition::new(cx, cy));
-                        }
-                    }
-                    WindowAction::Show => main_win.window.set_visible(true),
-                    WindowAction::Hide => main_win.window.set_visible(false),
-                    WindowAction::Focus => main_win.window.focus_window(),
-                    WindowAction::PopupContextMenu(items) => {
-                        show_context_menu(&main_win.window, &items);
-                    }
-                }
+                apply_window_action(&main_win.window, act);
             }
         }
 
@@ -610,7 +371,7 @@ impl PrismApp {
         for req in to_spawn {
             let attrs = Window::default_attributes()
                 .with_title(&req.title)
-                .with_window_icon(Some(self.window_icon()))
+                .with_window_icon(Some(load_window_icon(&self.app_config)))
                 .with_inner_size(LogicalSize::new(req.width, req.height));
             if let Ok(win) = event_loop.create_window(attrs) {
                 let win = Arc::new(win);
@@ -754,7 +515,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         let wcfg = &self.app_config.config.window;
         let attrs = Window::default_attributes()
             .with_title(&wcfg.title)
-            .with_window_icon(Some(self.window_icon()))
+            .with_window_icon(Some(load_window_icon(&self.app_config)))
             .with_inner_size(LogicalSize::new(wcfg.width, wcfg.height));
 
         let window = Arc::new(
@@ -770,7 +531,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
             build_native_menu(&window, &self.app_config.config.menu)
         };
         let (renderer, webview) = if is_webview {
-            (None, self.create_webview(&window))
+            (None, create_webview(&self.app_config, &self.state, &window))
         } else {
             window.request_redraw();
             (
@@ -1100,49 +861,6 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
             _ => {}
         }
     }
-}
-
-#[cfg(feature = "webview")]
-fn frontend_content_type(path: &str) -> &'static str {
-    match path.rsplit('.').next().unwrap_or_default() {
-        "html" => "text/html; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "json" => "application/json",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "woff" | "woff2" => "font/woff2",
-        _ => "application/octet-stream",
-    }
-}
-
-fn icon_from_bytes(bytes: &[u8]) -> Result<Icon, String> {
-    let image = image::load_from_memory(bytes)
-        .map_err(|err| format!("invalid icon image: {err}"))?
-        .into_rgba8();
-    let (width, height) = image.dimensions();
-    Icon::from_rgba(image.into_raw(), width, height).map_err(|err| err.to_string())
-}
-
-fn default_window_icon() -> Icon {
-    let size = 64u32;
-    let mut pixels = vec![0u8; (size * size * 4) as usize];
-    for y in 0..size {
-        for x in 0..size {
-            let dx = x as i32 - 32;
-            let dy = y as i32 - 32;
-            let inside = dx * dx + dy * dy <= 29 * 29;
-            let i = ((y * size + x) * 4) as usize;
-            if inside {
-                pixels[i..i + 4].copy_from_slice(&[37, 99, 235, 255]);
-                if (20..=44).contains(&x) && (18..=45).contains(&y) && (x + y) % 7 < 3 {
-                    pixels[i..i + 4].copy_from_slice(&[147, 197, 253, 255]);
-                }
-            }
-        }
-    }
-    Icon::from_rgba(pixels, size, size).expect("generated default icon is valid")
 }
 
 pub fn run(app_config: PrismAppConfig) -> Result<(), String> {

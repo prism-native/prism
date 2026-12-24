@@ -8,6 +8,8 @@ pub mod renderer;
 pub mod transpile;
 pub mod tray;
 pub mod watcher;
+mod webview;
+mod window_ops;
 
 pub use app::{PrismAppConfig, run};
 pub use prism_core::PrismConfig;

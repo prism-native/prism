@@ -5,17 +5,7 @@ use rquickjs::Ctx;
 use crate::{GlobalShortcutAction, NotificationEvent, SharedState, TrayAction};
 
 fn notification_app_id(app_name: &str) -> String {
-    let slug: String = app_name
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
-                ch.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    format!("com.prism.{}", slug.trim_matches('-'))
+    format!("com.prism.{}", prism_core::slugify(app_name, "app"))
 }
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {

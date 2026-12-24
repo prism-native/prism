@@ -53,10 +53,8 @@ declare function __prism_set_clickable(id: number, clickable: boolean): void;
 declare function __prism_set_root(id: number): void;
 
 // Dialogs, FS & Paths
-declare function __prism_open_file_dialog(title: string): string;
 declare function __prism_open_file_dialog_ex(title: string, optionsJson: string): string;
 declare function __prism_open_files_dialog(title: string, optionsJson: string): string;
-declare function __prism_save_file_dialog(title: string): string;
 declare function __prism_save_file_dialog_ex(title: string, optionsJson: string): string;
 declare function __prism_open_folder_dialog(title: string): string;
 declare function __prism_show_message(title: string, message: string): void;

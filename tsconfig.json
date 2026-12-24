@@ -21,8 +21,7 @@
     "prism.d.ts",
     "packages/plugins/src/**/*.ts",
     "examples/**/*.ts",
-    "examples/**/*.tsx",
-    "crates/prism-cli/src/templates/**/*.ts"
+    "examples/**/*.tsx"
   ],
   "exclude": [
     "examples/vite-react"

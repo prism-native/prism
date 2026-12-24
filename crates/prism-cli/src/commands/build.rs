@@ -62,7 +62,7 @@ fn collect_virtual_modules(
         |path| {
             matches!(
                 path.file_name().and_then(|name| name.to_str()),
-                Some("target" | "node_modules" | ".git" | ".DS_Store")
+                Some("dist" | "target" | "node_modules" | ".git" | ".DS_Store")
             )
         },
         &mut |path| {
@@ -150,6 +150,10 @@ pub(crate) fn build_embedded_app_bundle(
             if let Ok(entries) = std::fs::read_dir(&root) {
                 for entry in entries.flatten() {
                     let pkg_name = entry.file_name().to_string_lossy().into_owned();
+                    // Never embed the Node.js CLI package into desktop app bundles.
+                    if pkg_name == "cli" {
+                        continue;
+                    }
                     let src_dir = entry.path().join("src");
                     if src_dir.is_dir() {
                         let vbase = format!("/__prism__/packages/{pkg_name}/src");
@@ -318,42 +322,55 @@ pub(crate) fn copy_webview_loader(
     Ok(())
 }
 
-fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
+fn copy_tree_filtered<F, G>(
+    src_dir: &Path,
+    dst_dir: &Path,
+    should_skip_dir: F,
+    should_skip_file: G,
+) -> Result<(), String>
+where
+    F: Fn(&Path) -> bool + Copy,
+    G: Fn(&Path) -> bool + Copy,
+{
     std::fs::create_dir_all(dst_dir)
         .map_err(|e| format!("Failed to create {}: {e}", dst_dir.display()))?;
-
-    let entries = std::fs::read_dir(src_dir)
-        .map_err(|e| format!("Failed to read {}: {e}", src_dir.display()))?;
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-
-        if matches!(
-            name_str.as_ref(),
-            "dist" | "target" | "node_modules" | ".git" | ".DS_Store"
-        ) || name_str.ends_with(".WebView2")
-            || name_str.ends_with(".exe")
-            || name_str.ends_with(".dll")
-        {
-            continue;
+    walk_files(src_dir, should_skip_dir, &mut |path| {
+        if should_skip_file(path) {
+            return Ok(());
         }
-
-        let target = dst_dir.join(&name);
-        if path.is_dir() {
-            copy_app_assets(&path, &target)?;
-        } else if path.is_file() {
-            std::fs::copy(&path, &target).map_err(|e| {
-                format!(
-                    "Failed to copy {} -> {}: {e}",
-                    path.display(),
-                    target.display()
-                )
-            })?;
+        let rel = path
+            .strip_prefix(src_dir)
+            .map_err(|e| format!("Failed to calculate relative asset path: {e}"))?;
+        let target = dst_dir.join(rel);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
         }
-    }
-    Ok(())
+        std::fs::copy(path, &target).map_err(|e| {
+            format!(
+                "Failed to copy {} -> {}: {e}",
+                path.display(),
+                target.display()
+            )
+        })?;
+        Ok(())
+    })
+}
+
+fn copy_app_assets(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
+    copy_tree_filtered(
+        src_dir,
+        dst_dir,
+        |path| {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            matches!(name, "dist" | "target" | "node_modules" | ".git" | ".DS_Store")
+                || name.ends_with(".WebView2")
+        },
+        |path| {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            name.ends_with(".exe") || name.ends_with(".dll") || name == ".DS_Store"
+        },
+    )
 }
 
 fn copy_frontend_assets(
@@ -364,35 +381,12 @@ fn copy_frontend_assets(
     if source_dir == excluded_dir || source_dir.starts_with(excluded_dir) {
         return Ok(());
     }
-    for entry in std::fs::read_dir(source_dir)
-        .map_err(|e| format!("Failed to read {}: {e}", source_dir.display()))?
-    {
-        let entry = entry.map_err(|e| format!("Failed to read frontend asset entry: {e}"))?;
-        let source = entry.path();
-        if source == excluded_dir || source.starts_with(excluded_dir) {
-            continue;
-        }
-        let relative = source
-            .strip_prefix(source_dir)
-            .map_err(|e| format!("Failed to calculate frontend asset path: {e}"))?;
-        let destination = destination_dir.join(relative);
-        if source.is_dir() {
-            copy_frontend_assets(&source, &destination, excluded_dir)?;
-        } else if source.is_file() {
-            if let Some(parent) = destination.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
-            }
-            std::fs::copy(&source, &destination).map_err(|e| {
-                format!(
-                    "Failed to copy frontend asset {} -> {}: {e}",
-                    source.display(),
-                    destination.display()
-                )
-            })?;
-        }
-    }
-    Ok(())
+    copy_tree_filtered(
+        source_dir,
+        destination_dir,
+        |path| path == excluded_dir || path.starts_with(excluded_dir),
+        |path| path == excluded_dir || path.starts_with(excluded_dir),
+    )
 }
 
 fn render_macos_plist(config: &PrismConfig, slug: &str) -> String {

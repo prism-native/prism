@@ -106,7 +106,7 @@ async function ensureBinary()                  {
   if (process.platform === "win32") {
     const loaderPath = path.join(path.dirname(cachePath), "WebView2Loader.dll");
     if (!fs.existsSync(loaderPath)) {
-      await downloadAsset(repo, version, "WebView2Loader.dll", loaderPath);
+      await downloadAsset(repo, version, "WebView2Loader.dll", loaderPath, true);
     }
   }
 
@@ -117,7 +117,8 @@ async function downloadAsset(
   repo        ,
   version        ,
   artifact        ,
-  destination        
+  destination        ,
+  optional = false
 )                {
   const versionUrl = `https://github.com/${repo}/releases/download/v${version}/${artifact}`;
   const latestUrl = `https://github.com/${repo}/releases/latest/download/${artifact}`;
@@ -126,6 +127,7 @@ async function downloadAsset(
     res = await fetch(latestUrl, { redirect: "follow" });
   }
   if (!res.ok) {
+    if (optional) return;
     console.error(`[prism] Failed to download ${artifact} (HTTP ${res.status})`);
     process.exit(1);
   }

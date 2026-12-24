@@ -1,6 +1,5 @@
 use std::net::{TcpStream, ToSocketAddrs, UdpSocket};
 use std::path::Path;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -233,13 +232,8 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 {
                     let _ = std::fs::create_dir_all(out_parent);
                 }
-                let mut cmd = Command::new("tar");
+                let mut cmd = super::no_window_command("tar");
                 cmd.args(["-a", "-c", "-f", &dest_zip, "-C", &parent.display().to_string(), name]);
-                #[cfg(target_os = "windows")]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
                 match cmd.output() {
                     Ok(out) if out.status.success() => "OK".into(),
                     Ok(out) => format!("__ERR__:{}", String::from_utf8_lossy(&out.stderr).trim()),
@@ -265,13 +259,8 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 if let Err(e) = std::fs::create_dir_all(&dest_dir) {
                     return format!("__ERR__:{e}");
                 }
-                let mut cmd = Command::new("tar");
+                let mut cmd = super::no_window_command("tar");
                 cmd.args(["-x", "-f", &zip_path, "-C", &dest_dir]);
-                #[cfg(target_os = "windows")]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
                 match cmd.output() {
                     Ok(out) if out.status.success() => "OK".into(),
                     Ok(out) => format!("__ERR__:{}", String::from_utf8_lossy(&out.stderr).trim()),
@@ -318,15 +307,15 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             #[cfg(target_os = "macos")]
             {
                 let _ = loop_play;
-                Command::new("afplay").arg(&path).spawn().is_ok()
+                super::no_window_command("afplay").arg(&path).spawn().is_ok()
             }
             #[cfg(all(unix, not(target_os = "macos")))]
             {
                 let _ = loop_play;
-                Command::new("paplay")
+                super::no_window_command("paplay")
                     .arg(&path)
                     .spawn()
-                    .or_else(|_| Command::new("aplay").arg(&path).spawn())
+                    .or_else(|_| super::no_window_command("aplay").arg(&path).spawn())
                     .is_ok()
             }
         }
