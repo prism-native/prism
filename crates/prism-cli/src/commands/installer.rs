@@ -8,7 +8,15 @@ fn nsi_escape(value: &str) -> String {
 }
 
 fn nsi_path(path: &Path) -> String {
-    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| {
+        if path.is_relative() {
+            std::env::current_dir()
+                .map(|cwd| cwd.join(path))
+                .unwrap_or_else(|_| path.to_path_buf())
+        } else {
+            path.to_path_buf()
+        }
+    });
     let text = resolved.to_string_lossy();
     let stripped = text.strip_prefix(r"\\?\").unwrap_or(&text);
     stripped.replace('/', "\\")
@@ -185,6 +193,8 @@ pub fn generate_windows_installer(
             output.status
         ));
     }
+
+    let _ = std::fs::remove_file(&nsi_path_file);
 
     let size_mb = std::fs::metadata(&setup_exe)
         .map(|m| m.len() as f64 / (1024.0 * 1024.0))
