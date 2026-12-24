@@ -168,10 +168,11 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     }
     sign_args.push(file.display().to_string());
 
-    let sign = Command::new("signtool.exe")
+    let signtool = find_signtool()?;
+    let sign = Command::new(&signtool)
         .args(&sign_args)
         .output()
-        .map_err(|e| format!("Could not run signtool.exe. Install the Windows SDK and ensure signtool is on PATH: {e}"))?;
+        .map_err(|e| format!("Could not run {}: {e}", signtool.display()))?;
     if !sign.status.success() {
         return Err(format!(
             "Authenticode signing failed: {}",
@@ -180,10 +181,15 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     }
 
     if verify {
-        let verified = Command::new("signtool.exe")
+        let verified = Command::new(&signtool)
             .args(["verify", "/pa", "/all", &file.display().to_string()])
             .output()
-            .map_err(|e| format!("Could not verify the signature with signtool.exe: {e}"))?;
+            .map_err(|e| {
+                format!(
+                    "Could not verify the signature with {}: {e}",
+                    signtool.display()
+                )
+            })?;
         if !verified.status.success() {
             return Err(format!(
                 "Signature was created but verification failed: {}",
@@ -194,4 +200,53 @@ pub fn execute(args: &[String]) -> Result<(), String> {
 
     println!("Signed {} with Authenticode.", file.display());
     Ok(())
+}
+
+fn find_signtool() -> Result<PathBuf, String> {
+    if let Ok(path) = which_signtool() {
+        return Ok(path);
+    }
+
+    let mut roots = Vec::new();
+    for variable in ["ProgramFiles(x86)", "ProgramFiles"] {
+        if let Ok(value) = std::env::var(variable) {
+            roots.push(PathBuf::from(value).join("Windows Kits\\10\\bin"));
+        }
+    }
+    if let Ok(value) = std::env::var("WindowsSdkDir") {
+        roots.push(PathBuf::from(value).join("bin"));
+    }
+
+    let mut candidates = Vec::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let candidate = entry.path().join("x64\\signtool.exe");
+            if candidate.is_file() {
+                candidates.push(candidate);
+            }
+        }
+    }
+    candidates.sort();
+    candidates.pop().ok_or_else(|| {
+        "Could not find signtool.exe. Install the Windows SDK or add its x64 bin directory to PATH."
+            .into()
+    })
+}
+
+fn which_signtool() -> Result<PathBuf, String> {
+    let output = Command::new("where.exe")
+        .arg("signtool.exe")
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err("signtool.exe is not on PATH".into());
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(PathBuf::from)
+        .find(|path| path.is_file())
+        .ok_or_else(|| "where.exe returned no usable signtool.exe".into())
 }
