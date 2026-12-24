@@ -1,4 +1,5 @@
 mod commands;
+mod runtime_select;
 
 use std::path::PathBuf;
 
@@ -59,10 +60,40 @@ fn main() {
         Some("build") => commands::build::execute(&args[1..]),
         Some("clean") => commands::clean::execute(args.get(1).map(PathBuf::from)),
         Some("test") => commands::test::execute(args.get(1).map(PathBuf::from)),
-        Some("dev") => commands::run::execute(args.get(1).map(PathBuf::from), true),
-        Some("run") => commands::run::execute(args.get(1).map(PathBuf::from), false),
-        Some(dir_arg) => commands::run::execute(Some(PathBuf::from(dir_arg)), false),
-        None => commands::run::execute(None, false),
+        Some("dev") => {
+            let dir = args.get(1).map(PathBuf::from);
+            let target = dir.clone().unwrap_or_else(commands::run::resolve_default_dir);
+            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
+                res
+            } else {
+                commands::run::execute(dir, true)
+            }
+        }
+        Some("run") => {
+            let dir = args.get(1).map(PathBuf::from);
+            let target = dir.clone().unwrap_or_else(commands::run::resolve_default_dir);
+            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
+                res
+            } else {
+                commands::run::execute(dir, false)
+            }
+        }
+        Some(dir_arg) => {
+            let dir = PathBuf::from(dir_arg);
+            if let Some(res) = runtime_select::maybe_delegate_for_run(&dir, &args) {
+                res
+            } else {
+                commands::run::execute(Some(dir), false)
+            }
+        }
+        None => {
+            let target = commands::run::resolve_default_dir();
+            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
+                res
+            } else {
+                commands::run::execute(None, false)
+            }
+        }
     };
 
     if let Err(err) = result {

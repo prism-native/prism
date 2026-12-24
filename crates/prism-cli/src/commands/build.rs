@@ -357,7 +357,7 @@ pub(crate) fn copy_webview_loader(
     runtime_src: &Path,
     destination_dir: &Path,
 ) -> Result<(), String> {
-    let candidates = [
+    let mut candidates: Vec<PathBuf> = [
         runtime_src
             .parent()
             .map(|dir| dir.join("WebView2Loader.dll")),
@@ -365,8 +365,37 @@ pub(crate) fn copy_webview_loader(
             .parent()
             .and_then(|dir| dir.parent())
             .map(|dir| dir.join("WebView2Loader.dll")),
-    ];
-    let Some(loader) = candidates.into_iter().flatten().find(|path| path.is_file()) else {
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+
+    // Fallback: Cargo's webview2-com-sys out dir (avoids parallel build.rs race in prism-cli).
+    let arch_dir = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else if cfg!(target_arch = "x86") {
+        "x86"
+    } else {
+        "x64"
+    };
+    if let Some(build_dir) = runtime_src.parent().map(|dir| dir.join("build"))
+        && let Ok(entries) = std::fs::read_dir(build_dir)
+    {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with("webview2-com-sys-") {
+                candidates.push(
+                    entry
+                        .path()
+                        .join("out")
+                        .join(arch_dir)
+                        .join("WebView2Loader.dll"),
+                );
+            }
+        }
+    }
+
+    let Some(loader) = candidates.into_iter().find(|path| path.is_file()) else {
         return Err(format!(
             "Windows WebView build requires WebView2Loader.dll beside the runtime or in its parent directory. Runtime: {}\nRebuild the runtime with WebView support: cargo build --release -p prism-cli --features webview",
             runtime_src.display()
@@ -601,11 +630,8 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             ));
         }
     }
-    let runtime_src = match runtime_bin {
-        Some(p) => p,
-        None => std::env::current_exe()
-            .map_err(|e| format!("Failed to locate current prism executable: {e}"))?,
-    };
+    let is_webview = config.frontend.mode == prism_core::FrontendMode::Webview;
+    let runtime_src = crate::runtime_select::resolve_runtime(is_webview, runtime_bin)?;
     if !runtime_src.exists() {
         return Err(format!(
             "Runtime binary not found at {}",
@@ -626,7 +652,6 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             "warning: bundling a {runtime_mb} MB debug runtime. For a small build use the release runtime:\n  cargo build --release -p prism-cli\n  target\\release\\prism build <app> --single-file"
         );
     }
-    let is_webview = config.frontend.mode == prism_core::FrontendMode::Webview;
 
     let slug = slugify(&config.name, "prism-app");
     let out_root = out_dir.unwrap_or_else(|| app_dir.join("dist"));

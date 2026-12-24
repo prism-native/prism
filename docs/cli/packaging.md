@@ -31,10 +31,7 @@ Prism transpiles your TypeScript modules via OXC and appends a compact binary fo
 
 When end users double-click the resulting `.exe` / binary, Prism reads the footer and boots directly from memory with **zero external files**.
 
-> **Optional WebView mode:** To build a runtime that includes `wry` for `frontend.mode: "webview"` apps (such as Vite/React), compile with:
-> ```bash
-> cargo build --release -p prism-cli --features webview
-> ```
+> **Automatic WebView detection:** You don't need to pass `--features webview` manually. When `prism.config.json` sets `"frontend": { "mode": "webview" }`, Prism automatically builds/reuses the cached WebView (`wry`) runtime in `target/webview` (and runs `frontend.buildCommand` or `package.json`'s `scripts.build` first). Native apps always use the slim zero-WebView runtime (no `wry`, no `WebView2Loader.dll`).
 
 ## Cross-Platform Packaging From One Machine
 

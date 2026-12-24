@@ -50,8 +50,4 @@ prism.ui.webview({
 prism.openUrl("https://example.com");
 ```
 
-If you want to host a Vite/React/Vue app inside an embedded WebView (`frontend.mode: "webview"`), rebuild the runtime with the optional feature flag:
-
-```bash
-cargo build --release -p prism-cli --features webview
-```
+If you want to host a Vite/React/Vue app inside an embedded WebView (`frontend.mode: "webview"`), Prism automatically selects and builds the `wry`-enabled runtime (`target/webview`) during `prism dev`, `prism run`, and `prism build`. Native apps remain slim and zero-WebView by default.
