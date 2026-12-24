@@ -44,7 +44,7 @@ Packages your app for distribution. Always run with the **release** runtime (`ta
 | :--- | :--- | :--- |
 | `--single-file` | flag | Embeds `prism.config.json`, transpiled modules, `@prism-native/plugins`, and icons into one console-free executable (`PRISMAPP` footer). |
 | `--compress` | flag | Packs the runtime with UPX (`--best --lzma`) before embedding your app bundle (~5.6 MB on Windows; requires `upx` on `PATH`). |
-| `--installer` | flag | Generates a standalone Windows `*-setup.exe` installer (`prism-installer`), macOS `.dmg` script, or Linux `AppDir` + `.deb`. Requires a release runtime. |
+| `--installer` | flag | Generates a native Windows NSIS `*-setup.exe` installer (Welcome, install path, shortcuts, Add/Remove Programs, `uninstall.exe`), macOS `.dmg` script, or Linux `AppDir` + `.deb`. Requires a release runtime. |
 | `--target` | `windows` \| `macos` \| `linux` | Target OS bundle format (defaults to host OS). |
 | `--runtime` | `<path>` | Path to a prebuilt `prism` binary for cross-OS packaging. |
 | `--out` | `<dir>` | Output directory (defaults to `<dir>/dist`). |

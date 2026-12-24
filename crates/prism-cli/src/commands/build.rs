@@ -599,8 +599,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                 installer::generate_windows_installer(
                     &out_root,
                     &app_dir,
-                    &runtime_src,
-                    &bundle,
+                    Some(&out_exe),
                     &config,
                     &slug,
                 )?;
@@ -642,12 +641,10 @@ pub fn execute(args: &[String]) -> Result<(), String> {
             println!("Built Windows bundle: {}", bundle_dir.display());
             println!("Executable: {}", exe_dst.display());
             if with_installer {
-                let app_bundle = build_embedded_app_bundle(&app_dir, &config)?;
                 installer::generate_windows_installer(
                     &out_root,
                     &bundle_dir,
-                    &runtime_src,
-                    &app_bundle,
+                    None,
                     &config,
                     &slug,
                 )?;

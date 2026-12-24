@@ -48,7 +48,7 @@ prism build my-app --target linux   --runtime ./prism-linux-x64   --installer
 
 ### Generated Outputs With `--installer`
 
-- **Windows:** Builds a standalone **`<slug>-<version>-setup.exe`** powered by the dedicated `prism-installer` host crate (extracts the clean runtime + app bundle into `%LOCALAPPDATA%\Prism\<slug>` and launches the app). Requires a release runtime.
+- **Windows:** Generates a native Win32 **NSIS (MUI2)** script (`dist/installer.nsi`) with Welcome, install directory chooser, optional Desktop shortcut, Start Menu shortcuts, progress bar, Finish launch option, custom URL scheme registration, Add/Remove Programs entry, and `uninstall.exe`. When `makensis` is installed (e.g. `winget install NSIS.NSIS`), Prism compiles **`dist/<slug>-<version>-setup.exe`** with solid LZMA compression automatically. Requires a release runtime.
 - **macOS:** `dist/<Name>.app/Contents/` (`Info.plist`, `MacOS/<slug>`, `Resources/`) + `create-<slug>-dmg.sh` (`hdiutil`).
 - **Linux:** `dist/<slug>-linux/` + `<slug>.AppDir/` (`AppRun`, `.desktop`) + `<slug>_<version>_amd64/DEBIAN/control`.
 
