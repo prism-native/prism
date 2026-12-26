@@ -14,13 +14,11 @@ declare interface PrismStyle {
   direction?: "ltr" | "rtl";
   flexDirection?: "row" | "row-reverse" | "column" | "column-reverse";
   flexWrap?: "nowrap" | "wrap" | "wrap-reverse";
-  alignItems?: "start" | "flex-start" | "center" | "end" | "flex-end" | "stretch";
+  alignItems?: "start" | "center" | "end" | "stretch";
   justifyContent?:
     | "start"
-    | "flex-start"
     | "center"
     | "end"
-    | "flex-end"
     | "space-between"
     | "space-around"
     | "space-evenly";
@@ -75,7 +73,6 @@ declare interface PrismElement {
   setText(text: string): this;
   getText(): string;
   setValue(val: string | number): this;
-  getValue(): string;
   setChecked(checked: boolean): this;
   setPlaceholder(text: string): this;
   setSrc(src: string): this;
@@ -98,7 +95,6 @@ declare interface PrismElement {
 
 declare interface PrismSignal<T> {
   (): T;
-  get(): T;
   peek(): T;
   set(next: T | ((prev: T) => T)): T;
   update(fn: (prev: T) => T): T;

@@ -86,7 +86,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                 bump = None;
             }
             "--tag" => tag = true,
-            value if !value.starts_with("--") && app_dir == PathBuf::from(".") => {
+            value if !value.starts_with("--") && app_dir == *"." => {
                 app_dir = PathBuf::from(value)
             }
             value => return Err(format!("Unknown release argument: {value}")),

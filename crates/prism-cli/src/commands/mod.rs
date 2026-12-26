@@ -1,4 +1,5 @@
 pub mod build;
+pub(crate) mod build_bundle;
 pub mod clean;
 pub mod doctor;
 pub mod init;

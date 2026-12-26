@@ -21,9 +21,6 @@
         }
         return this;
       },
-      getValue() {
-        return __prism_get_text(id);
-      },
       setChecked(checked) {
         __prism_set_checked(id, Boolean(checked));
         return this;

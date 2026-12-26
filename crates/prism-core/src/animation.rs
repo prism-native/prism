@@ -16,7 +16,7 @@ impl Easing {
     pub fn from_str_name(name: &str) -> Self {
         match name.to_ascii_lowercase().as_str() {
             "linear" => Self::Linear,
-            "ease-in-out" | "easeinout" => Self::EaseInOut,
+            "ease-in-out" => Self::EaseInOut,
             "spring" => Self::Spring,
             _ => Self::EaseOut,
         }

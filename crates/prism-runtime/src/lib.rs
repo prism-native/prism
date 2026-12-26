@@ -1,4 +1,5 @@
 pub mod app;
+mod app_actions;
 pub mod error_overlay;
 pub mod hotkeys;
 pub mod input;

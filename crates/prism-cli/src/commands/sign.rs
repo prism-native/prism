@@ -79,7 +79,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--certificate" | "--cert" => {
+            "--certificate" => {
                 i += 1;
                 certificate = Some(PathBuf::from(
                     args.get(i).ok_or("Missing value for --certificate")?,

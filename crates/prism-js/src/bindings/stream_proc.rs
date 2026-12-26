@@ -186,8 +186,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
             let Some(child) = child_opt else {
                 return false;
             };
-            let ok = child.lock().unwrap().kill().is_ok();
-            ok
+            child.lock().unwrap().kill().is_ok()
         });
     }
 

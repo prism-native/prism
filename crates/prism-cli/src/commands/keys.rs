@@ -2,7 +2,7 @@ use base64::Engine;
 use ed25519_dalek::SigningKey;
 use rand_core::{OsRng, RngCore};
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const ED25519_OID: [u8; 5] = [0x06, 0x03, 0x2b, 0x65, 0x70];
@@ -26,7 +26,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--output-dir" | "--out" => {
+            "--output-dir" => {
                 i += 1;
                 output_dir = PathBuf::from(args.get(i).ok_or("Missing value for --output-dir")?);
             }
@@ -38,7 +38,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                     i += 1;
                 }
             }
-            "--update" | "--update-keys" => {
+            "--update" => {
                 selected_update = true;
                 interactive = false;
             }
@@ -121,7 +121,7 @@ fn current_github_repo() -> Result<String, String> {
     Ok(path.to_string())
 }
 
-fn generate_update_keys(output_dir: &PathBuf, force: bool) -> Result<(PathBuf, String), String> {
+fn generate_update_keys(output_dir: &Path, force: bool) -> Result<(PathBuf, String), String> {
     let private_path = output_dir.join("pulse-update-private.pem");
     let public_path = output_dir.join("pulse-update-public.der");
     if !force && (private_path.exists() || public_path.exists()) {
@@ -153,7 +153,7 @@ fn generate_update_keys(output_dir: &PathBuf, force: bool) -> Result<(PathBuf, S
 }
 
 fn generate_code_signing_certificate(
-    output_dir: &PathBuf,
+    output_dir: &Path,
     force: bool,
 ) -> Result<(String, String), String> {
     if !cfg!(windows) {

@@ -110,7 +110,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     for arg in args {
         match arg.as_str() {
             "--fix" => fix = true,
-            value if !value.starts_with("--") && target == PathBuf::from(".") => {
+            value if !value.starts_with("--") && target == *"." => {
                 target = PathBuf::from(value)
             }
             value => return Err(format!("Unknown doctor argument: {value}")),

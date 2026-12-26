@@ -8,16 +8,23 @@ macro_rules! bind {
 }
 
 mod async_os;
+#[cfg(feature = "db")]
 mod db;
+#[cfg(feature = "os-desktop")]
 mod desktop;
+mod env_clipboard;
 mod extra_apis;
 mod fs;
 mod native;
 mod plugins;
+mod shell;
 mod stream_proc;
 mod system_os;
 mod test;
 mod ui;
+#[cfg(all(feature = "net", feature = "crypto"))]
+mod updater;
+#[cfg(feature = "net")]
 mod ws;
 
 pub use async_os::{apply_webview_storage_message, webview_storage_snapshot};
@@ -31,12 +38,19 @@ use crate::SharedState;
 pub fn register_all(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     ui::register(ctx, state)?;
     native::register(ctx, state)?;
+    env_clipboard::register(ctx, state)?;
+    shell::register(ctx, state)?;
+    #[cfg(all(feature = "net", feature = "crypto"))]
+    updater::register(ctx, state)?;
     fs::register(ctx, state)?;
     async_os::register(ctx, state)?;
     stream_proc::register(ctx, state)?;
     extra_apis::register(ctx, state)?;
+    #[cfg(feature = "os-desktop")]
     desktop::register(ctx, state)?;
+    #[cfg(feature = "db")]
     db::register(ctx, state)?;
+    #[cfg(feature = "net")]
     ws::register(ctx, state)?;
     system_os::register(ctx, state)?;
     plugins::register(ctx, state)?;

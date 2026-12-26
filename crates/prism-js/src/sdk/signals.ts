@@ -24,7 +24,6 @@
       return value;
     }
 
-    read.get = read;
     read.peek = () => value;
     read.set = (next) => {
       const resolved = typeof next === "function" ? next(value) : next;

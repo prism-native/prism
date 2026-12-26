@@ -91,7 +91,7 @@ fn main() {
     }
 
     let result = match args.first().map(String::as_str) {
-        Some("-h" | "--help" | "help") => {
+        Some("-h" | "--help") => {
             print_help();
             Ok(())
         }
