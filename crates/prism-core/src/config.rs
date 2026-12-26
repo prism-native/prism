@@ -42,8 +42,6 @@ pub struct PrismConfig {
     pub icon: Option<String>,
     #[serde(default)]
     pub window: WindowConfig,
-    #[serde(default = "default_menu")]
-    pub menu: Vec<MenuBarItemConfig>,
     #[serde(default)]
     pub permissions: PermissionsConfig,
     #[serde(default)]
@@ -222,7 +220,6 @@ impl Default for PrismConfig {
             entry: default_entry(),
             icon: None,
             window: WindowConfig::default(),
-            menu: default_menu(),
             permissions: PermissionsConfig::default(),
             plugins: Vec::new(),
             single_instance: false,
@@ -294,39 +291,6 @@ pub struct MenuItemConfig {
     pub label: String,
     #[serde(default)]
     pub separator: bool,
-}
-
-fn default_menu() -> Vec<MenuBarItemConfig> {
-    vec![
-        MenuBarItemConfig {
-            label: "&File".to_string(),
-            items: vec![
-                MenuItemConfig {
-                    id: "file.open".to_string(),
-                    label: "Open File...".to_string(),
-                    separator: false,
-                },
-                MenuItemConfig {
-                    id: String::new(),
-                    label: String::new(),
-                    separator: true,
-                },
-                MenuItemConfig {
-                    id: "file.quit".to_string(),
-                    label: "Quit".to_string(),
-                    separator: false,
-                },
-            ],
-        },
-        MenuBarItemConfig {
-            label: "&Help".to_string(),
-            items: vec![MenuItemConfig {
-                id: "help.about".to_string(),
-                label: "About".to_string(),
-                separator: false,
-            }],
-        },
-    ]
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

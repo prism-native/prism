@@ -22,38 +22,6 @@
     "width": 1180,
     "height": 760
   },
-  "menu": [
-    {
-      "label": "&Navigate",
-      "items": [
-        {
-          "id": "nav.ui",
-          "label": "UI & Signals"
-        },
-        {
-          "id": "nav.native",
-          "label": "Native OS"
-        },
-        {
-          "id": "nav.runtime",
-          "label": "Runtime & Plugins"
-        }
-      ]
-    },
-    {
-      "label": "&App",
-      "items": [
-        {
-          "id": "app.about",
-          "label": "About Prism"
-        },
-        {
-          "id": "app.quit",
-          "label": "Quit"
-        }
-      ]
-    }
-  ],
   "permissions": {
     "dialog": true,
     "fs": true,

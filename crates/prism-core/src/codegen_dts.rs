@@ -455,9 +455,6 @@ pub fn render_project_dts(app_dir: &Path, config: Option<&PrismConfig>) -> Strin
     }
 
     if let Some(cfg) = config {
-        if !cfg.menu.is_empty() {
-            active.insert("menu");
-        }
         if !cfg.protocols.is_empty() {
             active.insert("deepLink");
         }

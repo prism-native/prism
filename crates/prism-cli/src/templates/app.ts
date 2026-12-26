@@ -20,12 +20,85 @@ const progressBar = progress({
 const statusBadge = badge("40%", { backgroundColor: "#1e3a8a", color: "#93c5fd" });
 const greeting = text("Type your name below!", { height: 26, fontSize: 15, color: "#94a3b8" });
 
-prism.app.onMenu((id) => {
-  if (id === "file.quit") prism.app.quit();
-  if (id === "help.about") {
-    prism.dialog.alert("My Prism App", "Built with Prism standalone JS runtime.");
-  }
-});
+let isFullscreen = false;
+let isAlwaysOnTop = false;
+
+prism.menu.setBar([
+  {
+    label: "&File",
+    items: [
+      { label: "New", onClick: () => console.log("New document") },
+      { label: "Open...", onClick: () => prism.dialog.openFile() },
+      { label: "Save", onClick: () => prism.dialog.saveFile() },
+      { label: "Save As...", onClick: () => prism.dialog.saveFile({ title: "Save As" }) },
+      "---",
+      { label: "Open App Data Folder", onClick: () => prism.shell.openPath(prism.path.appData()) },
+      "---",
+      { label: "Quit", onClick: () => prism.app.quit() },
+    ],
+  },
+  {
+    label: "&Edit",
+    items: [
+      { label: "Copy Text", onClick: () => prism.clipboard.writeText(greeting.getText()) },
+      {
+        label: "Paste to Greeting",
+        onClick: () => {
+          const text = prism.clipboard.readText();
+          if (text) greeting.setText(text);
+        },
+      },
+      { label: "Clear Clipboard", onClick: () => prism.clipboard.clear() },
+    ],
+  },
+  {
+    label: "&View",
+    items: [
+      {
+        label: "Toggle Fullscreen",
+        onClick: () => {
+          isFullscreen = !isFullscreen;
+          prism.window.setFullscreen(isFullscreen);
+        },
+      },
+      {
+        label: "Always on Top",
+        onClick: () => {
+          isAlwaysOnTop = !isAlwaysOnTop;
+          prism.window.setAlwaysOnTop(isAlwaysOnTop);
+        },
+      },
+      { label: "Center Window", onClick: () => prism.window.center() },
+    ],
+  },
+  {
+    label: "&Window",
+    items: [
+      { label: "Minimize", onClick: () => prism.window.minimize() },
+      { label: "Maximize", onClick: () => prism.window.maximize() },
+      { label: "Restore", onClick: () => prism.window.unmaximize() },
+    ],
+  },
+  {
+    label: "&Help",
+    items: [
+      { label: "Documentation", onClick: () => prism.openUrl("https://github.com/prism-native/prism") },
+      {
+        label: "Report Issue",
+        onClick: () => prism.openUrl("https://github.com/prism-native/prism/issues"),
+      },
+      "---",
+      {
+        label: "About",
+        onClick: () =>
+          prism.dialog.alert(
+            "My Prism App",
+            "Version " + prism.app.version() + " — Built with Prism standalone runtime."
+          ),
+      },
+    ],
+  },
+]);
 
 mount(
   box(

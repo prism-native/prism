@@ -10,7 +10,6 @@
     "minWidth": 960,
     "minHeight": 620
   },
-  "menu": [],
   "permissions": {
     "dialog": true,
     "fs": true,

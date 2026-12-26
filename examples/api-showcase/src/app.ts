@@ -24,6 +24,24 @@ const navigation = prism.ui.tabs({
   onChange: showPanel,
 });
 
+prism.menu.setBar([
+  {
+    label: "&Navigate",
+    items: [
+      { id: "nav.ui", label: "UI & Signals" },
+      { id: "nav.native", label: "Native OS" },
+      { id: "nav.runtime", label: "Runtime & Plugins" },
+    ],
+  },
+  {
+    label: "&App",
+    items: [
+      { id: "app.about", label: "About Prism" },
+      { id: "app.quit", label: "Quit" },
+    ],
+  },
+]);
+
 prism.app.onMenu((id) => {
   if (id === "nav.ui" || id === "nav.native" || id === "nav.runtime") {
     const key = id.slice(4);

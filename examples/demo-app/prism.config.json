@@ -7,23 +7,6 @@
     "width": 980,
     "height": 660
   },
-  "menu": [
-    {
-      "label": "&File",
-      "items": [
-        { "id": "file.open", "label": "Open File..." },
-        { "id": "file.folder", "label": "Open Folder..." },
-        { "separator": true },
-        { "id": "file.quit", "label": "Quit" }
-      ]
-    },
-    {
-      "label": "&Help",
-      "items": [
-        { "id": "help.about", "label": "About Prism" }
-      ]
-    }
-  ],
   "permissions": {
     "dialog": true,
     "fs": true

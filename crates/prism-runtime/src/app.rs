@@ -18,7 +18,6 @@ use crate::app_actions::ManagedWindow;
 use crate::error_overlay::show_error_overlay;
 use crate::hotkeys::GlobalHotkeyManager;
 use crate::input;
-use crate::menu::build_native_menu;
 use crate::renderer::GpuRenderer;
 use crate::transpile::load_entry_script;
 use crate::tray::TrayManager;
@@ -243,11 +242,6 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
         );
         let wid = window.id();
         let is_webview = self.app_config.config.frontend.mode == FrontendMode::Webview;
-        let menu = if is_webview {
-            None
-        } else {
-            build_native_menu(&window, &self.app_config.config.menu)
-        };
         let (renderer, webview) = if is_webview {
             (None, create_webview(&self.app_config, &self.state, &window))
         } else {
@@ -271,7 +265,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 resize_deadline: None,
                 cursor_logical: (0.0, 0.0),
                 paint_items: Vec::new(),
-                _menu: menu,
+                _menu: None,
             },
         );
 

@@ -17,6 +17,22 @@ const {
   mount,
 } = prism.ui;
 
+prism.menu.setBar([
+  {
+    label: "&File",
+    items: [
+      { id: "file.open", label: "Open File..." },
+      { id: "file.folder", label: "Open Folder..." },
+      "---",
+      { id: "file.quit", label: "Quit" },
+    ],
+  },
+  {
+    label: "&Help",
+    items: [{ id: "help.about", label: "About Prism" }],
+  },
+]);
+
 // --- Shared Header ---
 const osBadge = badge("OS: " + prism.env.os().toUpperCase(), {
   backgroundColor: "#1e293b",
