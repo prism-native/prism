@@ -74,13 +74,15 @@ pub(crate) fn no_window_command(program: &str) -> std::process::Command {
 pub(crate) fn parse_json_arg<T: serde::de::DeserializeOwned + Default>(raw: &str) -> T {
     match serde_json::from_str(raw) {
         Ok(val) => val,
+        #[cfg(debug_assertions)]
         Err(err) => {
-            #[cfg(debug_assertions)]
             if !raw.trim().is_empty() {
                 eprintln!("[Prism] Invalid JSON bridge payload: {err}");
             }
             T::default()
         }
+        #[cfg(not(debug_assertions))]
+        Err(_) => T::default(),
     }
 }
 

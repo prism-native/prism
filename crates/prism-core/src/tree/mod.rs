@@ -296,6 +296,50 @@ impl UiTree {
         let _ = self.taffy.set_style(node.taffy_node, style);
     }
 
+    /// Flex containers wrapping a Scroll node must be allowed to shrink below
+    /// their content's intrinsic height (CSS Flexbox `min-height: 0`). Without
+    /// this, wrapper `box`es expand to fit the scroll content and push sibling
+    /// UI off the viewport while leaving `max_scroll == 0`.
+    pub(crate) fn sync_scroll_ancestor_constraints(&mut self, id: ElementId) -> bool {
+        let Some((kind, taffy_node, has_explicit_min_height, children)) =
+            self.nodes.get(&id).map(|n| {
+                (
+                    n.kind,
+                    n.taffy_node,
+                    n.style.min_height.is_some(),
+                    n.children.clone(),
+                )
+            })
+        else {
+            return false;
+        };
+
+        let mut has_scroll_descendant = false;
+        for child_id in children {
+            if self.sync_scroll_ancestor_constraints(child_id) {
+                has_scroll_descendant = true;
+            }
+        }
+
+        if kind == NodeKind::Box
+            && !has_explicit_min_height
+            && let Ok(current) = self.taffy.style(taffy_node)
+        {
+            let desired = if has_scroll_descendant {
+                LengthPercentageAuto::length(0.0)
+            } else {
+                LengthPercentageAuto::auto()
+            };
+            if current.min_size.height != desired {
+                let mut updated = current.clone();
+                updated.min_size.height = desired;
+                let _ = self.taffy.set_style(taffy_node, updated);
+            }
+        }
+
+        kind == NodeKind::Scroll || has_scroll_descendant
+    }
+
     pub fn set_clickable(&mut self, id: ElementId, clickable: bool) {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.clickable = clickable;
@@ -426,5 +470,137 @@ mod tests {
             .expect("scroll item should be painted");
         assert!(item.content_height > item.height);
         assert!(tree.scroll_at(10.0, 50.0, -20.0));
+    }
+
+    #[test]
+    fn nested_scroll_inside_flex_wrappers_shrinks_and_scrolls() {
+        let mut tree = UiTree::new();
+        let root = tree.create_node(
+            NodeKind::Box,
+            NodeStyle {
+                width: Some(DimensionValue::Str("100%".to_string())),
+                height: Some(DimensionValue::Str("100%".to_string())),
+                flex_direction: Some("column".to_string()),
+                padding: Some(20.0),
+                gap: Some(14.0),
+                ..Default::default()
+            },
+            None,
+        );
+        let header = tree.create_node(
+            NodeKind::Text,
+            NodeStyle {
+                height: Some(DimensionValue::Px(48.0)),
+                ..Default::default()
+            },
+            Some("header".to_string()),
+        );
+        let launcher_panel = tree.create_node(
+            NodeKind::Box,
+            NodeStyle {
+                flex_direction: Some("row".to_string()),
+                gap: Some(14.0),
+                flex_grow: Some(1.0),
+                ..Default::default()
+            },
+            None,
+        );
+        let right_panel = tree.create_node(
+            NodeKind::Box,
+            NodeStyle {
+                flex_direction: Some("column".to_string()),
+                flex_grow: Some(1.0),
+                padding: Some(14.0),
+                gap: Some(10.0),
+                ..Default::default()
+            },
+            None,
+        );
+        let console_header = tree.create_node(
+            NodeKind::Text,
+            NodeStyle {
+                height: Some(DimensionValue::Px(30.0)),
+                ..Default::default()
+            },
+            Some("Output Console".to_string()),
+        );
+        let log_scroll = tree.create_node(
+            NodeKind::Scroll,
+            NodeStyle {
+                flex_grow: Some(1.0),
+                flex_direction: Some("column".to_string()),
+                gap: Some(3.0),
+                padding: Some(12.0),
+                ..Default::default()
+            },
+            None,
+        );
+        let status_text = tree.create_node(
+            NodeKind::Text,
+            NodeStyle {
+                height: Some(DimensionValue::Px(18.0)),
+                ..Default::default()
+            },
+            Some("Idle".to_string()),
+        );
+
+        for i in 0..56 {
+            let line = tree.create_node(
+                NodeKind::Text,
+                NodeStyle {
+                    height: Some(DimensionValue::Px(18.0)),
+                    ..Default::default()
+                },
+                Some(format!("line {i}")),
+            );
+            tree.append_child(log_scroll, line);
+        }
+
+        tree.append_child(right_panel, console_header);
+        tree.append_child(right_panel, log_scroll);
+        tree.append_child(right_panel, status_text);
+        tree.append_child(launcher_panel, right_panel);
+        tree.append_child(root, header);
+        tree.append_child(root, launcher_panel);
+        tree.set_root(root);
+        tree.compute_layout(1120.0, 700.0);
+
+        let items = tree.paint_items();
+        let panel_item = items
+            .iter()
+            .find(|item| item.id == right_panel)
+            .expect("right panel");
+        let scroll_item = items
+            .iter()
+            .find(|item| item.id == log_scroll)
+            .expect("log scroll");
+        let status_item = items
+            .iter()
+            .find(|item| item.id == status_text)
+            .expect("status text");
+
+        assert!(
+            panel_item.y + panel_item.height <= 700.0,
+            "right panel overflowed viewport: y={} h={}",
+            panel_item.y,
+            panel_item.height
+        );
+        assert!(
+            status_item.y + status_item.height <= 700.0,
+            "status text pushed off viewport: y={} h={}",
+            status_item.y,
+            status_item.height
+        );
+        assert!(
+            scroll_item.content_height > scroll_item.height,
+            "log scroll should overflow: content={} view={}",
+            scroll_item.content_height,
+            scroll_item.height
+        );
+        assert!(tree.scroll_at(
+            scroll_item.x + 10.0,
+            scroll_item.y + 10.0,
+            -40.0
+        ));
     }
 }

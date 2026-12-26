@@ -77,6 +77,8 @@ impl UiTree {
             return Vec::new();
         };
 
+        self.sync_scroll_ancestor_constraints(root_id);
+
         let nodes_ref = &self.nodes;
         let _ = self.taffy.compute_layout_with_measure(
             root_taffy,

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use taffy::prelude::*;
+use taffy::{Overflow, Point};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Color {
@@ -253,8 +254,17 @@ impl NodeStyle {
         };
 
         let is_rtl = self.direction.as_deref() == Some("rtl");
+        let overflow = match self.overflow.as_deref() {
+            Some("hidden") => Overflow::Hidden,
+            Some("scroll") => Overflow::Scroll,
+            _ => Overflow::Visible,
+        };
         let mut style = Style {
             display,
+            overflow: Point {
+                x: overflow,
+                y: overflow,
+            },
             flex_direction: match (self.flex_direction.as_deref(), is_rtl) {
                 (Some("row"), true) => FlexDirection::RowReverse,
                 (Some("row-reverse"), true) => FlexDirection::Row,
