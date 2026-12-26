@@ -105,12 +105,12 @@ impl UiTree {
                 scroll_y: 0.0,
                 content_height: 0.0,
                 image_src: None,
-                options: Vec::new(),
+                options: Vec::new().into(),
                 selected_index: 0,
                 dropdown_open: false,
                 aria_label: None,
                 role: None,
-                canvas_commands: Vec::new(),
+                canvas_commands: Vec::new().into(),
             },
         );
         self.dirty = true;
@@ -265,7 +265,7 @@ impl UiTree {
 
     pub fn set_canvas_commands(&mut self, id: ElementId, commands: Vec<CanvasCmd>) {
         if let Some(node) = self.nodes.get_mut(&id) {
-            node.canvas_commands = commands;
+            node.canvas_commands = commands.into();
             self.dirty = true;
         }
     }

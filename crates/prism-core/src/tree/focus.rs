@@ -5,7 +5,7 @@ use crate::tree::{SELECT_OPTION_HEIGHT, UiTree};
 impl UiTree {
     pub fn set_options(&mut self, id: ElementId, options: Vec<String>) {
         if let Some(node) = self.nodes.get_mut(&id) {
-            node.options = options;
+            node.options = options.into();
             if node.selected_index >= node.options.len() {
                 node.selected_index = 0;
             }

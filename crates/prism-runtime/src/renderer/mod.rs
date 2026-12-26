@@ -28,6 +28,7 @@ pub struct GpuRenderer {
     atlas: TextAtlas,
     text_renderer: TextRenderer,
     overlay_text_renderer: TextRenderer,
+    pub inspector: bool,
 }
 
 impl GpuRenderer {
@@ -102,6 +103,7 @@ impl GpuRenderer {
             atlas,
             text_renderer,
             overlay_text_renderer,
+            inspector: false,
         }
     }
 
@@ -162,6 +164,7 @@ impl GpuRenderer {
             self.config.width,
             self.config.height,
             &mut self.font_system,
+            self.inspector,
         );
 
         let quad_buffer = self

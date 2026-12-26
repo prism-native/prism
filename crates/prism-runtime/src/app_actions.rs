@@ -139,6 +139,20 @@ impl PrismApp {
         }
 
         println!("[Prism] Hot-reloading {}...", path.display());
+        if self.app_config.hot_reload
+            && let Some(app_dir) = &self.app_config.app_dir
+            && let Ok(true) =
+                prism_core::generate_project_dts(app_dir, Some(&self.app_config.config))
+        {
+            println!("[Prism] Updated prism.d.ts");
+        }
+        if self.app_config.hot_reload
+            && let Some(app_dir) = &self.app_config.app_dir
+            && let Ok(true) =
+                prism_core::generate_project_dts(app_dir, Some(&self.app_config.config))
+        {
+            println!("[Prism] Updated prism.d.ts");
+        }
         match JsEngine::with_base_dir(Arc::clone(&staged_state), base_dir) {
             Ok(new_js) => {
                 if let Some(root) = &plugin_root {

@@ -32,6 +32,7 @@ pub fn build_scene(
     viewport_w: u32,
     viewport_h: u32,
     font_system: &mut FontSystem,
+    inspector: bool,
 ) -> SceneData {
     let mut scene = SceneData {
         quads: Vec::with_capacity(items.len() * 2),
@@ -155,6 +156,18 @@ pub fn build_scene(
                 font_system,
                 &mut scene.texts,
             ),
+        }
+
+        if inspector {
+            ClippedQuad::push_if_visible(
+                &mut scene.overlay_quads,
+                scissor,
+                [x, y, w, h],
+                Color::TRANSPARENT,
+                Color::from_hex("#22d3ee").unwrap().with_opacity(0.65),
+                0.0,
+                1.0 * scale,
+            );
         }
     }
 

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use prism_core::read_embedded_bundle;
+use prism_core::{generate_project_dts, read_embedded_bundle};
 use prism_runtime::{PrismAppConfig, run};
 
 fn has_app_files(dir: &Path) -> bool {
@@ -48,5 +48,9 @@ pub fn try_run_embedded() -> Option<Result<(), String>> {
 
 pub fn execute(dir: Option<PathBuf>, hot_reload: bool) -> Result<(), String> {
     let target_dir = dir.unwrap_or_else(resolve_default_dir);
-    PrismAppConfig::from_directory(target_dir, hot_reload).and_then(run)
+    let app_config = PrismAppConfig::from_directory(&target_dir, hot_reload)?;
+    if hot_reload && let Ok(true) = generate_project_dts(&target_dir, Some(&app_config.config)) {
+        println!("[Prism] Generated tailored prism.d.ts");
+    }
+    run(app_config)
 }

@@ -20,7 +20,7 @@ struct DialogFilter {
 }
 
 fn configure_dialog(mut dialog: rfd::FileDialog, options_json: &str) -> rfd::FileDialog {
-    let options = serde_json::from_str::<DialogOptions>(options_json).unwrap_or_default();
+    let options: DialogOptions = super::parse_json_arg(options_json);
     if let Some(path) = options.default_path {
         dialog = dialog.set_directory(path);
     }
@@ -199,7 +199,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 id: String,
                 label: String,
             }
-            let parsed: Vec<Item> = serde_json::from_str(&items_json).unwrap_or_default();
+            let parsed: Vec<Item> = super::parse_json_arg(&items_json);
             let pairs = parsed.into_iter().map(|i| (i.id, i.label)).collect();
             let mut g = s.lock().unwrap();
             g.pending_window_actions
@@ -211,8 +211,7 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     {
         let s = Arc::clone(state);
         bind!(ctx, "__prism_menu_set_bar", move |menus_json: String| {
-            let menus: Vec<prism_core::MenuBarItemConfig> =
-                serde_json::from_str(&menus_json).unwrap_or_default();
+            let menus: Vec<prism_core::MenuBarItemConfig> = super::parse_json_arg(&menus_json);
             let mut g = s.lock().unwrap();
             g.pending_window_actions
                 .push(WindowAction::SetMenuBar(menus));

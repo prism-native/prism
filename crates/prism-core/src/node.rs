@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use taffy::NodeId;
 
@@ -265,12 +267,12 @@ pub struct UiNode {
     pub scroll_y: f32,
     pub content_height: f32,
     pub image_src: Option<String>,
-    pub options: Vec<String>,
+    pub options: Arc<[String]>,
     pub selected_index: usize,
     pub dropdown_open: bool,
     pub aria_label: Option<String>,
     pub role: Option<String>,
-    pub canvas_commands: Vec<CanvasCmd>,
+    pub canvas_commands: Arc<[CanvasCmd]>,
 }
 
 #[derive(Debug, Clone)]
@@ -315,9 +317,9 @@ pub struct PaintItem {
     pub content_height: f32,
     pub image_src: Option<String>,
     pub object_fit: String,
-    pub options: Vec<String>,
+    pub options: Arc<[String]>,
     pub selected_index: usize,
     pub dropdown_open: bool,
     pub aria_label: Option<String>,
-    pub canvas_commands: Vec<CanvasCmd>,
+    pub canvas_commands: Arc<[CanvasCmd]>,
 }

@@ -191,7 +191,7 @@ pub(super) fn emit_canvas(
         return;
     }
 
-    for cmd in &item.canvas_commands {
+    for cmd in item.canvas_commands.iter() {
         match cmd {
             CanvasCmd::Rect {
                 x: rx,

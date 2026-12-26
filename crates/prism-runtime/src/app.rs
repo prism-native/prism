@@ -11,7 +11,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::ModifiersState;
+use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Theme, Window, WindowId};
 
 use crate::app_actions::ManagedWindow;
@@ -529,6 +529,18 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 self.modifiers = new_mods.state();
             }
             WindowEvent::KeyboardInput { event, .. } => {
+                if self.app_config.hot_reload
+                    && event.state == ElementState::Pressed
+                    && matches!(event.logical_key, Key::Named(NamedKey::F12))
+                {
+                    for mw in self.windows.values_mut() {
+                        if let Some(renderer) = &mut mw.renderer {
+                            renderer.inspector = !renderer.inspector;
+                        }
+                    }
+                    self.request_redraw_all();
+                    return;
+                }
                 if input::handle_keyboard(&self.state, &self.js, &event, self.modifiers) {
                     self.sync_window_actions(event_loop);
                     self.request_redraw_all();

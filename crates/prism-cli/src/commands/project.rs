@@ -1,9 +1,9 @@
 use std::path::Path;
 
+use prism_core::{PrismConfig, generate_project_dts, verify_project_dts};
 use serde_json::Value;
 
 pub const STARTER_TSCONFIG: &str = include_str!("../templates/tsconfig.template.json");
-pub const STARTER_PRISM_DTS: &str = include_str!("../../../../prism.d.ts");
 
 fn add_string_to_array(
     object: &mut serde_json::Map<String, Value>,
@@ -65,11 +65,12 @@ fn update_tsconfig(path: &Path) -> Result<bool, String> {
 /// Existing compiler settings are preserved; only the SDK type entry is added.
 pub fn provision_sdk_files(app_dir: &Path) -> Result<Vec<String>, String> {
     let mut changes = Vec::new();
-    let dts_path = app_dir.join("prism.d.ts");
-    if !dts_path.exists() {
-        std::fs::write(&dts_path, STARTER_PRISM_DTS)
-            .map_err(|e| format!("Failed to write {}: {e}", dts_path.display()))?;
-        changes.push(format!("created {}", dts_path.display()));
+    let config = PrismConfig::load_from_dir(app_dir).ok();
+    if generate_project_dts(app_dir, config.as_ref())? {
+        changes.push(format!(
+            "generated {}",
+            app_dir.join("prism.d.ts").display()
+        ));
     }
 
     let tsconfig_path = app_dir.join("tsconfig.json");
@@ -86,6 +87,34 @@ pub fn provision_sdk_files(app_dir: &Path) -> Result<Vec<String>, String> {
         changes.push(format!("created {}", tsconfig_path.display()));
     }
     Ok(changes)
+}
+
+/// Finalizes `prism.d.ts` for build/release, verifies no unknown Prism APIs are used,
+/// and runs `tsc --noEmit` if a local TypeScript compiler is installed.
+pub fn finalize_and_check_types(app_dir: &Path, config: &PrismConfig) -> Result<(), String> {
+    let warnings = verify_project_dts(app_dir, config)?;
+    for warning in warnings {
+        eprintln!("[Prism] Warning: {warning}");
+    }
+
+    let tsc_bin = if cfg!(windows) {
+        app_dir.join("node_modules/.bin/tsc.cmd")
+    } else {
+        app_dir.join("node_modules/.bin/tsc")
+    };
+    if tsc_bin.is_file() && app_dir.join("tsconfig.json").is_file() {
+        let output = std::process::Command::new(&tsc_bin)
+            .arg("--noEmit")
+            .current_dir(app_dir)
+            .output()
+            .map_err(|e| format!("Failed to run {}: {e}", tsc_bin.display()))?;
+        if !output.status.success() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("TypeScript check failed:\n{stdout}{stderr}"));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

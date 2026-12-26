@@ -421,3 +421,81 @@ impl JsEngine {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::arc_with_non_send_sync)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transpiles_typescript_and_jsx() {
+        let src = r#"
+            interface Props { label: string }
+            const view = (p: Props) => <box><text>{p.label}</text></box>;
+        "#;
+        let out = transpile_ts("app.tsx", src).expect("TSX should transpile");
+        assert!(out.contains("prism.h("));
+        assert!(!out.contains("interface Props"));
+    }
+
+    #[test]
+    fn js_engine_builds_reactive_ui_tree() {
+        let state = Arc::new(Mutex::new(SharedState::default()));
+        let js = JsEngine::new(Arc::clone(&state)).expect("JsEngine should initialize");
+        js.eval_script(
+            r#"
+            const count = prism.signal(1);
+            const label = prism.ui.text(() => "Count: " + count());
+            const root = prism.ui.box({}, [label]);
+            prism.ui.mount(root);
+            count.set(2);
+            "#,
+        )
+        .expect("script should execute");
+
+        let mut guard = state.lock().unwrap();
+        guard.tree.compute_layout(800.0, 600.0);
+        let items = guard.tree.paint_items();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[1].text.as_deref(), Some("Count: 2"));
+    }
+
+    #[test]
+    fn fs_permission_denies_by_default() {
+        let state = Arc::new(Mutex::new(SharedState::default()));
+        let js = JsEngine::new(state).expect("JsEngine should initialize");
+        let err = js
+            .eval_string(r#"prism.fs.readText("Cargo.toml")"#)
+            .expect_err("fs access should be denied when permissions.fs = false");
+        assert!(err.to_lowercase().contains("permission"));
+    }
+
+    #[test]
+    fn prism_dts_declares_core_sdk_surface() {
+        let dts = include_str!("../../../prism.d.ts");
+        for expected in [
+            "interface PrismStyle",
+            "interface PrismElement",
+            "interface PrismSignal",
+            "declare const prism:",
+            "ui:",
+            "fs:",
+            "dialog:",
+            "clipboard:",
+            "updater:",
+            "db:",
+            "secrets:",
+            "crypto:",
+            "events:",
+        ] {
+            assert!(
+                dts.contains(expected),
+                "prism.d.ts is missing expected declaration: {expected}"
+            );
+        }
+        // Ensure removed legacy aliases stay removed
+        assert!(!dts.contains("\"flex-start\""));
+        assert!(!dts.contains("\"flex-end\""));
+        assert!(!dts.contains("getValue():"));
+    }
+}

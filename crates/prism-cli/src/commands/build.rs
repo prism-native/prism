@@ -78,6 +78,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         ));
     }
     let config = PrismConfig::load_from_dir(&app_dir)?;
+    crate::commands::project::finalize_and_check_types(&app_dir, &config)?;
     if config.frontend.mode == prism_core::FrontendMode::Webview {
         run_frontend_build(&app_dir, &config)?;
         let frontend_index = app_dir.join(&config.frontend.build_dir).join("index.html");

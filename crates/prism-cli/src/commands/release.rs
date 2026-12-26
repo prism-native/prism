@@ -86,9 +86,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
                 bump = None;
             }
             "--tag" => tag = true,
-            value if !value.starts_with("--") && app_dir == *"." => {
-                app_dir = PathBuf::from(value)
-            }
+            value if !value.starts_with("--") && app_dir == *"." => app_dir = PathBuf::from(value),
             value => return Err(format!("Unknown release argument: {value}")),
         }
         i += 1;
@@ -101,6 +99,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("Failed to resolve {}: {e}", app_dir.display()))?;
     let config_path = app_dir.join("prism.config.json");
     let config = PrismConfig::load_from_dir(&app_dir)?;
+    crate::commands::project::finalize_and_check_types(&app_dir, &config)?;
     let status = git(&app_dir, &["status", "--porcelain"])?;
     if !status.is_empty() {
         return Err(format!(
