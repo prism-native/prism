@@ -1,5 +1,8 @@
-use muda::{ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+use muda::ContextMenu;
+use muda::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use prism_core::MenuBarItemConfig;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 

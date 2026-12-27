@@ -31,6 +31,28 @@ fn title_case_slug(raw: &str) -> String {
     }
 }
 
+fn merge_missing_defaults(existing: &mut Value, defaults: &Value) -> bool {
+    let (Some(dst), Some(src)) = (existing.as_object_mut(), defaults.as_object()) else {
+        return false;
+    };
+    let mut changed = false;
+    for (key, default_val) in src {
+        match dst.get_mut(key) {
+            None => {
+                dst.insert(key.clone(), default_val.clone());
+                changed = true;
+            }
+            Some(existing_val) if existing_val.is_object() && default_val.is_object() => {
+                if merge_missing_defaults(existing_val, default_val) {
+                    changed = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    changed
+}
+
 fn has_dep(pkg: &Value, name: &str) -> bool {
     pkg.get("dependencies").and_then(|d| d.get(name)).is_some()
         || pkg
@@ -177,12 +199,7 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     }
 
     let config_path = app_dir.join("prism.config.json");
-    if config_path.is_file() && !force {
-        return Err(format!(
-            "{} already exists. Re-run with `--force` to overwrite it.",
-            config_path.display()
-        ));
-    }
+    let merging_existing = config_path.is_file() && !force;
 
     let pkg_json: Option<Value> = std::fs::read_to_string(app_dir.join("package.json"))
         .ok()
@@ -278,18 +295,41 @@ pub fn execute(args: &[String]) -> Result<(), String> {
         indent(&frontend_json),
     );
 
+    let mut final_value: Value =
+        serde_json::from_str(&json).map_err(|e| format!("Failed to parse defaults: {e}"))?;
+    let action_label = if merging_existing {
+        let raw = std::fs::read_to_string(&config_path)
+            .map_err(|e| format!("Failed to read {}: {e}", config_path.display()))?;
+        let mut existing: Value = serde_json::from_str(&raw)
+            .map_err(|e| format!("Invalid existing {}: {e}", config_path.display()))?;
+        let merged = merge_missing_defaults(&mut existing, &final_value);
+        final_value = existing;
+        if merged {
+            "merged missing defaults into"
+        } else {
+            "kept existing (already up to date)"
+        }
+    } else {
+        "wrote"
+    };
+
     // Validate against PrismConfig schema before writing
-    let _parsed: PrismConfig = serde_json::from_str(&json)
+    let _parsed: PrismConfig = serde_json::from_value(final_value.clone())
         .map_err(|e| format!("Failed to validate prism.config.json: {e}"))?;
-    std::fs::write(&config_path, format!("{json}\n"))
-        .map_err(|e| format!("Failed to write {}: {e}", config_path.display()))?;
+    let out_json = serde_json::to_string_pretty(&final_value)
+        .map_err(|e| format!("Failed to serialize prism.config.json: {e}"))?;
+    if action_label != "kept existing (already up to date)" {
+        std::fs::write(&config_path, format!("{out_json}\n"))
+            .map_err(|e| format!("Failed to write {}: {e}", config_path.display()))?;
+    }
     for change in provision_sdk_files(&app_dir)? {
         println!("{}", change);
     }
 
     println!(
-        "Detected {} — wrote {}",
+        "Detected {} — {} {}",
         frontend.framework,
+        action_label,
         config_path.display()
     );
     println!();

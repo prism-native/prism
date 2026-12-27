@@ -28,12 +28,86 @@ fn add_string_to_array(
     }
 }
 
+fn strip_jsonc(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
+    let mut no_comments = String::with_capacity(input.len());
+    let mut i = 0;
+    let mut in_string = false;
+    while i < chars.len() {
+        let c = chars[i];
+        if in_string {
+            no_comments.push(c);
+            if c == '\\' && i + 1 < chars.len() {
+                i += 1;
+                no_comments.push(chars[i]);
+            } else if c == '"' {
+                in_string = false;
+            }
+            i += 1;
+        } else if c == '"' {
+            in_string = true;
+            no_comments.push('"');
+            i += 1;
+        } else if c == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
+            i += 2;
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(chars.len());
+        } else {
+            no_comments.push(c);
+            i += 1;
+        }
+    }
+
+    // Remove trailing commas before `}` or `]`
+    let chars: Vec<char> = no_comments.chars().collect();
+    let mut out = String::with_capacity(no_comments.len());
+    let mut j = 0;
+    in_string = false;
+    while j < chars.len() {
+        let c = chars[j];
+        if in_string {
+            out.push(c);
+            if c == '\\' && j + 1 < chars.len() {
+                j += 1;
+                out.push(chars[j]);
+            } else if c == '"' {
+                in_string = false;
+            }
+        } else if c == '"' {
+            in_string = true;
+            out.push(c);
+        } else if c == ',' {
+            let mut k = j + 1;
+            while k < chars.len() && chars[k].is_whitespace() {
+                k += 1;
+            }
+            if k < chars.len() && (chars[k] == '}' || chars[k] == ']') {
+                j += 1;
+                continue;
+            }
+            out.push(c);
+        } else {
+            out.push(c);
+        }
+        j += 1;
+    }
+    out
+}
+
 fn update_tsconfig(path: &Path) -> Result<bool, String> {
     let raw = std::fs::read_to_string(path)
         .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
-    let mut config: Value = serde_json::from_str(&raw).map_err(|e| {
+    let cleaned = strip_jsonc(&raw);
+    let mut config: Value = serde_json::from_str(&cleaned).map_err(|e| {
         format!(
-            "Cannot update {} because it is not standard JSON: {e}",
+            "Cannot update {} because it is not valid JSON/JSONC: {e}",
             path.display()
         )
     })?;
