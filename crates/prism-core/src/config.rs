@@ -60,6 +60,25 @@ pub struct PrismConfig {
     /// Optional automatic update checks for packaged apps.
     #[serde(default)]
     pub updater: UpdaterConfig,
+    /// Optional installer packaging settings.
+    #[serde(default)]
+    pub installer: InstallerConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallerConfig {
+    /// Windows NSIS install scope (`perUser` in `%LOCALAPPDATA%\Programs` or `perMachine` in `Program Files`).
+    #[serde(default)]
+    pub install_mode: InstallMode,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum InstallMode {
+    #[default]
+    PerUser,
+    PerMachine,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -219,6 +238,7 @@ impl Default for PrismConfig {
             file_associations: Vec::new(),
             frontend: FrontendConfig::default(),
             updater: UpdaterConfig::default(),
+            installer: InstallerConfig::default(),
         }
     }
 }

@@ -13,9 +13,9 @@ pub use animation::{AnimProp, Animator, Easing};
 pub use bundle::{EmbeddedAppBundle, read_embedded_bundle, write_single_file_executable};
 pub use codegen_dts::{generate_project_dts, render_project_dts, verify_project_dts};
 pub use config::{
-    FileAssociationConfig, FrontendConfig, FrontendMode, MenuBarItemConfig, MenuItemConfig,
-    PermissionsConfig, PluginDeclaration, PrismConfig, ProtocolConfig, UpdaterConfig, WindowConfig,
-    default_app_id, slugify,
+    FileAssociationConfig, FrontendConfig, FrontendMode, InstallMode, InstallerConfig,
+    MenuBarItemConfig, MenuItemConfig, PermissionsConfig, PluginDeclaration, PrismConfig,
+    ProtocolConfig, UpdaterConfig, WindowConfig, default_app_id, slugify,
 };
 pub use node::{CanvasCmd, ElementId, NodeKind, PaintItem, UiNode};
 pub use plugin::{PluginInfo, PluginRegistry, PrismPlugin};

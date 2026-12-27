@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use prism_core::PrismConfig;
+use prism_core::{InstallMode, PrismConfig};
 
 fn nsi_escape(value: &str) -> String {
     value.replace('$', "$$").replace('"', "$\\\"")
@@ -72,17 +72,29 @@ fn render_nsis_script(
         None => format!("  File /r \"{}\\*.*\"\n", nsi_path(bundle_dir)),
     };
 
+    let per_machine = config.installer.install_mode == InstallMode::PerMachine;
+    let (install_dir, exec_level, reg_root, shell_ctx) = if per_machine {
+        (
+            r"$PROGRAMFILES64\${APP_NAME}",
+            "admin",
+            "HKLM",
+            "  SetShellVarContext all\n",
+        )
+    } else {
+        (r"$LOCALAPPDATA\Programs\${APP_NAME}", "user", "HKCU", "")
+    };
+
     let mut protocol_install = String::new();
     let mut protocol_uninstall = String::new();
     for proto in &config.protocols {
         let scheme = nsi_escape(&proto.scheme);
         protocol_install.push_str(&format!(
-            "  WriteRegStr HKCU \"Software\\Classes\\{scheme}\" \"\" \"URL:{app_name} Protocol\"\n\
-             \x20 WriteRegStr HKCU \"Software\\Classes\\{scheme}\" \"URL Protocol\" \"\"\n\
-             \x20 WriteRegStr HKCU \"Software\\Classes\\{scheme}\\shell\\open\\command\" \"\" '\"$INSTDIR\\{exe_esc}\" \"%1\"'\n"
+            "  WriteRegStr {reg_root} \"Software\\Classes\\{scheme}\" \"\" \"URL:{app_name} Protocol\"\n\
+             \x20 WriteRegStr {reg_root} \"Software\\Classes\\{scheme}\" \"URL Protocol\" \"\"\n\
+             \x20 WriteRegStr {reg_root} \"Software\\Classes\\{scheme}\\shell\\open\\command\" \"\" '\"$INSTDIR\\{exe_esc}\" \"%1\"'\n"
         ));
         protocol_uninstall.push_str(&format!(
-            "  DeleteRegKey HKCU \"Software\\Classes\\{scheme}\"\n"
+            "  DeleteRegKey {reg_root} \"Software\\Classes\\{scheme}\"\n"
         ));
     }
 
@@ -99,9 +111,9 @@ fn render_nsis_script(
 
 Name "${{APP_NAME}} ${{APP_VERSION}}"
 OutFile "{out_file}"
-InstallDir "$LOCALAPPDATA\Programs\${{APP_NAME}}"
-InstallDirRegKey HKCU "Software\${{APP_SLUG}}" "InstallDir"
-RequestExecutionLevel user
+InstallDir "{install_dir}"
+InstallDirRegKey {reg_root} "Software\${{APP_SLUG}}" "InstallDir"
+RequestExecutionLevel {exec_level}
 SetCompressor /SOLID lzma
 
 !define MUI_ABORTWARNING
@@ -121,7 +133,7 @@ SetCompressor /SOLID lzma
 
 Section "${{APP_NAME}} (required)" SecMain
   SectionIn RO
-  SetOutPath "$INSTDIR"
+{shell_ctx}  SetOutPath "$INSTDIR"
 {file_lines}
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
@@ -129,18 +141,18 @@ Section "${{APP_NAME}} (required)" SecMain
   CreateShortcut "$SMPROGRAMS\${{APP_NAME}}\${{APP_NAME}}.lnk" "$INSTDIR\${{EXE_NAME}}" "" "$INSTDIR\${{EXE_NAME}}" 0
   CreateShortcut "$SMPROGRAMS\${{APP_NAME}}\Uninstall ${{APP_NAME}}.lnk" "$INSTDIR\uninstall.exe"
 
-  WriteRegStr HKCU "Software\${{APP_SLUG}}" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "${{UNINSTALL_KEY}}" "DisplayName" "${{APP_NAME}}"
-  WriteRegStr HKCU "${{UNINSTALL_KEY}}" "DisplayVersion" "${{APP_VERSION}}"
-  WriteRegStr HKCU "${{UNINSTALL_KEY}}" "DisplayIcon" "$INSTDIR\${{EXE_NAME}}"
-  WriteRegStr HKCU "${{UNINSTALL_KEY}}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${{UNINSTALL_KEY}}" "UninstallString" "$INSTDIR\uninstall.exe"
-  WriteRegDWORD HKCU "${{UNINSTALL_KEY}}" "NoModify" 1
-  WriteRegDWORD HKCU "${{UNINSTALL_KEY}}" "NoRepair" 1
+  WriteRegStr {reg_root} "Software\${{APP_SLUG}}" "InstallDir" "$INSTDIR"
+  WriteRegStr {reg_root} "${{UNINSTALL_KEY}}" "DisplayName" "${{APP_NAME}}"
+  WriteRegStr {reg_root} "${{UNINSTALL_KEY}}" "DisplayVersion" "${{APP_VERSION}}"
+  WriteRegStr {reg_root} "${{UNINSTALL_KEY}}" "DisplayIcon" "$INSTDIR\${{EXE_NAME}}"
+  WriteRegStr {reg_root} "${{UNINSTALL_KEY}}" "InstallLocation" "$INSTDIR"
+  WriteRegStr {reg_root} "${{UNINSTALL_KEY}}" "UninstallString" "$INSTDIR\uninstall.exe"
+  WriteRegDWORD {reg_root} "${{UNINSTALL_KEY}}" "NoModify" 1
+  WriteRegDWORD {reg_root} "${{UNINSTALL_KEY}}" "NoRepair" 1
 {protocol_install}SectionEnd
 
 Section "Desktop Shortcut" SecDesktop
-  CreateShortcut "$DESKTOP\${{APP_NAME}}.lnk" "$INSTDIR\${{EXE_NAME}}" "" "$INSTDIR\${{EXE_NAME}}" 0
+{shell_ctx}  CreateShortcut "$DESKTOP\${{APP_NAME}}.lnk" "$INSTDIR\${{EXE_NAME}}" "" "$INSTDIR\${{EXE_NAME}}" 0
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -149,13 +161,13 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
-  Delete "$DESKTOP\${{APP_NAME}}.lnk"
+{shell_ctx}  Delete "$DESKTOP\${{APP_NAME}}.lnk"
   RMDir /r "$SMPROGRAMS\${{APP_NAME}}"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR"
 
-  DeleteRegKey HKCU "${{UNINSTALL_KEY}}"
-  DeleteRegKey HKCU "Software\${{APP_SLUG}}"
+  DeleteRegKey {reg_root} "${{UNINSTALL_KEY}}"
+  DeleteRegKey {reg_root} "Software\${{APP_SLUG}}"
 {protocol_uninstall}SectionEnd
 "#
     )
@@ -354,4 +366,42 @@ pub fn generate_linux_packages(
         deb_dir.display()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use prism_core::{InstallMode, PrismConfig};
+
+    use super::render_nsis_script;
+
+    #[test]
+    fn renders_nsis_for_per_user_and_per_machine() {
+        let mut cfg = PrismConfig::default();
+        let per_user = render_nsis_script(
+            Path::new("setup.exe"),
+            Path::new("bundle"),
+            None,
+            &cfg,
+            "my-app",
+        );
+        assert!(per_user.contains(r#"InstallDir "$LOCALAPPDATA\Programs\${APP_NAME}""#));
+        assert!(per_user.contains("RequestExecutionLevel user"));
+        assert!(per_user.contains("WriteRegStr HKCU"));
+        assert!(!per_user.contains("SetShellVarContext all"));
+
+        cfg.installer.install_mode = InstallMode::PerMachine;
+        let per_machine = render_nsis_script(
+            Path::new("setup.exe"),
+            Path::new("bundle"),
+            None,
+            &cfg,
+            "my-app",
+        );
+        assert!(per_machine.contains(r#"InstallDir "$PROGRAMFILES64\${APP_NAME}""#));
+        assert!(per_machine.contains("RequestExecutionLevel admin"));
+        assert!(per_machine.contains("WriteRegStr HKLM"));
+        assert!(per_machine.contains("SetShellVarContext all"));
+    }
 }
