@@ -4,7 +4,8 @@ use prism_core::{PrismConfig, generate_project_dts, verify_project_dts};
 use serde_json::Value;
 
 pub const STARTER_TSCONFIG: &str = include_str!("../templates/tsconfig.template.json");
-pub const CONFIG_SCHEMA: &str = include_str!("../../../../prism.config.schema.json");
+pub const CONFIG_SCHEMA_URL: &str =
+    "https://raw.githubusercontent.com/prism-native/prism/main/prism.config.schema.json";
 
 fn add_string_to_array(
     object: &mut serde_json::Map<String, Value>,
@@ -136,7 +137,7 @@ fn update_tsconfig(path: &Path) -> Result<bool, String> {
     Ok(changed)
 }
 
-/// Ensures an app has local Prism types, a JSON schema for `prism.config.json`, and a
+/// Ensures an app has local Prism types, a `$schema` reference in `prism.config.json`, and a
 /// TypeScript config that includes `prism.d.ts`. Existing compiler settings are preserved.
 pub fn provision_sdk_files(app_dir: &Path) -> Result<Vec<String>, String> {
     let mut changes = Vec::new();
@@ -148,14 +149,6 @@ pub fn provision_sdk_files(app_dir: &Path) -> Result<Vec<String>, String> {
         ));
     }
 
-    let schema_path = app_dir.join("prism.config.schema.json");
-    let schema_current = std::fs::read_to_string(&schema_path).ok();
-    if schema_current.as_deref() != Some(CONFIG_SCHEMA) {
-        std::fs::write(&schema_path, CONFIG_SCHEMA)
-            .map_err(|e| format!("Failed to write {}: {e}", schema_path.display()))?;
-        changes.push(format!("updated {}", schema_path.display()));
-    }
-
     let config_path = app_dir.join("prism.config.json");
     if config_path.is_file()
         && let Ok(raw) = std::fs::read_to_string(&config_path)
@@ -166,7 +159,7 @@ pub fn provision_sdk_files(app_dir: &Path) -> Result<Vec<String>, String> {
         let mut ordered = serde_json::Map::new();
         ordered.insert(
             "$schema".to_string(),
-            Value::String("./prism.config.schema.json".to_string()),
+            Value::String(CONFIG_SCHEMA_URL.to_string()),
         );
         for (k, v) in std::mem::take(obj) {
             ordered.insert(k, v);
@@ -176,39 +169,6 @@ pub fn provision_sdk_files(app_dir: &Path) -> Result<Vec<String>, String> {
         std::fs::write(&config_path, format!("{formatted}\n"))
             .map_err(|e| format!("Failed to update {}: {e}", config_path.display()))?;
         changes.push(format!("added $schema to {}", config_path.display()));
-    }
-
-    let schema_path = app_dir.join("prism.config.schema.json");
-    let schema_current = std::fs::read_to_string(&schema_path).ok();
-    if schema_current.as_deref() != Some(CONFIG_SCHEMA) {
-        std::fs::write(&schema_path, CONFIG_SCHEMA)
-            .map_err(|e| format!("Failed to write {}: {e}", schema_path.display()))?;
-        changes.push(format!("updated {}", schema_path.display()));
-    }
-
-    let config_path = app_dir.join("prism.config.json");
-    if config_path.is_file()
-        && let Ok(raw) = std::fs::read_to_string(&config_path)
-        && let Ok(mut parsed) = serde_json::from_str::<Value>(&raw)
-        && let Some(obj) = parsed.as_object_mut()
-        && !obj.contains_key("$schema")
-    {
-        let mut ordered = serde_json::Map::new();
-        ordered.insert(
-            "$schema".to_string(),
-            Value::String("./prism.config.schema.json".to_string()),
-        );
-        for (k, v) in std::mem::take(obj) {
-            ordered.insert(k, v);
-        }
-        let formatted = serde_json::to_string_pretty(&Value::Object(ordered))
-            .map_err(|e| format!("Failed to serialize {}: {e}", config_path.display()))?;
-        std::fs::write(&config_path, format!("{formatted}\n"))
-            .map_err(|e| format!("Failed to update {}: {e}", config_path.display()))?;
-        changes.push(format!(
-            "added $schema to {}",
-            config_path.display()
-        ));
     }
 
     let tsconfig_path = app_dir.join("tsconfig.json");
