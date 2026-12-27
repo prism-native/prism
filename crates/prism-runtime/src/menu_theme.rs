@@ -27,6 +27,11 @@ mod win {
     const DT_VCENTER: u32 = 0x0000_0004;
     const DT_SINGLELINE: u32 = 0x0000_0020;
     const SUBCLASS_ID: usize = 0x5052_4953; // "PRIS"
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
 
     // Colors in COLORREF (0x00BBGGRR)
     const DARK_BG: u32 = 0x001E_1E1E; // #1e1e1e
@@ -124,6 +129,15 @@ mod win {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn DrawMenuBar(hwnd: isize) -> i32;
+        fn SetWindowPos(
+            hwnd: isize,
+            hwnd_insert_after: isize,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
         fn GetWindowRect(hwnd: isize, lp_rect: *mut Rect) -> i32;
         fn GetWindowDC(hwnd: isize) -> isize;
         fn ReleaseDC(hwnd: isize, hdc: isize) -> i32;
@@ -174,7 +188,7 @@ mod win {
         // SetPreferredAppMode (ordinal 135): 2 = ForceDark, 3 = ForceLight
         // FlushMenuThemes (ordinal 136): refreshes native popup menu colors
         unsafe {
-            let uxtheme = LoadLibraryA(b"uxtheme.dll\0".as_ptr());
+            let uxtheme = LoadLibraryA(c"uxtheme.dll".as_ptr().cast());
             if uxtheme == 0 {
                 return;
             }
@@ -277,7 +291,8 @@ mod win {
                             right: mbi.rc_bar.right - win_rect.left,
                             bottom: (mbi.rc_bar.bottom - win_rect.top) + 1,
                         };
-                        let brush = unsafe { CreateSolidBrush(if dark { DARK_BG } else { LIGHT_BG }) };
+                        let brush =
+                            unsafe { CreateSolidBrush(if dark { DARK_BG } else { LIGHT_BG }) };
                         if brush != 0 {
                             unsafe {
                                 FillRect(p_udm.hdc, &rc, brush);
@@ -368,6 +383,15 @@ mod win {
             let hwnd = win32.hwnd.get();
             unsafe {
                 SetWindowSubclass(hwnd, Some(menu_subclass_proc), SUBCLASS_ID, 0);
+                SetWindowPos(
+                    hwnd,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
                 DrawMenuBar(hwnd);
                 paint_menu_bar_line(hwnd, dark);
             }

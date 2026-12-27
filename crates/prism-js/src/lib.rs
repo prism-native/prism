@@ -14,7 +14,7 @@ pub use async_state::{
     AsyncQueue, FsWatchEvent, HttpResult, NotificationEvent, ProcessResult, ProcessStreamEvent,
     ProcessStreamKind, WakeCallback, WsEvent, WsEventKind,
 };
-pub use bindings::{apply_webview_storage_message, webview_storage_snapshot};
+pub use bindings::{apply_webview_storage_message, handle_webview_rpc, webview_storage_snapshot};
 pub use module_loader::normalize_virtual_path;
 pub use ts::transpile_ts;
 
@@ -109,6 +109,7 @@ pub struct SharedState {
     pub pending_global_shortcuts: Vec<GlobalShortcutAction>,
     pub pending_windows: Vec<WindowSpawnRequest>,
     pub pending_close_windows: Vec<String>,
+    pub pending_webview_scripts: Arc<Mutex<Vec<String>>>,
     pub should_quit: bool,
     pub permissions: PermissionsConfig,
     pub plugins: PluginRegistry,
@@ -132,6 +133,7 @@ impl Default for SharedState {
             pending_global_shortcuts: Vec::new(),
             pending_windows: Vec::new(),
             pending_close_windows: Vec::new(),
+            pending_webview_scripts: Arc::new(Mutex::new(Vec::new())),
             should_quit: false,
             permissions: PermissionsConfig::default(),
             plugins: PluginRegistry::new(),

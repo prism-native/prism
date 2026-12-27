@@ -24,10 +24,12 @@ mod test;
 mod ui;
 #[cfg(all(feature = "net", feature = "crypto"))]
 mod updater;
+mod webview_ipc;
 #[cfg(feature = "net")]
 mod ws;
 
 pub use async_os::{apply_webview_storage_message, webview_storage_snapshot};
+pub use webview_ipc::handle_webview_rpc;
 
 use std::sync::{Arc, Mutex};
 

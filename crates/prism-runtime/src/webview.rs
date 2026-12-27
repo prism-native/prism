@@ -209,6 +209,46 @@ pub(crate) fn create_webview(
                 post({{ op: 'menu_set_bar', menus: normalized }});
               }},
             }};
+            const pendingRpc = new Map();
+            let nextRpcId = 1;
+            globalThis.__PRISM_RESOLVE_IPC = (id, ok, value) => {{
+              const entry = pendingRpc.get(id);
+              if (!entry) return;
+              pendingRpc.delete(id);
+              if (ok) entry.resolve(value);
+              else entry.reject(new Error(String(value)));
+            }};
+            const invoke = (method, args = {{}}) => new Promise((resolve, reject) => {{
+              const id = nextRpcId++;
+              pendingRpc.set(id, {{ resolve, reject }});
+              post({{ op: 'rpc', id, method, args }});
+            }});
+            globalThis.prism.clipboard = {{
+              readText: () => invoke('clipboard.readText'),
+              writeText: (text) => invoke('clipboard.writeText', {{ text: String(text ?? '') }}),
+            }};
+            globalThis.prism.dialog = {{
+              openFile: (opts = {{}}) => invoke('dialog.openFile', opts),
+              openFolder: (opts = {{}}) => invoke('dialog.openFolder', opts),
+              saveFile: (opts = {{}}) => invoke('dialog.saveFile', opts),
+              message: (message, title = '') => invoke('dialog.message', {{ message: String(message ?? ''), title: String(title ?? '') }}),
+              confirm: (message, title = '') => invoke('dialog.confirm', {{ message: String(message ?? ''), title: String(title ?? '') }}),
+            }};
+            globalThis.prism.fs = {{
+              readText: (path) => invoke('fs.readText', {{ path: String(path) }}),
+              writeText: (path, content) => invoke('fs.writeText', {{ path: String(path), content: String(content ?? '') }}),
+              exists: (path) => invoke('fs.exists', {{ path: String(path) }}),
+              listDir: (path) => invoke('fs.listDir', {{ path: String(path) }}),
+              mkdir: (path) => invoke('fs.mkdir', {{ path: String(path) }}),
+              remove: (path) => invoke('fs.remove', {{ path: String(path) }}),
+            }};
+            globalThis.prism.shell = {{
+              openUrl: (url) => invoke('shell.openUrl', {{ url: String(url) }}),
+              openPath: (path) => invoke('shell.openPath', {{ path: String(path) }}),
+            }};
+            globalThis.prism.notify = {{
+              send: (title, body = '') => invoke('notify.send', {{ title: String(title ?? ''), body: String(body ?? '') }}),
+            }};
         }})();"#
     );
 
@@ -231,7 +271,10 @@ pub(crate) fn create_webview(
                             let b = msg.get("b").and_then(|v| v.as_f64()).unwrap_or(0.0);
                             let act = match action {
                                 "setTitle" => Some(WindowAction::SetTitle(
-                                    msg.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                    msg.get("title")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
                                 )),
                                 "minimize" => Some(WindowAction::Minimize),
                                 "maximize" => Some(WindowAction::Maximize),
@@ -247,7 +290,10 @@ pub(crate) fn create_webview(
                                 "hide" => Some(WindowAction::Hide),
                                 "focus" => Some(WindowAction::Focus),
                                 "setTheme" => {
-                                    let t = msg.get("theme").and_then(|v| v.as_str()).unwrap_or("system");
+                                    let t = msg
+                                        .get("theme")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("system");
                                     let mapped = match t {
                                         "dark" | "light" => Some(t.to_string()),
                                         _ => None,
@@ -271,12 +317,59 @@ pub(crate) fn create_webview(
                         }
                         Some("menu_set_bar") => {
                             if let Some(menus_val) = msg.get("menus")
-                                && let Ok(menus) = serde_json::from_value::<Vec<prism_core::MenuBarItemConfig>>(menus_val.clone())
+                                && let Ok(menus) =
+                                    serde_json::from_value::<Vec<prism_core::MenuBarItemConfig>>(
+                                        menus_val.clone(),
+                                    )
                             {
                                 let mut g = state.lock().unwrap();
-                                g.pending_window_actions.push(prism_js::WindowAction::SetMenuBar(menus));
+                                g.pending_window_actions
+                                    .push(prism_js::WindowAction::SetMenuBar(menus));
                                 g.async_queue.lock().unwrap().wake();
                             }
+                            return;
+                        }
+                        Some("rpc") => {
+                            let id = msg.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
+                            let method = msg
+                                .get("method")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            let args = msg.get("args").cloned().unwrap_or(serde_json::Value::Null);
+                            let (permissions, app_name, scripts, async_queue) = {
+                                let g = state.lock().unwrap();
+                                (
+                                    g.permissions.clone(),
+                                    g.app_name.clone(),
+                                    Arc::clone(&g.pending_webview_scripts),
+                                    Arc::clone(&g.async_queue),
+                                )
+                            };
+                            std::thread::spawn(move || {
+                                let (ok, payload_json) = match prism_js::handle_webview_rpc(
+                                    &permissions,
+                                    &app_name,
+                                    &method,
+                                    &args,
+                                ) {
+                                    Ok(val) => (
+                                        true,
+                                        serde_json::to_string(&val)
+                                            .unwrap_or_else(|_| "null".to_string()),
+                                    ),
+                                    Err(err) => (
+                                        false,
+                                        serde_json::to_string(&err)
+                                            .unwrap_or_else(|_| "\"RPC error\"".to_string()),
+                                    ),
+                                };
+                                let script = format!(
+                                    "globalThis.__PRISM_RESOLVE_IPC?.({id}, {ok}, {payload_json});"
+                                );
+                                scripts.lock().unwrap().push(script);
+                                async_queue.lock().unwrap().wake();
+                            });
                             return;
                         }
                         _ => {}
@@ -358,3 +451,34 @@ pub(crate) fn dispatch_event(webview: &WebViewHandle, script: &str) {
 
 #[cfg(not(feature = "webview"))]
 pub(crate) fn dispatch_event(_webview: &WebViewHandle, _script: &str) {}
+
+#[cfg(all(test, feature = "webview"))]
+mod tests {
+    use super::{frontend_content_type, webview_data_dir};
+
+    #[test]
+    fn resolves_frontend_mime_types_and_creates_data_dir() {
+        assert_eq!(
+            frontend_content_type("index.html"),
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(
+            frontend_content_type("assets/app.mjs"),
+            "text/javascript; charset=utf-8"
+        );
+        assert_eq!(
+            frontend_content_type("styles.css"),
+            "text/css; charset=utf-8"
+        );
+        assert_eq!(frontend_content_type("logo.svg"), "image/svg+xml");
+        assert_eq!(
+            frontend_content_type("data.bin"),
+            "application/octet-stream"
+        );
+
+        let app_id = format!("com.prism.test-{}", std::process::id());
+        let dir = webview_data_dir(&app_id);
+        assert!(dir.is_dir());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap_or(&dir));
+    }
+}

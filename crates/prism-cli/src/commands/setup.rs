@@ -344,3 +344,30 @@ pub fn execute(args: &[String]) -> Result<(), String> {
     println!("Tip: set `frontend.devtools` to `false` in prism.config.json before shipping.");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::merge_missing_defaults;
+
+    #[test]
+    fn merges_missing_defaults_without_overwriting_existing_values() {
+        let mut existing = json!({
+            "name": "My Custom App",
+            "window": { "width": 1200 }
+        });
+        let defaults = json!({
+            "name": "Default App",
+            "appId": "com.prism.default",
+            "window": { "width": 960, "height": 640 }
+        });
+        assert!(merge_missing_defaults(&mut existing, &defaults));
+        assert_eq!(existing["name"], "My Custom App");
+        assert_eq!(existing["appId"], "com.prism.default");
+        assert_eq!(existing["window"]["width"], 1200);
+        assert_eq!(existing["window"]["height"], 640);
+        // Second merge is a no-op
+        assert!(!merge_missing_defaults(&mut existing, &defaults));
+    }
+}

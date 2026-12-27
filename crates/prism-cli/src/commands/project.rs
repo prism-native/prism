@@ -259,4 +259,34 @@ mod tests {
 
         std::fs::remove_dir_all(&dir).expect("remove test directory");
     }
+
+    #[test]
+    fn adds_remote_schema_url_without_copying_local_schema() {
+        let dir = std::env::temp_dir().join(format!(
+            "prism-schema-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create test directory");
+        std::fs::write(
+            dir.join("prism.config.json"),
+            r#"{"name":"Demo","appId":"com.example.demo"}"#,
+        )
+        .expect("write config");
+
+        let _ = provision_sdk_files(&dir).expect("provision project files");
+        assert!(!dir.join("prism.config.schema.json").exists());
+        let updated: Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("prism.config.json")).expect("read config"),
+        )
+        .expect("parse config");
+        assert_eq!(updated["$schema"], CONFIG_SCHEMA_URL);
+        assert_eq!(updated["name"], "Demo");
+
+        std::fs::remove_dir_all(&dir).expect("remove test directory");
+    }
 }

@@ -178,18 +178,39 @@ impl PrismApp {
     }
 
     pub(crate) fn sync_window_actions(&mut self, event_loop: &ActiveEventLoop) {
-        let (actions, tray_actions, hotkey_actions, pending_fonts, should_quit, to_spawn, to_close) = {
+        let (
+            actions,
+            tray_actions,
+            hotkey_actions,
+            pending_fonts,
+            webview_scripts,
+            should_quit,
+            to_spawn,
+            to_close,
+        ) = {
             let mut guard = self.state.lock().unwrap();
+            let scripts = std::mem::take(&mut *guard.pending_webview_scripts.lock().unwrap());
             (
                 std::mem::take(&mut guard.pending_window_actions),
                 std::mem::take(&mut guard.pending_tray_actions),
                 std::mem::take(&mut guard.pending_global_shortcuts),
                 std::mem::take(&mut guard.pending_fonts),
+                scripts,
                 guard.should_quit,
                 std::mem::take(&mut guard.pending_windows),
                 std::mem::take(&mut guard.pending_close_windows),
             )
         };
+
+        if !webview_scripts.is_empty() {
+            for window in self.windows.values() {
+                if let Some(webview) = &window._webview {
+                    for script in &webview_scripts {
+                        crate::webview::dispatch_event(webview, script);
+                    }
+                }
+            }
+        }
 
         if !pending_fonts.is_empty() {
             let base = self.asset_base_dir();
