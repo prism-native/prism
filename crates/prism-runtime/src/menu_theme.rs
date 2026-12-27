@@ -416,12 +416,8 @@ pub fn apply_window_theme(window: &Window, theme: Option<Theme>) {
     }
 }
 
+#[cfg(target_os = "windows")]
 pub fn sync_menu_theme(window: &Window) {
-    #[cfg(target_os = "windows")]
-    {
-        let dark = matches!(window.theme(), Some(Theme::Dark));
-        win::install_and_apply(window, dark);
-    }
-    #[cfg(not(target_os = "windows"))]
-    let _ = window;
+    let dark = matches!(window.theme(), Some(Theme::Dark));
+    win::install_and_apply(window, dark);
 }
