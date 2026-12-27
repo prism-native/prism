@@ -88,9 +88,3 @@ pub(crate) fn parse_json_arg<T: serde::de::DeserializeOwned + Default>(raw: &str
         Err(_) => T::default(),
     }
 }
-
-/// Formats a structured bridge error recognized by `sdk/os.ts` `unwrap()`.
-#[allow(dead_code)]
-pub(crate) fn bridge_err(code: &str, msg: impl std::fmt::Display) -> String {
-    format!("__ERR__:[{code}] {msg}")
-}

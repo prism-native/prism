@@ -390,19 +390,23 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
 
         match event {
             WindowEvent::CloseRequested => {
-                let is_main = self
-                    .windows
-                    .get(&window_id)
-                    .map(|w| w.is_main)
-                    .unwrap_or(true);
-                self.windows.remove(&window_id);
-                if is_main || self.windows.is_empty() {
+                let is_main = if let Some(mw) = self.windows.get(&window_id) {
+                    // Hide before dropping the GPU surface / WebView so Windows never flashes an empty frame.
+                    mw.window.set_visible(false);
+                    mw.is_main
+                } else {
+                    true
+                };
+                if is_main || self.windows.len() <= 1 {
                     self.dispatch_runtime_event(
                         "window-close-requested",
                         &serde_json::json!({ "isMain": is_main }),
                     );
                     self.dispatch_quit();
+                    self.windows.remove(&window_id);
                     event_loop.exit();
+                } else {
+                    self.windows.remove(&window_id);
                 }
             }
             WindowEvent::Resized(new_size) => {

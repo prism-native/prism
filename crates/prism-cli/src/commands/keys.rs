@@ -131,7 +131,9 @@ fn generate_update_keys(output_dir: &Path, force: bool) -> Result<(PathBuf, Stri
         ));
     }
 
-    let signing_key = SigningKey::generate(&mut OsRng);
+    let mut seed = [0u8; 32];
+    OsRng.fill_bytes(&mut seed);
+    let signing_key = SigningKey::from_bytes(&seed);
     std::fs::write(
         &private_path,
         pem("PRIVATE KEY", &private_key_der(&signing_key.to_bytes())),

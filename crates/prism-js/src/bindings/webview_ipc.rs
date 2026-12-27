@@ -3,32 +3,7 @@ use std::path::Path;
 use prism_core::PermissionsConfig;
 use serde_json::{Value, json};
 
-#[cfg(target_os = "windows")]
-fn shell_open(target: &str) -> Result<(), String> {
-    std::process::Command::new("cmd")
-        .args(["/C", "start", "", target])
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Failed to open '{target}': {e}"))
-}
-
-#[cfg(target_os = "macos")]
-fn shell_open(target: &str) -> Result<(), String> {
-    std::process::Command::new("open")
-        .arg(target)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Failed to open '{target}': {e}"))
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn shell_open(target: &str) -> Result<(), String> {
-    std::process::Command::new("xdg-open")
-        .arg(target)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Failed to open '{target}': {e}"))
-}
+use super::shell::open_target;
 
 /// Handles permission-gated async RPC calls sent from a WebView frontend over `window.ipc`.
 pub fn handle_webview_rpc(
@@ -247,14 +222,14 @@ pub fn handle_webview_rpc(
             {
                 return Err("Only http://, https://, and mailto: URLs are allowed".to_string());
             }
-            shell_open(url)?;
+            open_target(url)?;
             Ok(Value::Bool(true))
         }
         "shell.openPath" => {
             if !permissions.shell {
                 return Err("Shell permission is disabled in prism.config.json".to_string());
             }
-            shell_open(str_arg("path"))?;
+            open_target(str_arg("path"))?;
             Ok(Value::Bool(true))
         }
         "notify.send" => {

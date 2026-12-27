@@ -8,17 +8,23 @@ use rquickjs::Ctx;
 
 use crate::SharedState;
 
+pub(crate) fn open_target(target: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let result = super::no_window_command("cmd")
+        .args(["/C", "start", "", target])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let result = super::no_window_command("open").arg(target).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let result = super::no_window_command("xdg-open").arg(target).spawn();
+    result
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open '{target}': {e}"))
+}
+
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     bind!(ctx, "__prism_open_url", move |url: String| -> bool {
-        #[cfg(target_os = "windows")]
-        let status = super::no_window_command("cmd")
-            .args(["/C", "start", "", &url])
-            .spawn();
-        #[cfg(target_os = "macos")]
-        let status = super::no_window_command("open").arg(&url).spawn();
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-        let status = super::no_window_command("xdg-open").arg(&url).spawn();
-        status.is_ok()
+        open_target(&url).is_ok()
     });
 
     // Permission-gated native shell helpers. These invoke the platform shell directly;

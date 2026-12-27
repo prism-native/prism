@@ -302,6 +302,9 @@ impl PrismApp {
         }
 
         if should_quit || self.windows.is_empty() {
+            for mw in self.windows.values() {
+                mw.window.set_visible(false);
+            }
             event_loop.exit();
         }
     }

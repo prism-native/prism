@@ -83,7 +83,11 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
     bind!(ctx, "__prism_sha256", move |value: String| -> String {
         let mut hasher = Sha256::new();
         hasher.update(value.as_bytes());
-        format!("{:x}", hasher.finalize())
+        hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
     });
 
     {
@@ -141,7 +145,11 @@ pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), St
                 let _ = fs::remove_file(&temp);
                 return format!("__ERR__:{error}");
             }
-            let actual = format!("{:x}", hasher.finalize());
+            let actual: String = hasher
+                .finalize()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
             if !expected.trim().is_empty() && !actual.eq_ignore_ascii_case(expected.trim()) {
                 let _ = fs::remove_file(&temp);
                 return format!(

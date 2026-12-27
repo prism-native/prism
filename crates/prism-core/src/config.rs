@@ -334,7 +334,7 @@ pub struct PermissionsConfig {
     pub env: bool,
     #[serde(default)]
     pub secrets: bool,
-    /// Optional executable allowlist. An empty list preserves the legacy "any executable" behavior.
+    /// Optional executable allowlist. Empty allows any executable when `process` is enabled.
     #[serde(default)]
     pub process_allowlist: Vec<String>,
 }
