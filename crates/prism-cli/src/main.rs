@@ -117,10 +117,19 @@ fn main() {
             let target = dir
                 .clone()
                 .unwrap_or_else(commands::run::resolve_default_dir);
-            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
-                res
-            } else {
-                commands::run::execute(dir, true)
+            let _dev_server = prism_core::PrismConfig::load_from_dir(&target)
+                .ok()
+                .and_then(|cfg| commands::run::ensure_webview_dev_server(&target, &cfg).transpose())
+                .transpose();
+            match _dev_server {
+                Err(err) => Err(err),
+                Ok(_guard) => {
+                    if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
+                        res
+                    } else {
+                        commands::run::execute(dir, true)
+                    }
+                }
             }
         }
         Some("run") => {

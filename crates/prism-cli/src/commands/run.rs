@@ -1,7 +1,168 @@
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::time::{Duration, Instant};
 
-use prism_core::{generate_project_dts, read_embedded_bundle};
+use prism_core::{FrontendMode, PrismConfig, generate_project_dts, read_embedded_bundle};
 use prism_runtime::{PrismAppConfig, run};
+
+pub(crate) struct DevServerGuard {
+    child: Child,
+}
+
+impl Drop for DevServerGuard {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        {
+            let pid = self.child.id().to_string();
+            let _ = Command::new("taskkill")
+                .args(["/F", "/T", "/PID", &pid])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = self.child.kill();
+        }
+        let _ = self.child.wait();
+    }
+}
+
+fn parse_local_dev_url(url: &str) -> Option<(String, u16)> {
+    let trimmed = url.trim();
+    let (default_port, rest) = if let Some(r) = trimmed.strip_prefix("http://") {
+        (80, r)
+    } else {
+        let r = trimmed.strip_prefix("https://")?;
+        (443, r)
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let (host, port) = if let Some(after_bracket) = authority.strip_prefix('[') {
+        let (h, tail) = after_bracket.split_once(']')?;
+        let p = tail
+            .strip_prefix(':')
+            .and_then(|s| s.parse::<u16>().ok())
+            .unwrap_or(default_port);
+        (h.to_string(), p)
+    } else if let Some((h, p_str)) = authority.rsplit_once(':') {
+        (h.to_string(), p_str.parse::<u16>().ok()?)
+    } else {
+        (authority.to_string(), default_port)
+    };
+    let is_local = matches!(
+        host.to_ascii_lowercase().as_str(),
+        "localhost" | "127.0.0.1" | "::1" | "0.0.0.0"
+    );
+    is_local.then_some((host, port))
+}
+
+fn is_port_open(host: &str, port: u16) -> bool {
+    let timeout = Duration::from_millis(150);
+    let check_host = |h: &str| {
+        (h, port)
+            .to_socket_addrs()
+            .ok()
+            .into_iter()
+            .flatten()
+            .any(|addr| TcpStream::connect_timeout(&addr, timeout).is_ok())
+    };
+    if host.eq_ignore_ascii_case("localhost") || host == "0.0.0.0" {
+        check_host("127.0.0.1") || check_host("::1") || check_host(host)
+    } else {
+        check_host(host)
+    }
+}
+
+fn detect_dev_command(app_dir: &Path, port: u16) -> Option<String> {
+    let raw = std::fs::read_to_string(app_dir.join("package.json")).ok()?;
+    let parsed: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let dev_script = parsed
+        .get("scripts")
+        .and_then(|s| s.get("dev"))
+        .and_then(|v| v.as_str())?;
+
+    let (base, sep) = if app_dir.join("pnpm-lock.yaml").is_file() {
+        ("pnpm run dev", " ")
+    } else if app_dir.join("yarn.lock").is_file() {
+        ("yarn dev", " ")
+    } else if app_dir.join("bun.lock").is_file() || app_dir.join("bun.lockb").is_file() {
+        ("bun run dev", " ")
+    } else {
+        ("npm run dev", " -- ")
+    };
+
+    let lower = dev_script.to_ascii_lowercase();
+    let supports_port_flag = (lower.contains("vite")
+        || lower.contains("next")
+        || lower.contains("nuxt")
+        || lower.contains("astro")
+        || lower.contains("ng serve"))
+        && !lower.contains("--port")
+        && !lower.contains(" -p ");
+
+    if supports_port_flag {
+        Some(format!("{base}{sep}--port {port}"))
+    } else {
+        Some(base.to_string())
+    }
+}
+
+pub(crate) fn ensure_webview_dev_server(
+    app_dir: &Path,
+    config: &PrismConfig,
+) -> Result<Option<DevServerGuard>, String> {
+    if config.frontend.mode != FrontendMode::Webview {
+        return Ok(None);
+    }
+    let Some(dev_url) = config.frontend.dev_url.as_deref() else {
+        return Ok(None);
+    };
+    let Some((host, port)) = parse_local_dev_url(dev_url) else {
+        return Ok(None);
+    };
+    if is_port_open(&host, port) {
+        return Ok(None);
+    }
+    let Some(command_str) = detect_dev_command(app_dir, port) else {
+        return Ok(None);
+    };
+
+    println!("[Prism] Dev server not running at {dev_url}. Starting: {command_str}");
+    let mut cmd = if cfg!(windows) {
+        let mut c = Command::new("cmd");
+        c.args(["/C", &command_str]);
+        c
+    } else {
+        let mut c = Command::new("sh");
+        c.args(["-c", &command_str]);
+        c
+    };
+    let mut child = cmd
+        .current_dir(app_dir)
+        .env("PORT", port.to_string())
+        .spawn()
+        .map_err(|e| format!("Failed to start dev server '{command_str}': {e}"))?;
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline {
+        if is_port_open(&host, port) {
+            println!("[Prism] Dev server is ready at {dev_url}");
+            return Ok(Some(DevServerGuard { child }));
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(format!(
+                "Dev server '{command_str}' exited early ({status}) before listening on port {port}."
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    let _guard = DevServerGuard { child };
+    Err(format!(
+        "Timed out waiting for dev server '{command_str}' to listen on {dev_url}."
+    ))
+}
 
 fn has_app_files(dir: &Path) -> bool {
     dir.join("prism.config.json").exists()
@@ -49,8 +210,35 @@ pub fn try_run_embedded() -> Option<Result<(), String>> {
 pub fn execute(dir: Option<PathBuf>, hot_reload: bool) -> Result<(), String> {
     let target_dir = dir.unwrap_or_else(resolve_default_dir);
     let app_config = PrismAppConfig::from_directory(&target_dir, hot_reload)?;
-    if hot_reload && let Ok(true) = generate_project_dts(&target_dir, Some(&app_config.config)) {
-        println!("[Prism] Generated tailored prism.d.ts");
-    }
+    let _dev_server = if hot_reload {
+        if let Ok(true) = generate_project_dts(&target_dir, Some(&app_config.config)) {
+            println!("[Prism] Generated tailored prism.d.ts");
+        }
+        ensure_webview_dev_server(&target_dir, &app_config.config)?
+    } else {
+        None
+    };
     run(app_config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_local_dev_url;
+
+    #[test]
+    fn parses_local_dev_urls() {
+        assert_eq!(
+            parse_local_dev_url("http://localhost:5173"),
+            Some(("localhost".to_string(), 5173))
+        );
+        assert_eq!(
+            parse_local_dev_url("http://127.0.0.1:3000/app"),
+            Some(("127.0.0.1".to_string(), 3000))
+        );
+        assert_eq!(
+            parse_local_dev_url("http://[::1]:4321"),
+            Some(("::1".to_string(), 4321))
+        );
+        assert_eq!(parse_local_dev_url("https://example.com:3000"), None);
+    }
 }
