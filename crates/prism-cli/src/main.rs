@@ -117,17 +117,22 @@ fn main() {
             let target = dir
                 .clone()
                 .unwrap_or_else(commands::run::resolve_default_dir);
-            let _dev_server = prism_core::PrismConfig::load_from_dir(&target)
+            let dev_server = prism_core::PrismConfig::load_from_dir(&target)
                 .ok()
                 .and_then(|cfg| commands::run::ensure_webview_dev_server(&target, &cfg).transpose())
                 .transpose();
-            match _dev_server {
+            match dev_server {
                 Err(err) => Err(err),
                 Ok(_guard) => {
-                    if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
+                    let dev_url_override = _guard.as_ref().and_then(|g| g.resolved_url.clone());
+                    if let Some(res) = runtime_select::maybe_delegate_for_run(
+                        &target,
+                        &args,
+                        dev_url_override.as_deref(),
+                    ) {
                         res
                     } else {
-                        commands::run::execute(dir, true)
+                        commands::run::execute(dir, true, dev_url_override)
                     }
                 }
             }
@@ -137,26 +142,26 @@ fn main() {
             let target = dir
                 .clone()
                 .unwrap_or_else(commands::run::resolve_default_dir);
-            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
+            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args, None) {
                 res
             } else {
-                commands::run::execute(dir, false)
+                commands::run::execute(dir, false, None)
             }
         }
         Some(dir_arg) => {
             let dir = PathBuf::from(dir_arg);
-            if let Some(res) = runtime_select::maybe_delegate_for_run(&dir, &args) {
+            if let Some(res) = runtime_select::maybe_delegate_for_run(&dir, &args, None) {
                 res
             } else {
-                commands::run::execute(Some(dir), false)
+                commands::run::execute(Some(dir), false, None)
             }
         }
         None => {
             let target = commands::run::resolve_default_dir();
-            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args) {
+            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args, None) {
                 res
             } else {
-                commands::run::execute(None, false)
+                commands::run::execute(None, false, None)
             }
         }
     };

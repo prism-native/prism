@@ -155,7 +155,11 @@ pub fn resolve_runtime(is_webview: bool, explicit: Option<PathBuf>) -> Result<Pa
 
 /// If running `run`/`dev` on a WebView app with a native-only runtime, delegates execution
 /// to the WebView runtime automatically.
-pub fn maybe_delegate_for_run(app_dir: &Path, args: &[String]) -> Option<Result<(), String>> {
+pub fn maybe_delegate_for_run(
+    app_dir: &Path,
+    args: &[String],
+    dev_url_override: Option<&str>,
+) -> Option<Result<(), String>> {
     if HAS_WEBVIEW || std::env::var_os("PRISM_RUNTIME_DELEGATED").is_some() {
         return None;
     }
@@ -172,10 +176,12 @@ pub fn maybe_delegate_for_run(app_dir: &Path, args: &[String]) -> Option<Result<
         return None;
     }
 
-    let status = Command::new(&runtime)
-        .args(args)
-        .env("PRISM_RUNTIME_DELEGATED", "1")
-        .status();
+    let mut cmd = Command::new(&runtime);
+    cmd.args(args).env("PRISM_RUNTIME_DELEGATED", "1");
+    if let Some(url) = dev_url_override {
+        cmd.env("PRISM_DEV_URL", url);
+    }
+    let status = cmd.status();
     match status {
         Ok(s) if s.success() => Some(Ok(())),
         Ok(s) => Some(Err(format!("WebView runtime exited with status {s}"))),

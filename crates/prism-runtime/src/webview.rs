@@ -14,10 +14,16 @@ pub(crate) type WebViewHandle = ();
 #[cfg(feature = "webview")]
 fn webview_url(app_config: &PrismAppConfig) -> Result<String, String> {
     let frontend = &app_config.config.frontend;
-    if app_config.hot_reload
-        && let Some(url) = &frontend.dev_url
-    {
-        return Ok(url.clone());
+    if app_config.hot_reload {
+        if let Ok(override_url) = std::env::var("PRISM_DEV_URL") {
+            let trimmed = override_url.trim();
+            if !trimmed.is_empty() {
+                return Ok(trimmed.to_string());
+            }
+        }
+        if let Some(url) = &frontend.dev_url {
+            return Ok(url.clone());
+        }
     }
     let root = app_config
         .app_dir

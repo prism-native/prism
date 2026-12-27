@@ -1,6 +1,8 @@
+use std::io::{BufRead, BufReader};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use prism_core::{FrontendMode, PrismConfig, generate_project_dts, read_embedded_bundle};
@@ -8,6 +10,7 @@ use prism_runtime::{PrismAppConfig, run};
 
 pub(crate) struct DevServerGuard {
     child: Child,
+    pub(crate) resolved_url: Option<String>,
 }
 
 impl Drop for DevServerGuard {
@@ -55,6 +58,55 @@ fn parse_local_dev_url(url: &str) -> Option<(String, u16)> {
         "localhost" | "127.0.0.1" | "::1" | "0.0.0.0"
     );
     is_local.then_some((host, port))
+}
+
+fn strip_ansi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for seq_ch in chars.by_ref() {
+                if seq_ch.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn extract_local_dev_url(line: &str) -> Option<String> {
+    let clean = strip_ansi(line);
+    let mut search = clean.as_str();
+    while let Some(pos) = search.find("http://").or_else(|| search.find("https://")) {
+        let slice = &search[pos..];
+        let end = slice
+            .find(|c: char| c.is_whitespace() || matches!(c, '\'' | '"' | ')' | ']' | '>' | ','))
+            .unwrap_or(slice.len());
+        let candidate = slice[..end].trim_end_matches('/');
+        if let Some((_host, _port)) = parse_local_dev_url(candidate) {
+            let after_scheme = candidate
+                .strip_prefix("http://")
+                .or_else(|| candidate.strip_prefix("https://"))
+                .unwrap_or("");
+            let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+            let has_explicit_port = if let Some(after_bracket) = authority.strip_prefix('[') {
+                after_bracket
+                    .split_once(']')
+                    .is_some_and(|(_, tail)| tail.starts_with(':'))
+            } else {
+                authority.contains(':')
+            };
+            if has_explicit_port {
+                return Some(candidate.to_string());
+            }
+        }
+        search = &slice[end..];
+    }
+    None
 }
 
 fn is_port_open(host: &str, port: u16) -> bool {
@@ -141,26 +193,62 @@ pub(crate) fn ensure_webview_dev_server(
     let mut child = cmd
         .current_dir(app_dir)
         .env("PORT", port.to_string())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
         .spawn()
         .map_err(|e| format!("Failed to start dev server '{command_str}': {e}"))?;
 
+    let (tx, rx) = mpsc::channel::<String>();
+    if let Some(stdout) = child.stdout.take() {
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                println!("{line}");
+                if let Some(url) = extract_local_dev_url(&line) {
+                    let _ = tx.send(url);
+                }
+            }
+        });
+    }
+
+    let mut target_url = dev_url.trim_end_matches('/').to_string();
+    let mut target_host = host;
+    let mut target_port = port;
     let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
-        if is_port_open(&host, port) {
-            println!("[Prism] Dev server is ready at {dev_url}");
-            return Ok(Some(DevServerGuard { child }));
+        while let Ok(detected_url) = rx.try_recv() {
+            if let Some((h, p)) = parse_local_dev_url(&detected_url) {
+                target_url = detected_url;
+                target_host = h;
+                target_port = p;
+            }
+        }
+        if is_port_open(&target_host, target_port) {
+            let resolved_url = if target_url != dev_url.trim_end_matches('/') {
+                println!("[Prism] Dev server switched to {target_url}");
+                Some(target_url)
+            } else {
+                println!("[Prism] Dev server is ready at {dev_url}");
+                None
+            };
+            return Ok(Some(DevServerGuard {
+                child,
+                resolved_url,
+            }));
         }
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!(
-                "Dev server '{command_str}' exited early ({status}) before listening on port {port}."
+                "Dev server '{command_str}' exited early ({status}) before listening on port {target_port}."
             ));
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(100));
     }
 
-    let _guard = DevServerGuard { child };
+    let _guard = DevServerGuard {
+        child,
+        resolved_url: None,
+    };
     Err(format!(
-        "Timed out waiting for dev server '{command_str}' to listen on {dev_url}."
+        "Timed out waiting for dev server '{command_str}' to listen on {target_url}."
     ))
 }
 
@@ -207,23 +295,38 @@ pub fn try_run_embedded() -> Option<Result<(), String>> {
     Some(run(app_config))
 }
 
-pub fn execute(dir: Option<PathBuf>, hot_reload: bool) -> Result<(), String> {
+pub fn execute(
+    dir: Option<PathBuf>,
+    hot_reload: bool,
+    dev_url_override: Option<String>,
+) -> Result<(), String> {
     let target_dir = dir.unwrap_or_else(resolve_default_dir);
-    let app_config = PrismAppConfig::from_directory(&target_dir, hot_reload)?;
+    let mut app_config = PrismAppConfig::from_directory(&target_dir, hot_reload)?;
     let _dev_server = if hot_reload {
         if let Ok(true) = generate_project_dts(&target_dir, Some(&app_config.config)) {
             println!("[Prism] Generated tailored prism.d.ts");
         }
-        ensure_webview_dev_server(&target_dir, &app_config.config)?
+        if dev_url_override.is_none() {
+            ensure_webview_dev_server(&target_dir, &app_config.config)?
+        } else {
+            None
+        }
     } else {
         None
     };
+    if let Some(url) = dev_url_override.or_else(|| {
+        _dev_server
+            .as_ref()
+            .and_then(|guard| guard.resolved_url.clone())
+    }) {
+        app_config.config.frontend.dev_url = Some(url);
+    }
     run(app_config)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::parse_local_dev_url;
+    use super::{extract_local_dev_url, parse_local_dev_url};
 
     #[test]
     fn parses_local_dev_urls() {
@@ -240,5 +343,21 @@ mod tests {
             Some(("::1".to_string(), 4321))
         );
         assert_eq!(parse_local_dev_url("https://example.com:3000"), None);
+    }
+
+    #[test]
+    fn extracts_local_dev_url_with_ansi() {
+        assert_eq!(
+            extract_local_dev_url("  ➜  Local:   \x1b[32mhttp://localhost:3002/\x1b[0m"),
+            Some("http://localhost:3002".to_string())
+        );
+        assert_eq!(
+            extract_local_dev_url("  ➜  Network: http://192.168.1.42:3002/"),
+            None
+        );
+        assert_eq!(
+            extract_local_dev_url("Visit http://localhost for docs"),
+            None
+        );
     }
 }
