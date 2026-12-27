@@ -94,6 +94,30 @@ fn webview_data_dir(app_id: &str) -> std::path::PathBuf {
 }
 
 #[cfg(feature = "webview")]
+static PENDING_HTTP_RESPONSES: std::sync::OnceLock<Mutex<Vec<(u64, String)>>> =
+    std::sync::OnceLock::new();
+
+#[cfg(feature = "webview")]
+fn pending_http_responses() -> &'static Mutex<Vec<(u64, String)>> {
+    PENDING_HTTP_RESPONSES.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+#[cfg(feature = "webview")]
+pub(crate) fn drain_http_responses(webview: &WebViewHandle) {
+    let items: Vec<(u64, String)> = {
+        let mut guard = pending_http_responses().lock().unwrap();
+        std::mem::take(&mut *guard)
+    };
+    for (id, payload_json) in items {
+        let script = format!("globalThis.__PRISM_DISPATCH_HTTP?.({id}, {payload_json});");
+        dispatch_event(webview, &script);
+    }
+}
+
+#[cfg(not(feature = "webview"))]
+pub(crate) fn drain_http_responses(_webview: &WebViewHandle) {}
+
+#[cfg(feature = "webview")]
 pub(crate) fn create_webview(
     app_config: &PrismAppConfig,
     state: &Arc<Mutex<SharedState>>,
@@ -207,6 +231,31 @@ pub(crate) fn create_webview(
                   }}),
                 }}));
                 post({{ op: 'menu_set_bar', menus: normalized }});
+              }},
+            }};
+            const httpPending = new Map();
+            let nextHttpId = 1;
+            globalThis.__PRISM_DISPATCH_HTTP = (id, res) => {{
+              const pending = httpPending.get(id);
+              if (!pending) return;
+              httpPending.delete(id);
+              if (res && res.error) pending.reject(new Error(res.error));
+              else pending.resolve(res);
+            }};
+            globalThis.prism.http = {{
+              request(opts) {{
+                const id = nextHttpId++;
+                return new Promise((resolve, reject) => {{
+                  httpPending.set(id, {{ resolve, reject }});
+                  post({{
+                    op: 'http_request',
+                    id,
+                    url: String(opts?.url || ''),
+                    method: String(opts?.method || 'GET'),
+                    headers: opts?.headers || {{}},
+                    body: opts?.body != null ? String(opts.body) : null,
+                  }});
+                }});
               }},
             }};
             const pendingRpc = new Map();
@@ -369,6 +418,78 @@ pub(crate) fn create_webview(
                                 );
                                 scripts.lock().unwrap().push(script);
                                 async_queue.lock().unwrap().wake();
+                            });
+                            return;
+                        }
+                        Some("http_request") => {
+                            let id = msg.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
+                            let url = msg.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                            let method = msg.get("method").and_then(|v| v.as_str()).unwrap_or("GET").to_ascii_uppercase();
+                            let body_str = msg.get("body").and_then(|v| v.as_str()).map(|s| s.to_string());
+                            let headers: Vec<(String, String)> = msg
+                                .get("headers")
+                                .and_then(|v| v.as_object())
+                                .map(|obj| {
+                                    obj.iter()
+                                        .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            let (allowed, async_q) = {
+                                let g = state.lock().unwrap();
+                                (g.permissions.http, Arc::clone(&g.async_queue))
+                            };
+                            if !allowed {
+                                let payload = serde_json::json!({
+                                    "error": "Permission denied: enable permissions.http in prism.config.json"
+                                }).to_string();
+                                pending_http_responses().lock().unwrap().push((id, payload));
+                                async_q.lock().unwrap().wake();
+                                return;
+                            }
+                            std::thread::spawn(move || {
+                                let agent = ureq::Agent::config_builder()
+                                    .http_status_as_error(false)
+                                    .build()
+                                    .new_agent();
+                                let res = match method.as_str() {
+                                    "POST" => {
+                                        let mut r = agent.post(&url);
+                                        for (k, v) in &headers { r = r.header(k, v); }
+                                        r.send(body_str.unwrap_or_default().as_bytes())
+                                    }
+                                    "PUT" => {
+                                        let mut r = agent.put(&url);
+                                        for (k, v) in &headers { r = r.header(k, v); }
+                                        r.send(body_str.unwrap_or_default().as_bytes())
+                                    }
+                                    "PATCH" => {
+                                        let mut r = agent.patch(&url);
+                                        for (k, v) in &headers { r = r.header(k, v); }
+                                        r.send(body_str.unwrap_or_default().as_bytes())
+                                    }
+                                    "DELETE" => {
+                                        let mut r = agent.delete(&url);
+                                        for (k, v) in &headers { r = r.header(k, v); }
+                                        r.call()
+                                    }
+                                    _ => {
+                                        let mut r = agent.get(&url);
+                                        for (k, v) in &headers { r = r.header(k, v); }
+                                        r.call()
+                                    }
+                                };
+                                let payload = match res {
+                                    Ok(mut resp) => {
+                                        let status = resp.status().as_u16();
+                                        let ok = (200..300).contains(&status);
+                                        let text = resp.body_mut().read_to_string().unwrap_or_default();
+                                        serde_json::json!({ "ok": ok, "status": status, "text": text }).to_string()
+                                    }
+                                    Err(err) => serde_json::json!({ "error": err.to_string() }).to_string(),
+                                };
+                                pending_http_responses().lock().unwrap().push((id, payload));
+                                async_q.lock().unwrap().wake();
                             });
                             return;
                         }

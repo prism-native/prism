@@ -399,6 +399,11 @@ impl PrismApp {
     }
 
     pub(crate) fn poll_menu_events(&mut self, event_loop: &ActiveEventLoop) {
+        for window in self.windows.values() {
+            if let Some(webview) = &window._webview {
+                crate::webview::drain_http_responses(webview);
+            }
+        }
         while let Ok(event) = MenuEvent::receiver().try_recv() {
             let menu_id = event.id.as_ref();
             self.js.dispatch_menu(menu_id);
