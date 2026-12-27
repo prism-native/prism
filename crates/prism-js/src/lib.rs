@@ -77,6 +77,7 @@ pub enum WindowAction {
     Show,
     Hide,
     Focus,
+    SetTheme(Option<String>),
     PopupContextMenu(Vec<(String, String)>),
     SetMenuBar(Vec<prism_core::MenuBarItemConfig>),
 }

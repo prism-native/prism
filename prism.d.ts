@@ -539,6 +539,7 @@ declare const prism: {
     show(): void;
     hide(): void;
     focus(): void;
+    setTheme(theme: "light" | "dark" | "system"): void;
     create(opts: {
       id?: string;
       title?: string;

@@ -5,6 +5,7 @@ pub mod hotkeys;
 pub mod input;
 pub mod instance;
 pub mod menu;
+mod menu_theme;
 pub mod renderer;
 pub mod transpile;
 pub mod tray;

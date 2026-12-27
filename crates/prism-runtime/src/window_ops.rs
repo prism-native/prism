@@ -45,6 +45,14 @@ pub(crate) fn apply_window_action(window: &Window, action: WindowAction) {
         WindowAction::Show => window.set_visible(true),
         WindowAction::Hide => window.set_visible(false),
         WindowAction::Focus => window.focus_window(),
+        WindowAction::SetTheme(theme_name) => {
+            let theme = match theme_name.as_deref() {
+                Some("dark") => Some(winit::window::Theme::Dark),
+                Some("light") => Some(winit::window::Theme::Light),
+                _ => None,
+            };
+            crate::menu_theme::apply_window_theme(window, theme);
+        }
         WindowAction::PopupContextMenu(items) => show_context_menu(window, &items),
         WindowAction::SetMenuBar(_) => {}
     }

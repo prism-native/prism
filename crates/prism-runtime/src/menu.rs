@@ -70,6 +70,7 @@ pub fn build_native_menu(window: &Window, menu_cfg: &[MenuBarItemConfig]) -> Opt
         unsafe {
             let _ = menu.init_for_hwnd(win32.hwnd.get());
         }
+        crate::menu_theme::sync_menu_theme(window);
     }
 
     #[cfg(target_os = "macos")]

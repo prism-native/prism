@@ -124,16 +124,20 @@ pub(crate) fn create_webview(
         .unwrap_or_else(|| "about:blank".to_string());
 
     let storage = webview_storage_snapshot(state);
+    let app_version = serde_json::to_string(&app_config.config.version)
+        .unwrap_or_else(|_| "\"1.0.0\"".to_string());
     let storage_script = format!(
         r#"(() => {{
             const values = {storage};
+            const appVersion = {app_version};
+            const post = (msg) => window.ipc.postMessage(JSON.stringify(msg));
             globalThis.__PRISM_STORAGE = values;
             globalThis.prism = globalThis.prism || {{}};
             globalThis.prism.storage = {{
               get: (key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null,
-              set: (key, value) => {{ values[key] = String(value); window.ipc.postMessage(JSON.stringify({{ op: 'set', key, value: String(value) }})); }},
-              remove: (key) => {{ delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'remove', key }})); }},
-              clear: () => {{ for (const key of Object.keys(values)) delete values[key]; window.ipc.postMessage(JSON.stringify({{ op: 'clear' }})); }},
+              set: (key, value) => {{ values[key] = String(value); post({{ op: 'set', key, value: String(value) }}); }},
+              remove: (key) => {{ delete values[key]; post({{ op: 'remove', key }}); }},
+              clear: () => {{ for (const key of Object.keys(values)) delete values[key]; post({{ op: 'clear' }}); }},
               keys: () => Object.keys(values),
             }};
             const eventHandlers = new Map();
@@ -147,8 +151,62 @@ pub(crate) fn create_webview(
                 return () => {{ handlers.delete(handler); }};
               }},
               off(name, handler) {{ eventHandlers.get(String(name))?.delete(handler); }},
+              once(name, handler) {{
+                const off = globalThis.prism.events.on(name, (payload) => {{ off(); handler(payload); }});
+                return off;
+              }},
               emit(name, payload = null) {{
                 for (const handler of eventHandlers.get(String(name)) || []) handler(payload);
+              }},
+            }};
+            const menuHandlers = new Set();
+            const menuItemHandlers = new Map();
+            let nextMenuId = 1;
+            globalThis.__PRISM_DISPATCH_MENU = (id) => {{
+              const itemHandler = menuItemHandlers.get(id);
+              if (typeof itemHandler === 'function') itemHandler();
+              for (const handler of menuHandlers) handler(id);
+            }};
+            globalThis.prism.window = {{
+              setTitle: (title) => post({{ op: 'window', action: 'setTitle', title: String(title) }}),
+              minimize: () => post({{ op: 'window', action: 'minimize' }}),
+              maximize: () => post({{ op: 'window', action: 'maximize' }}),
+              unmaximize: () => post({{ op: 'window', action: 'unmaximize' }}),
+              setFullscreen: (on) => post({{ op: 'window', action: 'fullscreen', a: on ? 1 : 0 }}),
+              setAlwaysOnTop: (on) => post({{ op: 'window', action: 'alwaysOnTop', a: on ? 1 : 0 }}),
+              setDecorations: (on) => post({{ op: 'window', action: 'decorations', a: on ? 1 : 0 }}),
+              setResizable: (on) => post({{ op: 'window', action: 'resizable', a: on ? 1 : 0 }}),
+              setSize: (w, h) => post({{ op: 'window', action: 'size', a: Number(w) || 0, b: Number(h) || 0 }}),
+              setPosition: (x, y) => post({{ op: 'window', action: 'position', a: Number(x) || 0, b: Number(y) || 0 }}),
+              center: () => post({{ op: 'window', action: 'center' }}),
+              show: () => post({{ op: 'window', action: 'show' }}),
+              hide: () => post({{ op: 'window', action: 'hide' }}),
+              focus: () => post({{ op: 'window', action: 'focus' }}),
+              setTheme: (theme) => post({{ op: 'window', action: 'setTheme', theme: String(theme || 'system') }}),
+            }};
+            globalThis.prism.app = {{
+              version: () => appVersion,
+              quit: () => post({{ op: 'quit' }}),
+              onMenu(fn) {{
+                if (typeof fn === 'function') menuHandlers.add(fn);
+              }},
+            }};
+            globalThis.prism.menu = {{
+              setBar(menus = []) {{
+                const normalized = (Array.isArray(menus) ? menus : []).map((top) => ({{
+                  label: String(top?.label || ''),
+                  items: (Array.isArray(top?.items) ? top.items : []).map((entry) => {{
+                    if (entry === '---' || entry?.separator) {{
+                      return {{ id: '', label: '', separator: true }};
+                    }}
+                    const id = entry?.id ? String(entry.id) : `__menu_bar_${{nextMenuId++}}`;
+                    if (typeof entry?.onClick === 'function') {{
+                      menuItemHandlers.set(id, entry.onClick);
+                    }}
+                    return {{ id, label: String(entry?.label || ''), separator: false }};
+                  }}),
+                }}));
+                post({{ op: 'menu_set_bar', menus: normalized }});
               }},
             }};
         }})();"#
@@ -162,7 +220,70 @@ pub(crate) fn create_webview(
         .with_initialization_script(&storage_script)
         .with_ipc_handler({
             let state = Arc::clone(state);
-            move |request| apply_webview_storage_message(&state, request.body())
+            move |request| {
+                let body = request.body();
+                if let Ok(msg) = serde_json::from_str::<serde_json::Value>(body) {
+                    match msg.get("op").and_then(|v| v.as_str()) {
+                        Some("window") => {
+                            use prism_js::WindowAction;
+                            let action = msg.get("action").and_then(|v| v.as_str()).unwrap_or("");
+                            let a = msg.get("a").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                            let b = msg.get("b").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                            let act = match action {
+                                "setTitle" => Some(WindowAction::SetTitle(
+                                    msg.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                )),
+                                "minimize" => Some(WindowAction::Minimize),
+                                "maximize" => Some(WindowAction::Maximize),
+                                "unmaximize" => Some(WindowAction::Unmaximize),
+                                "fullscreen" => Some(WindowAction::SetFullscreen(a != 0.0)),
+                                "alwaysOnTop" => Some(WindowAction::SetAlwaysOnTop(a != 0.0)),
+                                "decorations" => Some(WindowAction::SetDecorations(a != 0.0)),
+                                "resizable" => Some(WindowAction::SetResizable(a != 0.0)),
+                                "size" => Some(WindowAction::SetSize(a, b)),
+                                "position" => Some(WindowAction::SetPosition(a, b)),
+                                "center" => Some(WindowAction::Center),
+                                "show" => Some(WindowAction::Show),
+                                "hide" => Some(WindowAction::Hide),
+                                "focus" => Some(WindowAction::Focus),
+                                "setTheme" => {
+                                    let t = msg.get("theme").and_then(|v| v.as_str()).unwrap_or("system");
+                                    let mapped = match t {
+                                        "dark" | "light" => Some(t.to_string()),
+                                        _ => None,
+                                    };
+                                    Some(WindowAction::SetTheme(mapped))
+                                }
+                                _ => None,
+                            };
+                            if let Some(act) = act {
+                                let mut g = state.lock().unwrap();
+                                g.pending_window_actions.push(act);
+                                g.async_queue.lock().unwrap().wake();
+                            }
+                            return;
+                        }
+                        Some("quit") => {
+                            let mut g = state.lock().unwrap();
+                            g.should_quit = true;
+                            g.async_queue.lock().unwrap().wake();
+                            return;
+                        }
+                        Some("menu_set_bar") => {
+                            if let Some(menus_val) = msg.get("menus")
+                                && let Ok(menus) = serde_json::from_value::<Vec<prism_core::MenuBarItemConfig>>(menus_val.clone())
+                            {
+                                let mut g = state.lock().unwrap();
+                                g.pending_window_actions.push(prism_js::WindowAction::SetMenuBar(menus));
+                                g.async_queue.lock().unwrap().wake();
+                            }
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                apply_webview_storage_message(&state, body);
+            }
         });
 
     if !app_config.frontend_assets.is_empty() {
