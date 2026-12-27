@@ -68,6 +68,32 @@ fn frontend_content_type(path: &str) -> &'static str {
 }
 
 #[cfg(feature = "webview")]
+fn webview_data_dir(app_id: &str) -> std::path::PathBuf {
+    #[cfg(target_os = "windows")]
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("APPDATA"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME")
+        .map(|h| std::path::PathBuf::from(h).join("Library/Application Support"))
+        .unwrap_or_else(std::env::temp_dir);
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share"))
+        })
+        .unwrap_or_else(std::env::temp_dir);
+
+    let dir = base.join(app_id).join("WebView2");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+#[cfg(feature = "webview")]
 pub(crate) fn create_webview(
     app_config: &PrismAppConfig,
     state: &Arc<Mutex<SharedState>>,
@@ -75,8 +101,8 @@ pub(crate) fn create_webview(
 ) -> Option<WebViewHandle> {
     use prism_js::{apply_webview_storage_message, webview_storage_snapshot};
     use std::borrow::Cow;
-    use wry::WebViewBuilder;
     use wry::http::Response;
+    use wry::{WebContext, WebViewBuilder};
 
     let frontend = &app_config.config.frontend;
     let packaged_frontend_root = if !app_config.hot_reload && app_config.frontend_assets.is_empty()
@@ -128,7 +154,8 @@ pub(crate) fn create_webview(
         }})();"#
     );
 
-    let mut builder = WebViewBuilder::new()
+    let mut web_context = WebContext::new(Some(webview_data_dir(&app_config.config.app_id)));
+    let mut builder = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_initialization_script(
             r#"document.addEventListener('contextmenu', (event) => event.preventDefault());"#,
         )
