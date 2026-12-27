@@ -71,6 +71,12 @@ pub struct InstallerConfig {
     /// Windows NSIS install scope (`perUser` in `%LOCALAPPDATA%\Programs` or `perMachine` in `Program Files`).
     #[serde(default)]
     pub install_mode: InstallMode,
+    /// Optional publisher name shown in Windows Apps & Features and installer metadata.
+    #[serde(default)]
+    pub publisher: Option<String>,
+    /// Optional homepage URL shown in Windows Apps & Features (`URLInfoAbout`).
+    #[serde(default)]
+    pub homepage: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
