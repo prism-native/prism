@@ -87,6 +87,9 @@ pub struct QuadPipeline {
     pipeline: wgpu::RenderPipeline,
     globals_buffer: wgpu::Buffer,
     globals_bind_group: wgpu::BindGroup,
+    quad_buffer: Option<(wgpu::Buffer, usize)>,
+    overlay_buffer: Option<(wgpu::Buffer, usize)>,
+    staging: Vec<QuadInstance>,
 }
 
 impl QuadPipeline {
@@ -173,6 +176,9 @@ impl QuadPipeline {
             pipeline,
             globals_buffer,
             globals_bind_group,
+            quad_buffer: None,
+            overlay_buffer: None,
+            staging: Vec::new(),
         }
     }
 
@@ -184,32 +190,64 @@ impl QuadPipeline {
         queue.write_buffer(&self.globals_buffer, 0, bytemuck::bytes_of(&globals));
     }
 
-    pub fn create_instance_buffer(
-        &self,
+    pub fn upload_instances(
+        &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         quads: &[ClippedQuad],
-    ) -> Option<wgpu::Buffer> {
+        overlay: bool,
+    ) {
         if quads.is_empty() {
-            return None;
+            return;
         }
-        let instances: Vec<QuadInstance> = quads.iter().map(|q| q.instance).collect();
-        Some(
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("prism-quad-instances"),
-                contents: bytemuck::cast_slice(&instances),
-                usage: wgpu::BufferUsages::VERTEX,
-            }),
-        )
+        self.staging.clear();
+        self.staging.extend(quads.iter().map(|q| q.instance));
+        let bytes = bytemuck::cast_slice(&self.staging);
+        let needed = bytes.len();
+        let slot = if overlay {
+            &mut self.overlay_buffer
+        } else {
+            &mut self.quad_buffer
+        };
+        let needs_alloc = slot.as_ref().is_none_or(|(_, cap)| *cap < needed);
+        if needs_alloc {
+            let cap = needed.next_power_of_two().max(4096);
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(if overlay {
+                    "prism-quad-overlay"
+                } else {
+                    "prism-quad-instances"
+                }),
+                size: cap as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            queue.write_buffer(&buffer, 0, bytes);
+            *slot = Some((buffer, cap));
+        } else if let Some((buffer, _)) = slot.as_ref() {
+            queue.write_buffer(buffer, 0, bytes);
+        }
     }
 
-    pub fn draw<'a>(
+    pub fn draw_uploaded<'a>(
         &'a self,
         pass: &mut wgpu::RenderPass<'a>,
-        buffer: &'a wgpu::Buffer,
         quads: &[ClippedQuad],
+        overlay: bool,
         viewport_w: u32,
         viewport_h: u32,
     ) {
+        let slot = if overlay {
+            &self.overlay_buffer
+        } else {
+            &self.quad_buffer
+        };
+        let Some((buffer, _)) = slot.as_ref() else {
+            return;
+        };
+        if quads.is_empty() {
+            return;
+        }
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.globals_bind_group, &[]);
         pass.set_vertex_buffer(0, buffer.slice(..));
@@ -226,5 +264,12 @@ impl QuadPipeline {
             start = end;
         }
         pass.set_scissor_rect(0, 0, viewport_w, viewport_h);
+    }
+
+    pub fn trim_memory(&mut self) {
+        self.quad_buffer = None;
+        self.overlay_buffer = None;
+        self.staging.clear();
+        self.staging.shrink_to_fit();
     }
 }

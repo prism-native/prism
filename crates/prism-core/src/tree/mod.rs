@@ -597,10 +597,6 @@ mod tests {
             scroll_item.content_height,
             scroll_item.height
         );
-        assert!(tree.scroll_at(
-            scroll_item.x + 10.0,
-            scroll_item.y + 10.0,
-            -40.0
-        ));
+        assert!(tree.scroll_at(scroll_item.x + 10.0, scroll_item.y + 10.0, -40.0));
     }
 }

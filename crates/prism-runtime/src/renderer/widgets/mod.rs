@@ -2,6 +2,10 @@ mod controls;
 mod media;
 mod text_input;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+
 use glyphon::{
     Attrs, Buffer, Color as GlyphonColor, Family, FontSystem, Metrics, Shaping, TextBounds,
 };
@@ -201,6 +205,40 @@ pub(super) fn intersect_text_bounds(bounds: TextBounds, scissor: [u32; 4]) -> Te
     }
 }
 
+const MAX_TEXT_CACHE_ENTRIES: usize = 512;
+
+#[derive(Default)]
+struct TextShapeCache {
+    entries: HashMap<u64, (Buffer, u64)>,
+    tick: u64,
+}
+
+thread_local! {
+    static TEXT_CACHE: RefCell<TextShapeCache> = RefCell::new(TextShapeCache::default());
+}
+
+fn text_cache_key(text: &str, font_size: f32, line_height: f32, width: f32, height: f32) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    font_size.to_bits().hash(&mut hasher);
+    line_height.to_bits().hash(&mut hasher);
+    width.max(1.0).to_bits().hash(&mut hasher);
+    height.max(line_height).to_bits().hash(&mut hasher);
+    hasher.finish()
+}
+
+pub fn clear_text_cache() {
+    TEXT_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        cache.entries.clear();
+        cache.entries.shrink_to_fit();
+    });
+}
+
+pub fn text_cache_len() -> usize {
+    TEXT_CACHE.with(|cache| cache.borrow().entries.len())
+}
+
 pub(super) fn shape_text(
     font_system: &mut FontSystem,
     text: &str,
@@ -209,6 +247,19 @@ pub(super) fn shape_text(
     width: f32,
     height: f32,
 ) -> Buffer {
+    let key = text_cache_key(text, font_size, line_height, width, height);
+    if let Some(hit) = TEXT_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        cache.tick = cache.tick.wrapping_add(1);
+        let tick = cache.tick;
+        cache.entries.get_mut(&key).map(|(buf, last_used)| {
+            *last_used = tick;
+            buf.clone()
+        })
+    }) {
+        return hit;
+    }
+
     let mut buffer = Buffer::new(font_system, Metrics::new(font_size, line_height));
     buffer.set_size(
         font_system,
@@ -223,6 +274,22 @@ pub(super) fn shape_text(
         None,
     );
     buffer.shape_until_scroll(font_system, false);
+
+    TEXT_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.entries.len() >= MAX_TEXT_CACHE_ENTRIES
+            && let Some(evict_key) = cache
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, last_used))| *last_used)
+                .map(|(k, _)| *k)
+        {
+            cache.entries.remove(&evict_key);
+        }
+        let tick = cache.tick;
+        cache.entries.insert(key, (buffer.clone(), tick));
+    });
+
     buffer
 }
 

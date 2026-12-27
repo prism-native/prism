@@ -217,6 +217,30 @@ impl PrismApp {
             mw.window.request_redraw();
         }
     }
+
+    fn trim_memory_deep_sleep(&mut self) {
+        self.js.run_gc();
+        for mw in self.windows.values_mut() {
+            if let Some(renderer) = &mut mw.renderer {
+                renderer.trim_memory();
+            }
+        }
+        #[cfg(target_os = "windows")]
+        {
+            unsafe extern "system" {
+                fn GetCurrentProcess() -> isize;
+                fn SetProcessWorkingSetSizeEx(
+                    h_process: isize,
+                    dw_min: usize,
+                    dw_max: usize,
+                    flags: u32,
+                ) -> i32;
+            }
+            unsafe {
+                let _ = SetProcessWorkingSetSizeEx(GetCurrentProcess(), usize::MAX, usize::MAX, 0);
+            }
+        }
+    }
 }
 
 impl ApplicationHandler<PrismEvent> for PrismApp {
@@ -311,6 +335,7 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
 
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         self.dispatch_runtime_event("app-suspend", &serde_json::json!({}));
+        self.trim_memory_deep_sleep();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: PrismEvent) {
@@ -387,6 +412,10 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 }
             }
             WindowEvent::Resized(new_size) => {
+                if new_size.width == 0 || new_size.height == 0 {
+                    self.trim_memory_deep_sleep();
+                    return;
+                }
                 let mut resized_logical = None;
                 if let Some(mw) = self.windows.get_mut(&window_id) {
                     mw.pending_resize = Some((new_size.width, new_size.height));
@@ -527,10 +556,26 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                     && event.state == ElementState::Pressed
                     && matches!(event.logical_key, Key::Named(NamedKey::F12))
                 {
+                    let js_kb = self.js.memory_usage_bytes() / 1024;
+                    let nodes = self.state.lock().unwrap().tree.paint_items().len();
+                    let mut img_kb = 0usize;
+                    let mut img_count = 0usize;
+                    let mut text_cached = 0usize;
+                    let mut enabled = false;
                     for mw in self.windows.values_mut() {
                         if let Some(renderer) = &mut mw.renderer {
                             renderer.inspector = !renderer.inspector;
+                            enabled = renderer.inspector;
+                            let (bytes, count, texts) = renderer.cache_stats();
+                            img_kb += bytes / 1024;
+                            img_count += count;
+                            text_cached = texts;
                         }
+                    }
+                    if enabled {
+                        println!(
+                            "[Prism Inspector] nodes={nodes} | js_heap={js_kb} KB | img_cache={img_kb} KB ({img_count} textures) | text_cache={text_cached}"
+                        );
                     }
                     self.request_redraw_all();
                     return;
@@ -559,22 +604,26 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 let logical_w = (phys.width as f32 / scale).max(1.0);
                 let logical_h = (phys.height as f32 / scale).max(1.0);
 
-                let (items, keep_animating) = {
+                let (updated_items, keep_animating) = {
                     let mut guard = self.state.lock().unwrap();
                     let animating = guard.tree.tick_animations();
                     let rendered = match mw.root_id {
-                        Some(rid) => guard.tree.compute_layout_for(rid, logical_w, logical_h),
+                        Some(rid) => Some(guard.tree.compute_layout_for(rid, logical_w, logical_h)),
                         None => {
                             if guard.tree.is_dirty() {
                                 guard.tree.compute_layout(logical_w, logical_h);
+                                Some(guard.tree.paint_items().to_vec())
+                            } else {
+                                None
                             }
-                            guard.tree.paint_items().to_vec()
                         }
                     };
                     (rendered, animating)
                 };
 
-                mw.paint_items = items;
+                if let Some(items) = updated_items {
+                    mw.paint_items = items;
+                }
                 if let Some(renderer) = &mut mw.renderer {
                     renderer.render(&mw.paint_items, scale);
                 }

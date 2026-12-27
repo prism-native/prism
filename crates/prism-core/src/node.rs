@@ -316,7 +316,6 @@ pub struct PaintItem {
     pub scroll_y: f32,
     pub content_height: f32,
     pub image_src: Option<String>,
-    pub object_fit: String,
     pub options: Arc<[String]>,
     pub selected_index: usize,
     pub dropdown_open: bool,

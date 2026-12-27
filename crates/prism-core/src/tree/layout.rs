@@ -297,11 +297,6 @@ impl UiTree {
             scroll_y,
             content_height: content_h,
             image_src: node_snapshot.image_src.clone(),
-            object_fit: node_snapshot
-                .style
-                .object_fit
-                .clone()
-                .unwrap_or_else(|| "cover".to_string()),
             options: node_snapshot.options.clone(),
             selected_index: node_snapshot.selected_index,
             dropdown_open: node_snapshot.dropdown_open,

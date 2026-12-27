@@ -21,8 +21,12 @@ pub struct ImageDraw {
     pub scissor: [u32; 4],
 }
 
+const MAX_IMAGE_CACHE_BYTES: usize = 32 * 1024 * 1024;
+
 struct CachedTexture {
     bind_group: wgpu::BindGroup,
+    bytes: usize,
+    last_used: u64,
 }
 
 pub struct PreparedImageDraw {
@@ -37,6 +41,8 @@ pub struct ImagePipeline {
     texture_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     cache: HashMap<String, Option<CachedTexture>>,
+    cache_bytes: usize,
+    frame_counter: u64,
     base_dir: Option<PathBuf>,
 }
 
@@ -135,6 +141,8 @@ impl ImagePipeline {
             texture_layout,
             sampler,
             cache: HashMap::new(),
+            cache_bytes: 0,
+            frame_counter: 0,
             base_dir,
         }
     }
@@ -151,14 +159,19 @@ impl ImagePipeline {
     }
 
     fn ensure_loaded(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, src: &str) {
-        if self.cache.contains_key(src) {
+        if let Some(entry) = self.cache.get_mut(src) {
+            if let Some(tex) = entry {
+                tex.last_used = self.frame_counter;
+            }
             return;
         }
 
         let resolved = self.resolve_path(src);
+        let mut tex_bytes = 0usize;
         let loaded = image::open(&resolved).ok().map(|img| {
             let rgba = img.to_rgba8();
             let (width, height) = rgba.dimensions();
+            tex_bytes = (width as usize) * (height as usize) * 4;
             let size = wgpu::Extent3d {
                 width,
                 height,
@@ -204,10 +217,42 @@ impl ImagePipeline {
                     },
                 ],
             });
-            CachedTexture { bind_group }
+            CachedTexture {
+                bind_group,
+                bytes: tex_bytes,
+                last_used: self.frame_counter,
+            }
         });
 
+        self.cache_bytes += tex_bytes;
         self.cache.insert(src.to_string(), loaded);
+        self.evict_if_over_budget();
+    }
+
+    fn evict_if_over_budget(&mut self) {
+        while self.cache_bytes > MAX_IMAGE_CACHE_BYTES {
+            let lru_key = self
+                .cache
+                .iter()
+                .filter_map(|(k, v)| v.as_ref().map(|tex| (k.clone(), tex.last_used)))
+                .min_by_key(|(_, used)| *used)
+                .map(|(k, _)| k);
+            let Some(key) = lru_key else {
+                break;
+            };
+            if let Some(Some(removed)) = self.cache.remove(&key) {
+                self.cache_bytes = self.cache_bytes.saturating_sub(removed.bytes);
+            }
+        }
+    }
+
+    pub fn trim_memory(&mut self) {
+        self.cache.clear();
+        self.cache_bytes = 0;
+    }
+
+    pub fn cache_stats(&self) -> (usize, usize) {
+        (self.cache_bytes, self.cache.len())
     }
 
     pub fn prepare(
@@ -218,6 +263,7 @@ impl ImagePipeline {
         viewport_w: u32,
         viewport_h: u32,
     ) -> Vec<PreparedImageDraw> {
+        self.frame_counter = self.frame_counter.wrapping_add(1);
         let mut prepared = Vec::new();
         for d in draws {
             if d.scissor[2] == 0 || d.scissor[3] == 0 || d.rect[2] <= 0.0 || d.rect[3] <= 0.0 {

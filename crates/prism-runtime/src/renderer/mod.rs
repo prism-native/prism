@@ -44,7 +44,7 @@ impl GpuRenderer {
             .expect("Failed to create wgpu surface");
 
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
+            power_preference: wgpu::PowerPreference::LowPower,
             compatible_surface: Some(&surface),
             force_fallback_adapter: false,
         }))
@@ -140,6 +140,19 @@ impl GpuRenderer {
         names
     }
 
+    pub fn trim_memory(&mut self) {
+        self.image_pipeline.trim_memory();
+        self.quad_pipeline.trim_memory();
+        widgets::clear_text_cache();
+        self.swash_cache = SwashCache::new();
+        self.atlas.trim();
+    }
+
+    pub fn cache_stats(&self) -> (usize, usize, usize) {
+        let (img_bytes, img_count) = self.image_pipeline.cache_stats();
+        (img_bytes, img_count, widgets::text_cache_len())
+    }
+
     pub fn render(&mut self, items: &[PaintItem], scale_factor: f32) {
         let output = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(tex)
@@ -167,12 +180,10 @@ impl GpuRenderer {
             self.inspector,
         );
 
-        let quad_buffer = self
-            .quad_pipeline
-            .create_instance_buffer(&self.device, &scene.quads);
-        let overlay_quad_buffer = self
-            .quad_pipeline
-            .create_instance_buffer(&self.device, &scene.overlay_quads);
+        self.quad_pipeline
+            .upload_instances(&self.device, &self.queue, &scene.quads, false);
+        self.quad_pipeline
+            .upload_instances(&self.device, &self.queue, &scene.overlay_quads, true);
 
         let prepared_images = self.image_pipeline.prepare(
             &self.device,
@@ -249,15 +260,13 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
 
-            if let Some(buf) = &quad_buffer {
-                self.quad_pipeline.draw(
-                    &mut pass,
-                    buf,
-                    &scene.quads,
-                    self.config.width,
-                    self.config.height,
-                );
-            }
+            self.quad_pipeline.draw_uploaded(
+                &mut pass,
+                &scene.quads,
+                false,
+                self.config.width,
+                self.config.height,
+            );
 
             self.image_pipeline.draw(
                 &mut pass,
@@ -273,15 +282,13 @@ impl GpuRenderer {
                 eprintln!("Text render error: {e:?}");
             }
 
-            if let Some(buf) = &overlay_quad_buffer {
-                self.quad_pipeline.draw(
-                    &mut pass,
-                    buf,
-                    &scene.overlay_quads,
-                    self.config.width,
-                    self.config.height,
-                );
-            }
+            self.quad_pipeline.draw_uploaded(
+                &mut pass,
+                &scene.overlay_quads,
+                true,
+                self.config.width,
+                self.config.height,
+            );
 
             if !scene.overlay_texts.is_empty()
                 && let Err(e) =

@@ -6,7 +6,7 @@ pub mod ts;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use prism_core::{ElementId, PermissionsConfig, PluginRegistry, UiTree};
 use rquickjs::{Context, Module, Runtime};
@@ -27,6 +27,19 @@ const PRISM_SDK_MODULES: &[(&str, &str)] = &[
     ("sdk/os.ts", include_str!("sdk/os.ts")),
     ("sdk/test.ts", include_str!("sdk/test.ts")),
 ];
+
+fn compiled_sdk_modules() -> &'static [(&'static str, String)] {
+    static CACHE: OnceLock<Vec<(&'static str, String)>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        PRISM_SDK_MODULES
+            .iter()
+            .map(|(name, src)| {
+                let js = transpile_ts(name, src).expect("built-in Prism SDK must transpile");
+                (*name, js)
+            })
+            .collect()
+    })
+}
 
 /// Adds opt-in compatibility modules for framework-shaped application code.
 /// These are deliberately small adapters over Prism primitives; they are not
@@ -184,6 +197,8 @@ impl JsEngine {
     ) -> Result<Self, String> {
         let vmods = Arc::new(virtual_modules);
         let runtime = Runtime::new().map_err(|e| format!("QuickJS runtime error: {e}"))?;
+        // Keep QuickJS heap compact by triggering GC after ~2 MB of allocations.
+        runtime.set_gc_threshold(2 * 1024 * 1024);
         runtime.set_loader(
             module_loader::PrismResolver::new(base_dir, Arc::clone(&vmods)),
             module_loader::PrismLoader::new(vmods),
@@ -192,8 +207,7 @@ impl JsEngine {
 
         context.with(|ctx| -> Result<(), String> {
             bindings::register_all(&ctx, &state)?;
-            for (name, src) in PRISM_SDK_MODULES {
-                let js = transpile_ts(name, src)?;
+            for (name, js) in compiled_sdk_modules() {
                 ctx.eval::<(), _>(js.as_str())
                     .map_err(|e| format!("SDK bootstrap error ({name}): {e}"))?;
             }
@@ -415,6 +429,14 @@ impl JsEngine {
         &self.state
     }
 
+    pub fn run_gc(&self) {
+        self._runtime.run_gc();
+    }
+
+    pub fn memory_usage_bytes(&self) -> usize {
+        self._runtime.memory_usage().memory_used_size as usize
+    }
+
     fn eval_and_log(&self, script: &str) {
         if let Err(err) = self.eval_script(script) {
             eprintln!("{err}");
@@ -497,5 +519,16 @@ mod tests {
         assert!(!dts.contains("\"flex-start\""));
         assert!(!dts.contains("\"flex-end\""));
         assert!(!dts.contains("getValue():"));
+    }
+
+    #[test]
+    fn js_engine_gc_and_memory_usage() {
+        let state = Arc::new(Mutex::new(SharedState::default()));
+        let js = JsEngine::new(state).expect("JsEngine should initialize");
+        assert!(js.memory_usage_bytes() > 0);
+        js.eval_script("let tmp = Array.from({ length: 1000 }, (_, i) => i); tmp = null;")
+            .expect("script should execute");
+        js.run_gc();
+        assert!(js.memory_usage_bytes() > 0);
     }
 }
