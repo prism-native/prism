@@ -1,4 +1,5 @@
 {
+  "$schema": "./prism.config.schema.json",
   "name": "My Prism App",
   "appId": "com.prism.my-app",
   "singleInstance": false,

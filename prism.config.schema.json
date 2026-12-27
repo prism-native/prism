@@ -1,0 +1,300 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/prism-native/prism/main/prism.config.schema.json",
+  "title": "Prism Configuration",
+  "description": "Configuration file for a Prism desktop application (prism.config.json).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["appId"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL to the Prism configuration JSON Schema."
+    },
+    "name": {
+      "type": "string",
+      "default": "Prism App",
+      "description": "Display name of the application."
+    },
+    "appId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "description": "Unique reverse-DNS application identifier (e.g. \"com.example.my-app\")."
+    },
+    "version": {
+      "type": "string",
+      "default": "0.2.4",
+      "description": "Application version (semver recommended, e.g. \"1.0.0\")."
+    },
+    "entry": {
+      "type": "string",
+      "default": "app.ts",
+      "description": "Entry TypeScript/JavaScript module relative to the app directory."
+    },
+    "icon": {
+      "type": ["string", "null"],
+      "description": "Optional app icon path relative to the app directory (.ico is used for Windows NSIS installers)."
+    },
+    "singleInstance": {
+      "type": "boolean",
+      "default": false,
+      "description": "Restrict the application to a single running instance."
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Main application window settings.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "default": "Prism App",
+          "description": "Initial window title."
+        },
+        "width": {
+          "type": "number",
+          "minimum": 1,
+          "default": 960,
+          "description": "Initial window width in logical pixels."
+        },
+        "height": {
+          "type": "number",
+          "minimum": 1,
+          "default": 640,
+          "description": "Initial window height in logical pixels."
+        },
+        "minWidth": {
+          "type": "number",
+          "minimum": 1,
+          "default": 640,
+          "description": "Minimum window width in logical pixels."
+        },
+        "minHeight": {
+          "type": "number",
+          "minimum": 1,
+          "default": 420,
+          "description": "Minimum window height in logical pixels."
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Native capability permissions granted to the application script.",
+      "properties": {
+        "dialog": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow native open/save/message dialogs."
+        },
+        "fs": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow filesystem read/write operations."
+        },
+        "http": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow outbound HTTP requests."
+        },
+        "httpAllowlist": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Optional list of allowed URL prefixes/hosts for HTTP requests."
+        },
+        "process": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow spawning child processes."
+        },
+        "shell": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow opening URLs and paths with the OS shell."
+        },
+        "clipboard": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow reading and writing the system clipboard."
+        },
+        "notifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow sending native desktop notifications."
+        },
+        "env": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow reading environment variables."
+        },
+        "secrets": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow access to the OS credential/secret store."
+        },
+        "processAllowlist": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Optional executable allowlist. Empty allows any executable when process is enabled."
+        }
+      }
+    },
+    "plugins": {
+      "type": "array",
+      "default": [],
+      "description": "Native or script plugins declared for this application.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Plugin identifier."
+          },
+          "path": {
+            "type": ["string", "null"],
+            "description": "Optional path to the plugin entry."
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether the plugin is active."
+          }
+        }
+      }
+    },
+    "protocols": {
+      "type": "array",
+      "default": [],
+      "description": "Custom URL schemes registered by installers and deep links.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scheme"],
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*$",
+            "description": "URL protocol scheme without trailing colon (e.g. \"myapp\")."
+          }
+        }
+      }
+    },
+    "fileAssociations": {
+      "type": "array",
+      "default": [],
+      "description": "File extensions and MIME types associated with the packaged application.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["extensions"],
+        "properties": {
+          "extensions": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "File extensions to associate (e.g. [\"md\", \"txt\"])."
+          },
+          "mimeType": {
+            "type": ["string", "null"],
+            "description": "Optional MIME type (e.g. \"text/markdown\")."
+          }
+        }
+      }
+    },
+    "frontend": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Frontend runtime configuration.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["native", "webview"],
+          "default": "native",
+          "description": "\"native\" uses Prism's GPU renderer; \"webview\" hosts a standard web app."
+        },
+        "devUrl": {
+          "type": ["string", "null"],
+          "description": "Development server URL used by `prism dev` in webview mode (e.g. \"http://localhost:5173\")."
+        },
+        "buildDir": {
+          "type": "string",
+          "default": "dist",
+          "description": "Directory containing the production frontend index.html."
+        },
+        "buildCommand": {
+          "type": ["string", "null"],
+          "description": "Optional command run by `prism build` before packaging a webview frontend."
+        },
+        "devtools": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable browser DevTools in webview mode."
+        }
+      }
+    },
+    "updater": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Automatic update check configuration for packaged applications.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable runtime-managed update checks."
+        },
+        "manifestUrl": {
+          "type": ["string", "null"],
+          "description": "URL of the signed update manifest JSON."
+        },
+        "checkOnLaunch": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check once shortly after launch."
+        },
+        "checkIntervalHours": {
+          "type": "number",
+          "minimum": 0,
+          "default": 24,
+          "description": "Repeat interval in hours. Set to 0 to disable periodic polling."
+        },
+        "autoDownload": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically download and verify available updates."
+        },
+        "autoInstall": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically relaunch into downloaded updates."
+        }
+      }
+    },
+    "installer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Installer packaging settings.",
+      "properties": {
+        "installMode": {
+          "type": "string",
+          "enum": ["perUser", "perMachine"],
+          "default": "perUser",
+          "description": "Windows NSIS install scope: \"perUser\" (%LOCALAPPDATA%\\Programs, no UAC) or \"perMachine\" (C:\\Program Files, requires admin)."
+        },
+        "publisher": {
+          "type": ["string", "null"],
+          "description": "Publisher name shown in Windows Apps & Features and installer metadata (defaults to app name)."
+        },
+        "homepage": {
+          "type": ["string", "null"],
+          "description": "Homepage URL shown in Windows Apps & Features (URLInfoAbout)."
+        }
+      }
+    }
+  }
+}
