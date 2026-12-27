@@ -190,7 +190,6 @@ pub struct NodeStyle {
     pub placeholder_color: Option<String>,
     pub font_size: Option<f32>,
     pub text_align: Option<String>,
-    pub object_fit: Option<String>,
 }
 
 impl NodeStyle {
@@ -244,7 +243,6 @@ impl NodeStyle {
         merge_field!(placeholder_color);
         merge_field!(font_size);
         merge_field!(text_align);
-        merge_field!(object_fit);
     }
 
     pub fn to_taffy_style(&self) -> Style {

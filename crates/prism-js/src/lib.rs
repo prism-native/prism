@@ -1,6 +1,5 @@
 pub mod async_state;
 mod bindings;
-pub mod builtin_plugins;
 mod module_loader;
 pub mod ts;
 
@@ -39,32 +38,6 @@ fn compiled_sdk_modules() -> &'static [(&'static str, String)] {
             })
             .collect()
     })
-}
-
-/// Adds opt-in compatibility modules for framework-shaped application code.
-/// These are deliberately small adapters over Prism primitives; they are not
-/// the browser DOM versions of React or Vue.
-pub fn frontend_modules(adapters: &[String], enabled: bool) -> HashMap<String, String> {
-    if !enabled {
-        return HashMap::new();
-    }
-    let mut modules = HashMap::new();
-    for adapter in adapters {
-        match adapter.to_ascii_lowercase().as_str() {
-            "react" => {
-                let source = transpile_ts("react.ts", include_str!("sdk/frameworks/react.ts"))
-                    .expect("built-in React adapter must transpile");
-                modules.insert("react".to_string(), source);
-            }
-            "vue" => {
-                let source = transpile_ts("vue.ts", include_str!("sdk/frameworks/vue.ts"))
-                    .expect("built-in Vue adapter must transpile");
-                modules.insert("vue".to_string(), source);
-            }
-            _ => {}
-        }
-    }
-    modules
 }
 
 #[derive(Debug, Clone)]
@@ -147,8 +120,6 @@ pub struct SharedState {
 
 impl Default for SharedState {
     fn default() -> Self {
-        let mut plugins = PluginRegistry::new();
-        builtin_plugins::register_builtin_plugins(&mut plugins);
         Self {
             app_id: "com.prism.app".to_string(),
             app_name: "prism-app".to_string(),
@@ -162,7 +133,7 @@ impl Default for SharedState {
             pending_close_windows: Vec::new(),
             should_quit: false,
             permissions: PermissionsConfig::default(),
-            plugins,
+            plugins: PluginRegistry::new(),
             displays: Vec::new(),
             pending_fonts: Vec::new(),
             loaded_font_families: Vec::new(),

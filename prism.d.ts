@@ -57,7 +57,6 @@ declare interface PrismStyle {
   placeholderColor?: string;
   fontSize?: number;
   textAlign?: "left" | "center" | "right";
-  objectFit?: "cover" | "contain" | "fill";
 }
 
 declare interface PrismAnimateSpec {

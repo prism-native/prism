@@ -28,6 +28,18 @@ pub fn handle_cursor_moved(
         return true;
     }
 
+    let text_dragged = {
+        let mut guard = state.lock().unwrap();
+        guard
+            .tree
+            .active_text_drag()
+            .map(|input_id| guard.tree.input_extend_selection_to_point(input_id, lx, ly))
+    };
+    if let Some(changed) = text_dragged {
+        window.set_cursor(CursorIcon::Text);
+        return changed;
+    }
+
     let (hit_kind, changed, in_dropdown) = {
         let mut guard = state.lock().unwrap();
         let dropdown_hit = guard.tree.hit_test_dropdown_option(lx, ly).is_some();
@@ -82,9 +94,11 @@ pub fn handle_mouse_left_pressed(state: &Arc<Mutex<SharedState>>, js: &JsEngine,
             guard.tree.set_focused(hit_id);
             if let Some(id) = hit_id {
                 guard.tree.input_set_caret_from_point(id, lx, ly);
+                guard.tree.set_active_text_drag(Some(id));
             }
         } else {
             guard.tree.set_focused(None);
+            guard.tree.set_active_text_drag(None);
         }
     }
 

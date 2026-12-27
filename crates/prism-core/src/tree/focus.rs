@@ -206,6 +206,14 @@ impl UiTree {
         self.active_slider
     }
 
+    pub fn set_active_text_drag(&mut self, id: Option<ElementId>) {
+        self.active_text_drag = id;
+    }
+
+    pub fn active_text_drag(&self) -> Option<ElementId> {
+        self.active_text_drag
+    }
+
     pub fn update_slider_from_x(&mut self, id: ElementId, cursor_x: f32) -> Option<f32> {
         let item = self.paint_cache.iter().find(|p| p.id == id)?;
         let track_x = item.x + 8.0;

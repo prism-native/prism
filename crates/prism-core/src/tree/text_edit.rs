@@ -195,16 +195,11 @@ impl UiTree {
         Some((id, selected, remaining))
     }
 
-    /// Positions the caret inside a clicked `Input` or `Textarea` based on logical pointer coordinates.
-    pub fn input_set_caret_from_point(&mut self, id: ElementId, lx: f32, ly: f32) -> bool {
-        let Some(item) = self.paint_cache.iter().find(|p| p.id == id).cloned() else {
-            return false;
-        };
-        let Some(node) = self.nodes.get_mut(&id) else {
-            return false;
-        };
+    fn caret_index_from_point(&self, id: ElementId, lx: f32, ly: f32) -> Option<usize> {
+        let item = self.paint_cache.iter().find(|p| p.id == id)?;
+        let node = self.nodes.get(&id)?;
         if !node.kind.is_text_editable() {
-            return false;
+            return None;
         }
         let text = node.text.as_deref().unwrap_or("");
         let pad_x = item.padding_x.max(10.0);
@@ -227,9 +222,37 @@ impl UiTree {
         } else {
             target_col.min(text.chars().count())
         };
+        Some(new_caret)
+    }
 
+    /// Positions the caret inside a clicked `Input` or `Textarea` based on logical pointer coordinates.
+    pub fn input_set_caret_from_point(&mut self, id: ElementId, lx: f32, ly: f32) -> bool {
+        let Some(new_caret) = self.caret_index_from_point(id, lx, ly) else {
+            return false;
+        };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
         node.caret_pos = new_caret;
         node.selection_anchor = None;
+        self.dirty = true;
+        true
+    }
+
+    /// Extends the text selection from its anchor (or current caret) to the pointer position.
+    pub fn input_extend_selection_to_point(&mut self, id: ElementId, lx: f32, ly: f32) -> bool {
+        let Some(new_caret) = self.caret_index_from_point(id, lx, ly) else {
+            return false;
+        };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let anchor = node.selection_anchor.unwrap_or(node.caret_pos);
+        if node.caret_pos == new_caret && node.selection_anchor == Some(anchor) {
+            return false;
+        }
+        node.selection_anchor = Some(anchor);
+        node.caret_pos = new_caret;
         self.dirty = true;
         true
     }

@@ -141,7 +141,7 @@ pub(super) fn emit_scrollbar(
     if item.content_height <= item.height + 1.0 {
         return;
     }
-    let bar_w = 5.0 * scale;
+    let bar_w = 4.0 * scale;
     let track_h = h - 8.0 * scale;
     let ratio = (item.height / item.content_height).clamp(0.1, 1.0);
     let thumb_h = (track_h * ratio).max(20.0 * scale);
@@ -151,8 +151,8 @@ pub(super) fn emit_scrollbar(
     ClippedQuad::push_if_visible(
         quads,
         scissor,
-        [x + w - bar_w - 3.0 * scale, thumb_y, bar_w, thumb_h],
-        Color::from_hex("#475569cc").unwrap(),
+        [x + w - bar_w - 2.0 * scale, thumb_y, bar_w, thumb_h],
+        Color::from_hex("#64748b80").unwrap(),
         Color::TRANSPARENT,
         bar_w * 0.5,
         0.0,

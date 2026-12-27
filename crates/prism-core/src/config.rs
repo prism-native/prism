@@ -54,7 +54,7 @@ pub struct PrismConfig {
     /// File extensions and MIME types associated with the packaged application.
     #[serde(default)]
     pub file_associations: Vec<FileAssociationConfig>,
-    /// Optional compatibility adapters for frontend framework-shaped code.
+    /// Frontend runtime configuration (`native` GPU renderer or `webview` host).
     #[serde(default)]
     pub frontend: FrontendConfig,
     /// Optional automatic update checks for packaged apps.
@@ -122,12 +122,6 @@ pub struct FrontendConfig {
     /// `native` uses Prism's GPU renderer; `webview` hosts a normal browser app.
     #[serde(default)]
     pub mode: FrontendMode,
-    /// Framework adapters are opt-in so the base SDK stays unchanged.
-    #[serde(default)]
-    pub enabled: bool,
-    /// Supported values are `react` and `vue`.
-    #[serde(default)]
-    pub adapters: Vec<String>,
     /// Vite/webpack development URL used by `prism dev` in webview mode.
     #[serde(default)]
     pub dev_url: Option<String>,
@@ -157,8 +151,6 @@ impl Default for FrontendConfig {
     fn default() -> Self {
         Self {
             mode: FrontendMode::Native,
-            enabled: false,
-            adapters: Vec::new(),
             dev_url: None,
             build_dir: default_frontend_build_dir(),
             build_command: None,

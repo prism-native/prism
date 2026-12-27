@@ -23,8 +23,6 @@
   },
   "frontend": {
     "mode": "native",
-    "enabled": false,
-    "adapters": [],
     "devUrl": "http://localhost:5173",
     "buildDir": "dist",
     "devtools": false

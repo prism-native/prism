@@ -3,7 +3,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use prism_core::{EmbeddedAppBundle, PrismConfig};
-use prism_js::{frontend_modules, normalize_virtual_path};
+use prism_js::normalize_virtual_path;
 use prism_runtime::transpile::load_entry_script;
 
 const VIRTUAL_APP_ROOT: &str = "/__prism__/r0/r1/r2/r3";
@@ -128,9 +128,6 @@ pub(crate) fn build_embedded_app_bundle(
 ) -> Result<EmbeddedAppBundle, String> {
     let mut modules = HashMap::new();
     let mut frontend_assets = HashMap::new();
-    for (name, source) in frontend_modules(&config.frontend.adapters, config.frontend.enabled) {
-        modules.insert(name, source);
-    }
     collect_virtual_modules(app_dir, VIRTUAL_APP_ROOT, app_dir, &mut modules)?;
     if config.frontend.mode == prism_core::FrontendMode::Webview {
         let frontend_dir = app_dir.join(&config.frontend.build_dir);

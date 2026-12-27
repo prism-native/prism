@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use prism_core::{FrontendMode, PluginDeclaration, PrismConfig};
-use prism_js::{DisplayInfo, JsEngine, SharedState, WakeCallback, frontend_modules};
+use prism_js::{DisplayInfo, JsEngine, SharedState, WakeCallback};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, WindowEvent};
@@ -120,13 +120,7 @@ impl PrismApp {
             .entry_path
             .as_ref()
             .and_then(|p| p.parent().map(PathBuf::from));
-        let mut virtual_modules = app_config.virtual_modules.clone();
-        for (name, source) in frontend_modules(
-            &app_config.config.frontend.adapters,
-            app_config.config.frontend.enabled,
-        ) {
-            virtual_modules.entry(name).or_insert(source);
-        }
+        let virtual_modules = app_config.virtual_modules.clone();
         let js =
             JsEngine::with_virtual_modules(Arc::clone(&state), base_dir.clone(), virtual_modules)?;
 
@@ -497,7 +491,9 @@ impl ApplicationHandler<PrismEvent> for PrismApp {
                 button: MouseButton::Left,
                 ..
             } => {
-                self.state.lock().unwrap().tree.set_active_slider(None);
+                let mut guard = self.state.lock().unwrap();
+                guard.tree.set_active_slider(None);
+                guard.tree.set_active_text_drag(None);
             }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,

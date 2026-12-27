@@ -16,7 +16,7 @@ fn estimate_text_size(text: &str, font_size: f32) -> (f32, f32) {
     let width = if max_chars == 0 {
         0.0
     } else {
-        (max_chars as f32 * font_size * 0.60 + 6.0).ceil()
+        (max_chars as f32 * font_size * 0.66 + 8.0).ceil()
     };
     let height = (lines * font_size * 1.35).ceil();
     (width, height)

@@ -61,9 +61,9 @@ pub(super) fn emit_text_editor(
                 &mut scene.quads,
                 scissor,
                 [x0, text_top, sw.min(x + w - pad_x - x0), line_height],
-                Color::from_hex("#2563eb66").unwrap(),
+                Color::from_hex("#3b82f655").unwrap(),
                 Color::TRANSPARENT,
-                3.0 * scale,
+                1.5 * scale,
                 0.0,
             );
         } else {
@@ -93,12 +93,12 @@ pub(super) fn emit_text_editor(
             let last_line = prefix.rsplit('\n').next().unwrap_or("");
             let lw = measure_line_width(font_system, last_line, font_size, line_height);
             (
-                (x + pad_x + lw + 1.0 * scale).min(x + w - pad_x),
+                (x + pad_x + lw).min(x + w - pad_x),
                 text_top + line_idx as f32 * line_height,
             )
         } else {
             let lw = measure_line_width(font_system, &prefix, font_size, line_height);
-            ((x + pad_x + lw + 1.0 * scale).min(x + w - pad_x), text_top)
+            ((x + pad_x + lw).min(x + w - pad_x), text_top)
         };
 
         if caret_y + font_size <= y + h {
@@ -108,12 +108,12 @@ pub(super) fn emit_text_editor(
                 [
                     caret_x,
                     caret_y + (line_height - font_size * 1.1) * 0.5,
-                    2.0 * scale,
+                    (1.25 * scale).max(1.0),
                     font_size * 1.1,
                 ],
-                Color::from_hex("#38bdf8").unwrap(),
+                item.text_color,
                 Color::TRANSPARENT,
-                1.0,
+                0.5,
                 0.0,
             );
         }
@@ -176,7 +176,7 @@ pub(super) fn emit_generic_text(
         text,
         font_size,
         line_height,
-        w - pad_x * 2.0,
+        if item.center_text { w } else { w - pad_x * 2.0 },
         h - pad_y * 2.0,
     );
 
@@ -186,7 +186,7 @@ pub(super) fn emit_generic_text(
             .map(|r| r.line_w)
             .fold(0.0_f32, f32::max);
         (
-            x + ((w - measured_w) * 0.5).max(pad_x),
+            x + ((w - measured_w) * 0.5).max(0.0),
             y + ((h - line_height) * 0.5).max(0.0),
         )
     } else {

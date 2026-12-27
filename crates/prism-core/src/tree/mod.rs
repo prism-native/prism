@@ -20,6 +20,7 @@ pub struct UiTree {
     pub(crate) focused: Option<ElementId>,
     pub(crate) focused_via_keyboard: bool,
     pub(crate) active_slider: Option<ElementId>,
+    pub(crate) active_text_drag: Option<ElementId>,
     pub(crate) animator: Animator,
     pub(crate) prev_layout_bounds: HashMap<ElementId, [f32; 4]>,
     pub(crate) paint_cache: Vec<PaintItem>,
@@ -43,6 +44,7 @@ impl UiTree {
             focused: None,
             focused_via_keyboard: false,
             active_slider: None,
+            active_text_drag: None,
             animator: Animator::default(),
             prev_layout_bounds: HashMap::new(),
             paint_cache: Vec::new(),
@@ -59,6 +61,7 @@ impl UiTree {
         self.focused = None;
         self.focused_via_keyboard = false;
         self.active_slider = None;
+        self.active_text_drag = None;
         self.animator.reset();
         self.prev_layout_bounds.clear();
         self.paint_cache.clear();
