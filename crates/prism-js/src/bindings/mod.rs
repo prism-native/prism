@@ -60,6 +60,7 @@ pub fn register_all(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<()
 
 /// Creates a `Command` that hides console windows on Windows GUI builds.
 pub(crate) fn no_window_command(program: &str) -> std::process::Command {
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut cmd = std::process::Command::new(program);
     #[cfg(target_os = "windows")]
     {

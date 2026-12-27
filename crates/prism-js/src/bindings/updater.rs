@@ -65,7 +65,8 @@ fn schedule_update_replacement(staged: &std::path::Path) -> Result<(), String> {
             backup.display(),
             current.display(),
             marker.display(),
-            current.display()
+            current.display(),
+            marker.display()
         );
         fs::write(&script, body).map_err(|e| e.to_string())?;
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700))

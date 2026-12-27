@@ -6,6 +6,7 @@ use crate::{GlobalShortcutAction, NotificationEvent, SharedState, TrayAction};
 
 pub fn register(ctx: &Ctx<'_>, state: &Arc<Mutex<SharedState>>) -> Result<(), String> {
     // Native OS Notifications
+    #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
     let notification_app_id = state.lock().unwrap().app_id.clone();
     {
         let s = Arc::clone(state);
