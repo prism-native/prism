@@ -1,12 +1,14 @@
 use std::io::{BufRead, BufReader};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use prism_core::{FrontendMode, PrismConfig, generate_project_dts, read_embedded_bundle};
 use prism_runtime::{PrismAppConfig, run};
+
+use super::build_bundle::{detect_package_script, shell_command};
 
 pub(crate) struct DevServerGuard {
     child: Child,
@@ -18,10 +20,10 @@ impl Drop for DevServerGuard {
         #[cfg(windows)]
         {
             let pid = self.child.id().to_string();
-            let _ = Command::new("taskkill")
+            let _ = std::process::Command::new("taskkill")
                 .args(["/F", "/T", "/PID", &pid])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
                 .status();
         }
         #[cfg(not(windows))]
@@ -32,7 +34,7 @@ impl Drop for DevServerGuard {
     }
 }
 
-fn parse_local_dev_url(url: &str) -> Option<(String, u16)> {
+fn parse_local_dev_url(url: &str) -> Option<(String, u16, bool)> {
     let trimmed = url.trim();
     let (default_port, rest) = if let Some(r) = trimmed.strip_prefix("http://") {
         (80, r)
@@ -41,23 +43,20 @@ fn parse_local_dev_url(url: &str) -> Option<(String, u16)> {
         (443, r)
     };
     let authority = rest.split(['/', '?', '#']).next()?;
-    let (host, port) = if let Some(after_bracket) = authority.strip_prefix('[') {
+    let (host, port, has_explicit_port) = if let Some(after_bracket) = authority.strip_prefix('[') {
         let (h, tail) = after_bracket.split_once(']')?;
-        let p = tail
-            .strip_prefix(':')
-            .and_then(|s| s.parse::<u16>().ok())
-            .unwrap_or(default_port);
-        (h.to_string(), p)
+        let p = tail.strip_prefix(':').and_then(|s| s.parse::<u16>().ok());
+        (h.to_string(), p.unwrap_or(default_port), p.is_some())
     } else if let Some((h, p_str)) = authority.rsplit_once(':') {
-        (h.to_string(), p_str.parse::<u16>().ok()?)
+        (h.to_string(), p_str.parse::<u16>().ok()?, true)
     } else {
-        (authority.to_string(), default_port)
+        (authority.to_string(), default_port, false)
     };
     let is_local = matches!(
         host.to_ascii_lowercase().as_str(),
         "localhost" | "127.0.0.1" | "::1" | "0.0.0.0"
     );
-    is_local.then_some((host, port))
+    is_local.then_some((host, port, has_explicit_port))
 }
 
 fn strip_ansi(input: &str) -> String {
@@ -87,22 +86,8 @@ fn extract_local_dev_url(line: &str) -> Option<String> {
             .find(|c: char| c.is_whitespace() || matches!(c, '\'' | '"' | ')' | ']' | '>' | ','))
             .unwrap_or(slice.len());
         let candidate = slice[..end].trim_end_matches('/');
-        if let Some((_host, _port)) = parse_local_dev_url(candidate) {
-            let after_scheme = candidate
-                .strip_prefix("http://")
-                .or_else(|| candidate.strip_prefix("https://"))
-                .unwrap_or("");
-            let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
-            let has_explicit_port = if let Some(after_bracket) = authority.strip_prefix('[') {
-                after_bracket
-                    .split_once(']')
-                    .is_some_and(|(_, tail)| tail.starts_with(':'))
-            } else {
-                authority.contains(':')
-            };
-            if has_explicit_port {
-                return Some(candidate.to_string());
-            }
+        if matches!(parse_local_dev_url(candidate), Some((_, _, true))) {
+            return Some(candidate.to_string());
         }
         search = &slice[end..];
     }
@@ -127,23 +112,7 @@ fn is_port_open(host: &str, port: u16) -> bool {
 }
 
 fn detect_dev_command(app_dir: &Path, port: u16) -> Option<String> {
-    let raw = std::fs::read_to_string(app_dir.join("package.json")).ok()?;
-    let parsed: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    let dev_script = parsed
-        .get("scripts")
-        .and_then(|s| s.get("dev"))
-        .and_then(|v| v.as_str())?;
-
-    let (base, sep) = if app_dir.join("pnpm-lock.yaml").is_file() {
-        ("pnpm run dev", " ")
-    } else if app_dir.join("yarn.lock").is_file() {
-        ("yarn dev", " ")
-    } else if app_dir.join("bun.lock").is_file() || app_dir.join("bun.lockb").is_file() {
-        ("bun run dev", " ")
-    } else {
-        ("npm run dev", " -- ")
-    };
-
+    let (base, dev_script) = detect_package_script(app_dir, "dev")?;
     let lower = dev_script.to_ascii_lowercase();
     let supports_port_flag = (lower.contains("vite")
         || lower.contains("next")
@@ -154,9 +123,14 @@ fn detect_dev_command(app_dir: &Path, port: u16) -> Option<String> {
         && !lower.contains(" -p ");
 
     if supports_port_flag {
+        let sep = if base.starts_with("npm ") {
+            " -- "
+        } else {
+            " "
+        };
         Some(format!("{base}{sep}--port {port}"))
     } else {
-        Some(base.to_string())
+        Some(base)
     }
 }
 
@@ -170,7 +144,7 @@ pub(crate) fn ensure_webview_dev_server(
     let Some(dev_url) = config.frontend.dev_url.as_deref() else {
         return Ok(None);
     };
-    let Some((host, port)) = parse_local_dev_url(dev_url) else {
+    let Some((host, port, _)) = parse_local_dev_url(dev_url) else {
         return Ok(None);
     };
     if is_port_open(&host, port) {
@@ -181,16 +155,7 @@ pub(crate) fn ensure_webview_dev_server(
     };
 
     println!("[Prism] Dev server not running at {dev_url}. Starting: {command_str}");
-    let mut cmd = if cfg!(windows) {
-        let mut c = Command::new("cmd");
-        c.args(["/C", &command_str]);
-        c
-    } else {
-        let mut c = Command::new("sh");
-        c.args(["-c", &command_str]);
-        c
-    };
-    let mut child = cmd
+    let mut child = shell_command(&command_str)
         .current_dir(app_dir)
         .env("PORT", port.to_string())
         .stdout(Stdio::piped())
@@ -216,7 +181,7 @@ pub(crate) fn ensure_webview_dev_server(
     let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
         while let Ok(detected_url) = rx.try_recv() {
-            if let Some((h, p)) = parse_local_dev_url(&detected_url) {
+            if let Some((h, p, _)) = parse_local_dev_url(&detected_url) {
                 target_url = detected_url;
                 target_host = h;
                 target_port = p;
@@ -302,23 +267,10 @@ pub fn execute(
 ) -> Result<(), String> {
     let target_dir = dir.unwrap_or_else(resolve_default_dir);
     let mut app_config = PrismAppConfig::from_directory(&target_dir, hot_reload)?;
-    let _dev_server = if hot_reload {
-        if let Ok(true) = generate_project_dts(&target_dir, Some(&app_config.config)) {
-            println!("[Prism] Generated tailored prism.d.ts");
-        }
-        if dev_url_override.is_none() {
-            ensure_webview_dev_server(&target_dir, &app_config.config)?
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-    if let Some(url) = dev_url_override.or_else(|| {
-        _dev_server
-            .as_ref()
-            .and_then(|guard| guard.resolved_url.clone())
-    }) {
+    if hot_reload && let Ok(true) = generate_project_dts(&target_dir, Some(&app_config.config)) {
+        println!("[Prism] Generated tailored prism.d.ts");
+    }
+    if let Some(url) = dev_url_override {
         app_config.config.frontend.dev_url = Some(url);
     }
     run(app_config)
@@ -332,15 +284,15 @@ mod tests {
     fn parses_local_dev_urls() {
         assert_eq!(
             parse_local_dev_url("http://localhost:5173"),
-            Some(("localhost".to_string(), 5173))
+            Some(("localhost".to_string(), 5173, true))
         );
         assert_eq!(
             parse_local_dev_url("http://127.0.0.1:3000/app"),
-            Some(("127.0.0.1".to_string(), 3000))
+            Some(("127.0.0.1".to_string(), 3000, true))
         );
         assert_eq!(
             parse_local_dev_url("http://[::1]:4321"),
-            Some(("::1".to_string(), 4321))
+            Some(("::1".to_string(), 4321, true))
         );
         assert_eq!(parse_local_dev_url("https://example.com:3000"), None);
     }

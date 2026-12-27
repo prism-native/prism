@@ -286,6 +286,38 @@ pub(crate) fn compress_runtime(runtime: &Path) -> Result<PathBuf, String> {
     }
 }
 
+pub(crate) fn shell_command(command_str: &str) -> std::process::Command {
+    if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", command_str]);
+        c
+    } else {
+        let mut c = std::process::Command::new("sh");
+        c.args(["-c", command_str]);
+        c
+    }
+}
+
+pub(crate) fn detect_package_script(app_dir: &Path, script: &str) -> Option<(String, String)> {
+    let raw = std::fs::read_to_string(app_dir.join("package.json")).ok()?;
+    let parsed: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let script_body = parsed
+        .get("scripts")
+        .and_then(|s| s.get(script))
+        .and_then(|v| v.as_str())?
+        .to_string();
+    let base = if app_dir.join("pnpm-lock.yaml").is_file() {
+        format!("pnpm run {script}")
+    } else if app_dir.join("yarn.lock").is_file() {
+        format!("yarn {script}")
+    } else if app_dir.join("bun.lock").is_file() || app_dir.join("bun.lockb").is_file() {
+        format!("bun run {script}")
+    } else {
+        format!("npm run {script}")
+    };
+    Some((base, script_body))
+}
+
 fn detect_frontend_build_command(app_dir: &Path, config: &PrismConfig) -> Option<String> {
     if let Some(cmd) = config
         .frontend
@@ -296,23 +328,7 @@ fn detect_frontend_build_command(app_dir: &Path, config: &PrismConfig) -> Option
     {
         return Some(cmd.to_string());
     }
-    let pkg_json = app_dir.join("package.json");
-    let raw = std::fs::read_to_string(pkg_json).ok()?;
-    let parsed: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    parsed
-        .get("scripts")
-        .and_then(|s| s.get("build"))
-        .and_then(|v| v.as_str())?;
-    let cmd = if app_dir.join("pnpm-lock.yaml").is_file() {
-        "pnpm run build"
-    } else if app_dir.join("yarn.lock").is_file() {
-        "yarn build"
-    } else if app_dir.join("bun.lock").is_file() || app_dir.join("bun.lockb").is_file() {
-        "bun run build"
-    } else {
-        "npm run build"
-    };
-    Some(cmd.to_string())
+    detect_package_script(app_dir, "build").map(|(cmd, _)| cmd)
 }
 
 pub(crate) fn run_frontend_build(app_dir: &Path, config: &PrismConfig) -> Result<(), String> {
@@ -320,16 +336,7 @@ pub(crate) fn run_frontend_build(app_dir: &Path, config: &PrismConfig) -> Result
         return Ok(());
     };
     println!("Building WebView frontend: {command_str}");
-    let mut cmd = if cfg!(windows) {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", &command_str]);
-        c
-    } else {
-        let mut c = std::process::Command::new("sh");
-        c.args(["-c", &command_str]);
-        c
-    };
-    let status = cmd
+    let status = shell_command(&command_str)
         .current_dir(app_dir)
         .status()
         .map_err(|e| format!("Failed to run frontend build '{command_str}': {e}"))?;

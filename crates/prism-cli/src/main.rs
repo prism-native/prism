@@ -125,44 +125,26 @@ fn main() {
                 Err(err) => Err(err),
                 Ok(_guard) => {
                     let dev_url_override = _guard.as_ref().and_then(|g| g.resolved_url.clone());
-                    if let Some(res) = runtime_select::maybe_delegate_for_run(
+                    runtime_select::maybe_delegate_for_run(
                         &target,
                         &args,
                         dev_url_override.as_deref(),
-                    ) {
-                        res
-                    } else {
-                        commands::run::execute(dir, true, dev_url_override)
-                    }
+                    )
+                    .unwrap_or_else(|| commands::run::execute(dir, true, dev_url_override))
                 }
             }
         }
-        Some("run") => {
-            let dir = args.get(1).map(PathBuf::from);
+        other => {
+            let dir = match other {
+                Some("run") => args.get(1).map(PathBuf::from),
+                Some(dir_arg) => Some(PathBuf::from(dir_arg)),
+                None => None,
+            };
             let target = dir
                 .clone()
                 .unwrap_or_else(commands::run::resolve_default_dir);
-            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args, None) {
-                res
-            } else {
-                commands::run::execute(dir, false, None)
-            }
-        }
-        Some(dir_arg) => {
-            let dir = PathBuf::from(dir_arg);
-            if let Some(res) = runtime_select::maybe_delegate_for_run(&dir, &args, None) {
-                res
-            } else {
-                commands::run::execute(Some(dir), false, None)
-            }
-        }
-        None => {
-            let target = commands::run::resolve_default_dir();
-            if let Some(res) = runtime_select::maybe_delegate_for_run(&target, &args, None) {
-                res
-            } else {
-                commands::run::execute(None, false, None)
-            }
+            runtime_select::maybe_delegate_for_run(&target, &args, None)
+                .unwrap_or_else(|| commands::run::execute(dir, false, None))
         }
     };
 
